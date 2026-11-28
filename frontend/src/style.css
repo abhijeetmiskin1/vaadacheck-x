@@ -6,3 +6,29 @@
 .capability-panel{margin:12px 0;padding:11px 14px;border:1px solid #e2e9e2;background:#fbfcfa;border-radius:9px;color:#415348}.capability-panel>summary{cursor:pointer;display:flex;justify-content:space-between;gap:12px;font-size:11px;font-weight:700}.capability-panel>summary span{font-weight:400;color:#738178}.capability-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:12px}.capability-item{display:grid;gap:4px;padding:9px;border-radius:7px;background:#fff;border:1px solid #edf0ec}.capability-item>span{font-size:10px;color:#748178}.capability-item strong{font-size:11px}.cap-available{color:#3c7653}.cap-unavailable{color:#93674c}.cap-unknown{color:#738178}.capability-item small,.engine-version{font-size:9px;color:#7d8980}.capability-note{font-size:10px;color:#68766c;margin:10px 0 2px}.engine-version{display:block;margin-top:10px}.receipt{margin:18px 0 30px}.receipt-actions{display:flex;gap:7px;flex-wrap:wrap}.receipt-block{padding:12px 0;border-top:1px solid #e7ece6}.receipt-block h3{margin:0 0 7px;font-size:13px;color:#334a3d}.receipt-block p,.receipt-block li{font-size:12px;line-height:1.55;color:#59675e}.receipt-block ul{margin:0;padding-left:19px}.receipt-findings{display:grid;gap:10px}.receipt-findings li p{margin:4px 0}.receipt-findings blockquote{margin:5px 0 0;padding:9px;background:#f4f7f3;border-radius:6px;font-size:11px;line-height:1.5;color:#58675d;overflow-wrap:anywhere}.receipt-questions{background:#fffaf2;padding:12px;border-radius:7px}.receipt-message{font-size:11px;color:#477258;margin:7px 0 0}@media(max-width:750px){.capability-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.section-title{align-items:flex-start;gap:8px}.receipt-actions{justify-content:flex-end}}@media(max-width:440px){.capability-grid{grid-template-columns:1fr}.capability-panel>summary{align-items:flex-start;flex-direction:column}}
 .claim-ambiguity{max-width:360px;margin-top:7px;padding:8px 9px;border-left:3px solid #bb8a34;background:#fff8e8;color:#68562e;border-radius:0 6px 6px 0;font-size:10px;line-height:1.5;overflow-wrap:anywhere}
 .claim-select{display:flex;align-items:flex-start;padding-top:2px;flex:0 0 auto}.claim-select input{width:18px;height:18px;accent-color:var(--green)}.claim-description{flex:1;min-width:0}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.skip-link{position:absolute;z-index:100;top:-60px;left:16px;padding:11px 14px;border-radius:8px;background:var(--deep);color:#fff;font-size:14px;font-weight:700}
+.skip-link:focus-visible{top:12px}
+:root{--muted:#59665d}
+.kicker{color:#1d6249}
+.panel-head p,.helper{font-size:13px;color:#59665d}
+.subtle,.record-hint,.claim small,.doc-note p,.file-meta span,.doc-page>span,.capability-item>span,.capability-item small,.engine-version,.capability-note,.revision-values small,.receipt-message{font-size:12px;color:#59665d}
+.primary,.quiet-button,.confirm-claims,.case-tools select{font-size:12px}
+.status{font-size:11px}
+.finding-main>p,.question,.understanding{font-size:13px}
+.values small{font-size:11px;color:#59665d}
+.doc-page p{font-size:12px}
+.finding blockquote div,.finding blockquote p,.revision-values blockquote,.receipt-findings blockquote{font-size:11px}
+.capability-item strong{font-size:12px}
+.capability-item small,.engine-version{font-size:11px}
+footer{font-size:11px;color:#59665d}
+::placeholder{color:#59665d;opacity:1}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #176b4b;outline-offset:3px}
+@media(max-width:550px){.topbar{height:auto;min-height:62px;flex-wrap:wrap;gap:8px;padding:9px 0}.case-tools{width:100%;justify-content:flex-start;flex-wrap:wrap;gap:7px}.case-tools select{min-height:44px;max-width:115px}.case-tools .quiet-button{min-height:44px}.path-step{font-size:11px}.record-hint{font-size:12px}.primary,.compare,.quiet-button,.confirm-claims{min-height:44px}}
+@media(max-width:360px){.shell{padding:0 12px}.case-tools .quiet-button{flex:1 1 120px}.case-tools select{flex:1 1 100px;max-width:none}.panel-footer .subtle{font-size:11px}.values{gap:7px}.finding{padding:12px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+body{min-width:320px}
+.upload-revision{margin-top:8px}
+.icon-button{min-width:44px;min-height:44px}
+.claim-select{min-width:44px;min-height:44px;align-items:center;justify-content:center}
+.mic-small{min-width:44px;min-height:44px}

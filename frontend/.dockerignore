@@ -1,0 +1,14 @@
+.git
+node_modules/
+dist/
+coverage/
+.vite/
+.env
+.env.*
+*.log
+*.sqlite
+*.sqlite3
+*.wav
+*.mp3
+*.m4a
+.DS_Store

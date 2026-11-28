@@ -1,18 +1,28 @@
 # Submission checklist
 
-- [x] Independent local Git repository; base commit recorded in the acceptance report
-- [x] Docker Compose and `.env.example`; no API key required
-- [x] README, project record, acceptance report, demo script, and pitch deck
-- [x] Candidate Docker build and backend release suite passed
-- [x] Synthetic scanned-page OCR flow measured and documented
-- [x] Financial ASR ambiguity preserved and regression cases covered
-- [ ] Real human Hindi/Hinglish microphone acceptance on the presentation device
-- [ ] Keyboard-only, screen-reader, and target-size acceptance
-- [ ] Physical mobile-device acceptance
-- [ ] Three-minute demonstration recording (maximum three minutes)
-- [ ] Resolve PyMuPDF licensing choice and complete dependency attribution review
-- [ ] Prepare and review a public GitHub repository; no Git remote is configured
-- [ ] Review the authenticated competition dashboard and confirm final requirements
-- [ ] Human review before any public upload or competition submission
+## Verified locally
 
-The project is not submitted. The existing pitch deck is a local artifact and has not been uploaded publicly.
+- [x] Local V0.4.0 checkpoint preserved; release acceptance follow-up is a separate local change.
+- [x] Docker Compose quick start and `.env.example`; no API key or existing `.env` required.
+- [x] Isolated ARM64 Docker build, backend health, loopback binding, and separate candidate volume.
+- [x] Backend release suite: 61 passed; focused PDF/OCR: 3 passed.
+- [x] pypdfium2 backend extraction tested against fictional V1/V2; image-only PDF OCR passed through the API/test path.
+- [x] Actual Safari V1 upload and comparison; principal match and fee/insurance contradictions shown with source clauses.
+- [x] Actual browser ConsentLoop incorrect/correct answer states; contradiction remained open after correct understanding.
+- [x] Actual Safari V2 upload; fee discrepancy resolved, insurance mismatch remained, INR 500 administration fee surfaced in the revision and receipt.
+- [x] `npm audit --omit=dev`: zero vulnerabilities reported for frontend production dependencies.
+
+## Still required before submission
+
+- [ ] Human Hindi/Hinglish microphone acceptance and spoken claim correction on the presentation device.
+- [ ] Browser upload of a scanned document and browser evidence-region navigation.
+- [ ] VoiceAction request by speech, plus keyboard-only and actual screen-reader review.
+- [ ] Responsive browser review at target widths and physical mobile acceptance if available.
+- [ ] Complete release-image SBOM and PDFium bundled-license notices; decide publication scope for PyMuPDF-based development scripts.
+- [ ] Review commit author metadata and complete a dedicated public-history secret/privacy review.
+- [ ] Add an actual app screenshot to the public README/deck package and review the deck on the target device.
+- [ ] Rehearse and record the real demo; keep it at or below three minutes.
+- [ ] Review the authenticated competition dashboard and confirm current instructions.
+- [ ] Human review and explicit authorization before any public repository/video upload or competition submission.
+
+No public remote, video, or submission exists. The project is not submission-ready; details and evidence categories are in [the acceptance report](../verification/acceptance-report.md).

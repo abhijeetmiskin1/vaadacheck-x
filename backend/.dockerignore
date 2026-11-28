@@ -1,0 +1,17 @@
+.git
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.env
+.env.*
+*.sqlite
+*.sqlite3
+.data/
+models/
+uploads/
+*.wav
+*.mp3
+*.m4a
+*.log
+.DS_Store

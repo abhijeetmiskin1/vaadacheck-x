@@ -1,12 +1,15 @@
 """A real image-only PDF exercises the deployed local OCR path."""
-import fitz
+import io
+
+from PIL import Image, ImageDraw, ImageFont
 
 from main import extract_pdf
 
 
 def make_image_only_pdf() -> bytes:
-    source = fitz.open()
-    page = source.new_page(width=612, height=792)
+    image = Image.new("RGB", (1224, 1584), "white")
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.load_default(size=34)
     for index, line in enumerate((
         "LOAN AGREEMENT",
         "Loan amount: INR 100000",
@@ -14,14 +17,10 @@ def make_image_only_pdf() -> bytes:
         "Insurance is optional.",
         "Interest rate: 12 percent per annum.",
     )):
-        page.insert_text((64, 100 + index * 45), line, fontsize=20 if index == 0 else 16, fontname="helv")
-    pixmap = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
-
-    scanned = fitz.open()
-    image_page = scanned.new_page(width=612, height=792)
-    image_page.insert_image(image_page.rect, pixmap=pixmap)
-    assert image_page.get_text().strip() == ""
-    return scanned.tobytes()
+        draw.text((128, 200 + index * 90), line, fill="black", font=font)
+    output = io.BytesIO()
+    image.save(output, format="PDF", resolution=144)
+    return output.getvalue()
 
 
 def test_scanned_pdf_uses_ocr_and_retains_financial_clause_evidence():

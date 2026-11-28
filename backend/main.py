@@ -11,7 +11,7 @@ import uuid
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-import fitz
+import pypdfium2 as pdfium
 import pytesseract
 from PIL import Image
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -427,67 +427,77 @@ def extract_promises(transcript: str, transcript_source: str = "typed") -> list[
 def extract_pdf(data: bytes) -> tuple[str, list[dict[str, Any]]]:
     """Extract actual text and page-level evidence from a PDF."""
     try:
-        doc = fitz.open(stream=data, filetype="pdf")
+        doc = pdfium.PdfDocument(data)
     except Exception as exc:
         raise HTTPException(400, "This PDF could not be opened.") from exc
     if len(doc) > 100:
+        doc.close()
         raise HTTPException(413, "Documents are limited to 100 pages in this prototype.")
     pages = []
     all_text = []
-    for index, page in enumerate(doc, start=1):
-        text = page.get_text("text").strip()
-        method = "pdf_text"
-        quality = 1.0
-        boxes: list[dict[str, Any]] = []
-        if text:
-            blocks = page.get_text("blocks")
-            for block in blocks:
-                block_text = block[4].strip()
-                if block_text:
-                    boxes.append({"text": block_text, "bbox": list(block[:4])})
-        else:
-            page_area = page.rect.width * page.rect.height
-            dpi = min(180, (72 * (20_000_000 / max(page_area, 1)) ** 0.5))
-            if dpi < 36:
-                raise HTTPException(413, f"Page {index} is too large to process safely.")
-            pix = page.get_pixmap(dpi=dpi, alpha=False)
-            image = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+    try:
+        for index in range(len(doc)):
+            page = doc[index]
             try:
-                data_rows = pytesseract.image_to_data(image, lang="eng+hin", config="--psm 6", output_type=pytesseract.Output.DICT)
-            except pytesseract.TesseractNotFoundError as exc:
-                raise HTTPException(503, "Local OCR is unavailable. Install Tesseract with English and Hindi language data.") from exc
-            except pytesseract.TesseractError as exc:
-                raise HTTPException(503, "Local OCR could not start. Check that English and Hindi language data are installed.") from exc
-            grouped: dict[tuple[int, int, int], list[tuple[str, float, tuple[int, int, int, int]]]] = {}
-            scale = 72 / dpi
-            for word, confidence, left, top, width, height, block_num, par_num, line_num in zip(
-                data_rows["text"], data_rows["conf"], data_rows["left"], data_rows["top"],
-                data_rows["width"], data_rows["height"], data_rows["block_num"],
-                data_rows["par_num"], data_rows["line_num"],
-            ):
-                word = word.strip()
-                try:
-                    confidence_value = float(confidence) / 100
-                except (ValueError, TypeError):
-                    confidence_value = 0.0
-                if word and confidence_value >= 0:
-                    key = (block_num, par_num, line_num)
-                    grouped.setdefault(key, []).append((word, confidence_value, (left, top, width, height)))
-            lines = []
-            word_confidences = []
-            for words in grouped.values():
-                line_text = " ".join(item[0] for item in words)
-                word_confidences.extend(item[1] for item in words)
-                min_x = min(item[2][0] for item in words); min_y = min(item[2][1] for item in words)
-                max_x = max(item[2][0] + item[2][2] for item in words); max_y = max(item[2][1] + item[2][3] for item in words)
-                boxes.append({"text": line_text, "bbox": [min_x * scale, min_y * scale, max_x * scale, max_y * scale]})
-                lines.append(line_text)
-            text = "\n".join(lines).strip()
-            method = "ocr" if text else "unreadable"
-            quality = round(sum(word_confidences) / len(word_confidences), 3) if word_confidences else 0.0
-        pages.append({"page": index, "text": text, "method": method, "quality": quality, "boxes": boxes})
-        if text:
-            all_text.append(text)
+                width, height = page.get_size()
+                text_page = page.get_textpage()
+                text = text_page.get_text_bounded().strip()
+                method = "pdf_text"
+                quality = 1.0
+                boxes: list[dict[str, Any]] = []
+                if text:
+                    for rect_index in range(text_page.count_rects()):
+                        left, bottom, right, top = text_page.get_rect(rect_index)
+                        block_text = text_page.get_text_bounded(left, bottom, right, top).strip()
+                        if block_text:
+                            boxes.append({"text": block_text, "bbox": [left, height - top, right, height - bottom]})
+                else:
+                    page_area = width * height
+                    dpi = min(180, (72 * (20_000_000 / max(page_area, 1)) ** 0.5))
+                    if dpi < 36:
+                        raise HTTPException(413, f"Page {index + 1} is too large to process safely.")
+                    bitmap = page.render(scale=dpi / 72, rev_byteorder=True)
+                    image = bitmap.to_pil().convert("RGB")
+                    try:
+                        data_rows = pytesseract.image_to_data(image, lang="eng+hin", config="--psm 6", output_type=pytesseract.Output.DICT)
+                    except pytesseract.TesseractNotFoundError as exc:
+                        raise HTTPException(503, "Local OCR is unavailable. Install Tesseract with English and Hindi language data.") from exc
+                    except pytesseract.TesseractError as exc:
+                        raise HTTPException(503, "Local OCR could not start. Check that English and Hindi language data are installed.") from exc
+                    grouped: dict[tuple[int, int, int], list[tuple[str, float, tuple[int, int, int, int]]]] = {}
+                    word_confidences = []
+                    scale = 72 / dpi
+                    for word, confidence, left, top, box_width, box_height, block_num, par_num, line_num in zip(
+                        data_rows["text"], data_rows["conf"], data_rows["left"], data_rows["top"],
+                        data_rows["width"], data_rows["height"], data_rows["block_num"],
+                        data_rows["par_num"], data_rows["line_num"],
+                    ):
+                        word = word.strip()
+                        try:
+                            confidence_value = float(confidence) / 100
+                        except (ValueError, TypeError):
+                            confidence_value = 0.0
+                        if word and confidence_value >= 0:
+                            key = (block_num, par_num, line_num)
+                            grouped.setdefault(key, []).append((word, confidence_value, (left, top, box_width, box_height)))
+                    lines = []
+                    for words in grouped.values():
+                        line_text = " ".join(item[0] for item in words)
+                        word_confidences.extend(item[1] for item in words)
+                        min_x = min(item[2][0] for item in words); min_y = min(item[2][1] for item in words)
+                        max_x = max(item[2][0] + item[2][2] for item in words); max_y = max(item[2][1] + item[2][3] for item in words)
+                        boxes.append({"text": line_text, "bbox": [min_x * scale, min_y * scale, max_x * scale, max_y * scale]})
+                        lines.append(line_text)
+                    text = "\n".join(lines).strip()
+                    method = "ocr" if text else "unreadable"
+                    quality = round(sum(word_confidences) / len(word_confidences), 3) if word_confidences else 0.0
+                pages.append({"page": index + 1, "text": text, "method": method, "quality": quality, "boxes": boxes})
+                if text:
+                    all_text.append(text)
+            finally:
+                page.close()
+    finally:
+        doc.close()
     return "\n".join(all_text), pages
 
 

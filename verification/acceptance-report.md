@@ -1,58 +1,99 @@
-# Acceptance report
+# V1.0.0-RC1 acceptance report
 
-Date: 2026-11-28 (Asia/Kolkata) · Candidate: 0.4.0 · Engine: 0.4.0-core-rules
+Date: 2026-11-28 (Asia/Kolkata) · Product version: 0.4.0 · Engine: 0.4.0-core-rules
+
+**Release state: not submission-ready.** The central browser V1 → ConsentLoop → V2 path now works in an isolated candidate. Human microphone acceptance, browser OCR, assistive-technology/mobile review, final dependency notices, recording, publication authorization, and dashboard review remain open.
 
 ## Source and running services
 
-- Base Git commit: `7937d5422c089c48314f48795b7c98e1f924ed91` (`v0.1.0`). The v0.3 and v0.4 work is present as an uncommitted working tree; no new release commit or Git remote was created.
-- Candidate acceptance target: `http://127.0.0.1:13002` in isolated Compose project `vaadacheck-v04`.
-- The standard Compose service was rebuilt from this source for `http://localhost:3000`. `/api/health` reports app `0.4.0`, engine `0.4.0-core-rules`, and storage `ready`; the web port is bound to `127.0.0.1:3000`.
-- Both Compose projects use separate named volumes. The pre-existing `vaadacheck-x` volume was not deleted or pruned.
+- Local V0.4.0 checkpoint: `b0cffe215ab31ba1b100b2d8676ebbd8b40f8f85` on `main`; the acceptance follow-up changes are recorded in a separate local commit on the same branch. No remote is configured; no tag or push was made.
+- Production Compose project `vaadacheck-x`: API and web are healthy at `http://localhost:3000`, bound to `127.0.0.1`; health reports app `0.4.0`, engine `0.4.0-core-rules`, storage `ready`. The existing `vaadacheck-x_vaadacheck_data` volume was preserved.
+- Existing human-microphone candidate `vaadacheck-v04`: still healthy at `http://127.0.0.1:13002`, separate `vaadacheck-v04_vaadacheck_data` volume. It was not rebuilt or used for microphone permission.
+- Isolated acceptance project `vaadacheck-x-rc1`: rebuilt from current source at `http://127.0.0.1:13003`, bound to loopback, separate `vaadacheck-x-rc1_vaadacheck_data` volume; health reports the same app/engine and storage ready. It is ARM64 Linux/Docker acceptance, not x86-64 acceptance.
+- No persistent volume was deleted. Safari control changed during cleanup; a fictional temporary V1 case may remain in the isolated RC1 API's in-memory state. It was not saved. This does not affect the production or microphone-candidate volume.
 
 ## Builds and automated checks
 
-- Candidate Docker API and web images built. Frontend `npm run build` passed for package version 0.4.0.
-- Full candidate API suite: **59 passed**, with five native PyMuPDF/Whisper deprecation warnings.
-- `git diff --check` passed after the implementation edits.
-- Candidate `/api/health` reported app `0.4.0`, engine `0.4.0-core-rules`, and storage `ready`.
-- Candidate capabilities reported local PDF text extraction, English/Hindi OCR, English/Hindi CPU ASR, and SQLite storage available; no local TTS, LLM, or cloud provider configured.
+- Isolated Compose build completed from current source with `--env-file /dev/null`; no root `.env`, API key, GPU, LM Studio, or private provider was required. Docker reused base/dependency cache layers; this was not a no-cache clean-machine build. The pinned Whisper tiny model was provisioned during image build. The web service binds to `127.0.0.1:13003`.
+- Frontend production image built successfully with the revision-upload control. Backend image contains `pypdfium2==5.15.0` and does not contain PyMuPDF.
+- Full backend suite on the isolated image: **61 passed**. Focused PDF extraction/OCR suite: **3 passed**. The V2 compatibility assertion was corrected to match the fictional V2 source, which says INR 500 (not INR 5,000); extracted document text was intact.
+- `npm audit --omit=dev --audit-level=moderate` in `frontend/`: **0 vulnerabilities reported**. This does not audit Python, native binaries, or the full Docker image.
+- A limited token-pattern scan found no matching keys/private-key markers in the tracked source history or current tree. No `.env`, SQLite, audio, PEM, or private-key file is tracked; no developer home path was found in tracked/current project text. No dedicated `gitleaks`, `pip-audit`, or SBOM scanner was available, so public-repository/security review is not complete.
 
-## Financial speech integrity
+## PDF/OCR migration and licensing
 
-- A locally synthesized Samantha voice clip reading “one lock rupees” transcribed through the candidate `/api/voice/transcribe` endpoint as **“1 lakh rupees,”** language `en`, language probability `0.894`, `offline=true`, duration `1.2s`.
-- A separate synthesized “six month lock in period” clip returned “the loan has a six month lock in period,” language probability `0.99`. This checks that the financial hotwords did not turn this lock-in example into a lakh amount.
-- These are two synthetic clips on one device voice. They are not human Hindi/Hinglish acceptance, a representative accuracy benchmark, or a statistical score.
-- Unit/API regressions cover raw ASR transcript provenance, a “lock”/“lakh” candidate that remains unconfirmed, correction bound to claim revisions, stale update/confirmation rejection, skipped claims excluded from verification, a false principal in a lock-in phrase, 12.5% rate preservation, optional/not-mandatory insurance, later-deducted fee amount, and nearest-amount charge parsing.
+- Production backend changed from PyMuPDF to `pypdfium2==5.15.0`. The isolated runtime confirms PyMuPDF is not installed. Existing Tesseract OCR and page-evidence APIs remain in place.
+- pypdfium2 5.15.0 extracted both fictional V1/V2 documents and preserved page text/evidence boxes; image-only scan OCR passed with the same OCR path. The scan regression recovered the expected processing-fee clause. Browser upload of a scanned fixture was not performed.
+- `DEPENDENCIES.md` now inventories direct/transitive Python package snapshots, frontend lock/runtime/build packages, container bases, observed OS/OCR packages, Whisper model, fonts, icons, fixtures, and local/browser voice behavior. It marks the image list as a snapshot rather than a complete SBOM.
+- **Licensing is not cleared for distribution.** The pypdfium2 wheel carries separate PDFium and bundled-component license notices; those notices still need exact review and an appropriate redistribution bundle. PyMuPDF remains imported by `fixtures/create_demo_documents.py` and `submission/generate_pitch_deck.py`, and is present in older Git history; it is not in the current backend runtime. The project has an existing MIT `LICENSE`; no license was purchased or changed. The intended publication scope and notices need an authorized final decision.
+- The source recognizes a bounded set of financial fields, including APR, duration, and net-disbursement wording, and uses exact `Decimal` normalization. It does not provide or validate a complete repayment schedule or total-loan-cost calculation; those must not be claimed as implemented.
 
-## OCR and financial evidence
+## Speech and browser acceptance
 
-- One generated one-page image-only PDF with five expected text lines was uploaded through the local API. OCR returned all five lines, method `ocr`, page quality `0.956`, and word/line evidence coordinates.
-- For a confirmed synthetic zero-fee report, the scanned clause showing INR 3,000 produced a `CONTRADICTED` result with page 1 OCR evidence and coordinates. This is a single fixture check, not a general OCR accuracy claim.
+- Earlier candidate synthetic ASR clips remain the speech evidence: “one lock rupees” → “1 lakh rupees” and a six-month lock-in phrase remained a lock-in. These are two synthetic clips, not human or population-level accuracy evidence.
+- In Safari against the isolated RC1 URL, a fictional Hinglish promise produced claims of INR 100,000 principal, INR 0 processing fee, and optional insurance. The actual browser confirmation action marked them confirmed.
+- Actual browser file selection uploaded fictional Agreement V1. The app showed extracted PDF text and page 1 evidence; comparison showed principal MATCHED, processing fee CONTRADICTED (INR 3,000), and insurance CONTRADICTED (mandatory), each with the supporting clause.
+- Browser ConsentLoop accepted an incorrect “zero processing fee” answer as `MISUNDERSTOOD`, then “three thousand rupees” as `UNDERSTOOD`. In both states the processing-fee document finding remained open.
+- First-pass browser testing exposed that the upload control disappeared after V1. A “Upload a revised agreement” control was added; after rebuilding the isolated web image, V2 upload through the browser succeeded.
+- Browser VaadaDiff showed the processing-fee discrepancy resolved at INR 0, insurance still differing, and a new INR 500 administration fee with V2 evidence. The current receipt showed the new term and a question about its applicability. The prior understanding UI was cleared for the changed version; stale-answer HTTP 409 rejection was independently verified in the earlier API acceptance and covered by the backend suite.
+- **Not verified in browser:** scanned-document OCR, direct evidence-region navigation/highlighting, VoiceAction by live speech, microphone capture/correction, and an end-to-end receipt export. V1/V2 browser text and receipt state were visible, but that is not microphone or export acceptance.
+- Human microphone acceptance remains pending from the earlier handoff on `http://127.0.0.1:13002`. Do not treat typed or synthetic input as human voice acceptance. No microphone prompt was accepted and no human audio was recorded in this pass.
 
-## Browser and API workflow
+## Accessibility, privacy, and artifacts
 
-- The candidate browser rendered the 0.4.0 interface. Typed test values were extracted and displayed correctly: principal INR 100,000, processing fee INR 0, optional insurance, and interest rate 12.5%. The user confirmation action updated the displayed claims to “confirmed by you.”
-- The isolated API workflow completed with fictional V1/V2 PDFs: principal matched; INR 3,000 processing fee contradicted the reported zero fee; teach-back returned `UNDERSTOOD` while `finding_resolved` remained false; V2 revision analysis marked the fee `RESOLVED` and detected an additional administration fee; submitting the previous teach-back check against the new version returned HTTP 409. The temporary test case was deleted after the check.
-- A browser upload dialog was not completed in the in-app browser during this pass. Document upload and the full comparison/revision sequence were verified through the local API and focused tests.
-- Human browser microphone acceptance is **pending user action** on the handed-off candidate tab. Do not claim this P0 gate complete until the user grants microphone permission and records the provided synthetic phrase.
-- Voice navigation, browser speech playback, keyboard-only navigation, screen-reader behavior, mobile viewport, and physical-device behavior have not yet received full human acceptance.
+- Frontend changes add a skip link, named controls, live status announcements, visible focus, reduced-motion handling, larger controls, improved secondary-text contrast, and narrow-width wrapping. Frontend production build passed. Safari's accessibility tree exposed the workflow headings, buttons, confirmation state, and status text.
+- Keyboard-only workflow, actual screen-reader/VoiceOver use, representative narrow viewport widths, and physical mobile devices were not accepted. Accessibility is partially verified; no WCAG-conformance claim is made.
+- Local-only privacy boundary: no accounts or multi-user isolation; do not expose on LAN/public internet. Microphone audio is sent to the local API for offline ASR; temporary cases are in process memory, saved cases/documents in the local volume. No production or pre-existing volume was deleted.
+- Source inspection confirms a 12 MiB upload ceiling and PDF/JPEG/PNG allowlist. New per-context `.dockerignore` files exclude environment files, caches, media, and local data from future builds; they were added after the candidate image build and are not represented in that image provenance.
+- `README.md` quick start, app scope, key-free startup, model download, data retention, and limitations match the inspected setup. It still needs an actual product screenshot for the requested public README package.
+- The nine-page pitch PDF was extracted and visually reviewed as a contact sheet. It has selectable text and no obvious clipped blocks at that scale; it does not contain an actual product screenshot and still needs final presentation-device review.
+- The demo script and submission checklist are present. No demonstration was rehearsed or recorded. No public repository, YouTube video, or competition submission exists. The authenticated competition dashboard was not reviewed.
 
-## Privacy, security, and deployment
+## Release gate matrix
 
-- Default Compose web binding is `127.0.0.1:3000`. The application has no authentication, accounts, or multi-user isolation; do not expose it to a LAN or public network.
-- Document reads/deletes are case-scoped, and temporary document deletion validates ownership. Temporary cases live in process memory until deletion or API restart. Saved data persists in the named SQLite volume until the user deletes it.
-- Core comparison does not call an external AI provider. Browser microphone audio is submitted to the local API for offline transcription and the request buffer is discarded after processing. Browser playback depends on browser/OS voices.
-- No existing `.env` file or API key was needed. Docker Compose candidate startup succeeded with the repository `.env.example` only.
-- The prompt-like text filter is narrow and is not a general prompt-injection defense. Local-only deployment is an important boundary.
-- `DEPENDENCIES.md` is a preliminary direct-dependency inventory. PyMuPDF's AGPL-3.0/commercial licensing choice and the full transitive license inventory need review before public distribution. See the official [PyMuPDF licensing page](https://pymupdf.readthedocs.io/en/latest/about.html).
+| Gate | Status | Evidence or remaining reason |
+| --- | --- | --- |
+| RC-01 source checkpoint | VERIFIED | `b0cffe2` V0.4.0 checkpoint; follow-up acceptance patch set is locally committed separately. |
+| RC-02 source/runtime identity | VERIFIED | Current health, engine, ports, Compose projects and volumes recorded above. |
+| RC-03 data/project preservation | VERIFIED | Production, 13002 candidate, and named volumes remained intact; isolated test volume is separate. |
+| RC-04 financial speech ambiguity | VERIFIED | Unit/regression coverage plus two synthetic ASR clips only. |
+| RC-05 human microphone | EXTERNAL_PREREQUISITE | User must complete the existing microphone handoff. |
+| RC-06 spoken claim confirmation | PARTIALLY_VERIFIED | Browser confirmation was typed-input based; human speech path remains open. |
+| RC-07 spoken correction | IMPLEMENTED_NOT_VERIFIED | Regression coverage exists; real microphone correction remains open. |
+| RC-08 browser PDF upload | VERIFIED | V1 and V2 selected through the real Safari file picker to localhost. |
+| RC-09 evidence navigation | PARTIALLY_VERIFIED | Exact page text/clauses displayed; direct region navigation/highlighting not exercised. |
+| RC-10 browser ConsentLoop | VERIFIED | Incorrect then correct fee teach-back; finding remained open. |
+| RC-11 browser VaadaDiff | VERIFIED | V2 resolved fee, retained insurance mismatch, surfaced INR 500 administration fee. |
+| RC-12 understanding independence | VERIFIED | Browser status explicitly kept contradiction open after correct teach-back. |
+| RC-13 new charges after revision | VERIFIED | V2 admin fee and receipt clarification visible. |
+| RC-14 stale assessment rejection | VERIFIED | Earlier API acceptance returned HTTP 409; backend regressions pass. |
+| RC-15 browser scanned OCR | IMPLEMENTED_NOT_VERIFIED | OCR is covered by API/backend tests; no browser scan upload in this pass. |
+| RC-16 current receipt state | PARTIALLY_VERIFIED | V2 receipt contents were visible; export behavior was not exercised. |
+| RC-17 voice clarification | IMPLEMENTED_NOT_VERIFIED | Written questions are generated; live spoken request was not verified. |
+| RC-18 keyboard-only | IMPLEMENTED_NOT_VERIFIED | No keyboard-only end-to-end acceptance. |
+| RC-19 responsive/mobile | IMPLEMENTED_NOT_VERIFIED | CSS/layout changes exist; narrow-width and physical-device checks remain. |
+| RC-20 accessibility | PARTIALLY_VERIFIED | Static refinements and accessibility-tree inspection; no screen-reader acceptance. |
+| RC-21 privacy/isolation | PARTIALLY_VERIFIED | Local scope and separate volumes verified; no auth/multi-user support, test cleanup was interrupted. |
+| RC-22 key-free clean Docker | VERIFIED | Isolated Compose build from current source; health ready, loopback-only. |
+| RC-23 no `.env` required | VERIFIED | `.env` absent; build used `/dev/null` env file. |
+| RC-24 private AI infrastructure | VERIFIED | Core path has no mandatory provider/API key or LLM. |
+| RC-25 dependency licenses | BLOCKED | PDFium component notices and complete image SBOM/attribution review remain. |
+| RC-26 PyMuPDF distribution choice | PARTIALLY_VERIFIED | Removed from production runtime; dev scripts/history remain and publication scope is undecided. |
+| RC-27 project license/notices | PARTIALLY_VERIFIED | Existing MIT license retained; dependency notices not finalized. |
+| RC-28 public repo privacy review | PARTIALLY_VERIFIED | Limited secret/path scans were clean; no dedicated historical secret scanner and no remote review. |
+| RC-29 README/startup | PARTIALLY_VERIFIED | Commands and limitations accurate; product screenshot still absent. |
+| RC-30 pitch deck | PARTIALLY_VERIFIED | Nine-page selectable-text PDF reviewed; actual app screenshot and target-device review remain. |
+| RC-31 three-minute rehearsal | EXTERNAL_PREREQUISITE | No rehearsal or recording. |
+| RC-32 public repository | EXTERNAL_PREREQUISITE | No remote; public publication needs explicit authorization after licensing review. |
+| RC-33 published demo video | EXTERNAL_PREREQUISITE | No video; recording and publication need human participation/authorization. |
+| RC-34 submission fields | PARTIALLY_VERIFIED | Checklist and artifacts prepared; dashboard and final URLs remain unavailable. |
+| RC-35 truthful claims | VERIFIED | Report/deck distinguish synthetic, browser, API, and unverified human evidence. |
 
-## Competition artifacts and status
+## Remaining release blockers
 
-- README, project record, acceptance report, dependency notice, demo script, checklist, and nine-page pitch deck were updated to describe v0.4.0 and its measured limits.
-- No public GitHub remote is configured, no public files were uploaded, and no competition entry was submitted.
-- No three-minute demonstration video has been recorded. The demo script requires rehearsal on the target device and a completed microphone acceptance check.
-- Remaining external requirements: human Hindi/Hinglish mic check; screen-reader/keyboard and target-device mobile acceptance; full license review; public repository review/remote creation if desired; competition-dashboard review; demo recording; user approval before any public upload or submission.
+- **Human voice gates (RC-05–07, RC-17):** the user must complete the already-provided microphone acceptance on the intended device; no synthetic or typed result substitutes for it.
+- **Browser OCR/evidence and usability (RC-09, RC-15, RC-18–20):** scan upload, evidence-region navigation, keyboard-only, screen reader, and responsive/physical mobile acceptance remain unverified.
+- **Distribution (RC-25–28):** finish a release-image SBOM and PDFium notices, decide whether PyMuPDF-based development scripts belong in the public scope, and review commit author metadata before publication. No purchase or license change was made.
+- **Submission artifacts (RC-29–34):** add an actual product screenshot, review the deck on the target device, rehearse/record a ≤3-minute demo, check the authenticated dashboard, and obtain explicit authorization before publishing or submitting.
 
-## Release readiness
-
-The 0.4.0 local candidate is built and the focused backend, synthetic ASR, OCR, browser text-entry/confirmation, and API workflow checks above passed. It is **not submission-ready yet** because the human microphone check, accessibility/mobile acceptance, complete browser upload flow, licensing review, target-device rehearsal, and demo recording remain open. No submission was made.
+No release tag, public repository, public video, or competition submission was created. Do not describe RC1 as submission-ready until the blockers above are resolved.
