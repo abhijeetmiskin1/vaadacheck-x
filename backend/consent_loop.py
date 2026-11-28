@@ -125,8 +125,6 @@ def parse_spoken_amount(text: str, *, written_context: bool = False) -> list[Dec
         end = first.end()
         while i < len(tokens):
             word = tokens[i].group(0).lower()
-            if i > 0 and normalized[tokens[i - 1].end():tokens[i].start()].strip() not in {"", "and", "aur"}:
-                break
             value = NUMBER_WORDS[word]
             if word in {"thousand", "hazaar", "hazar", "हजार", "हज़ार", "lakh", "lac", "लाख"}:
                 total += max(current, Decimal(1)) * value

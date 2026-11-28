@@ -307,7 +307,7 @@ function App(){
     }
     else if(result.intent==='choose_upload')response='Tap “Choose agreement file” to upload it to this case.';
     else if(result.intent==='choose_camera'){
-      response='Tap “Enable camera” in Take agreement photos, then allow access in your browser.';
+      response=speechLanguage==='hi'?'“Start camera” दबाएँ। ब्राउज़र में कैमरे की अनुमति दें या पेज की तस्वीरें अपलोड करें।':'Tap “Start camera” to request access, or upload page images.';
       setCameraOpen(true);
     }
     else if(result.intent==='navigate_term'||result.intent==='navigate_selected'){

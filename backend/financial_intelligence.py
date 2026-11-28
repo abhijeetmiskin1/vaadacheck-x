@@ -253,8 +253,8 @@ def _parse_words(tokens: list[str], start: int = 0) -> tuple[Decimal, int] | Non
 def normalize_number(text: str) -> Decimal | None:
     """Parse a supported standalone number phrase exactly, else abstain."""
     raw = _ascii_digits(text).strip().casefold()
-    raw = re.sub(r"^(?:inr|rs\.?|rupees?|₹|रुपये?|रु\.?|रूपये?)\s*", "", raw)
-    raw = re.sub(r"\s*(?:inr|rs\.?|rupees?|₹|रुपये?|रु\.?|रूपये?)$", "", raw)
+    raw = re.sub(r"^(?:inr|rs\.?|rupees?|rupaye?|₹|रुपये?|रु\.?|रूपये?)\s*", "", raw)
+    raw = re.sub(r"\s*(?:inr|rs\.?|rupees?|rupaye?|₹|रुपये?|रु\.?|रूपये?)$", "", raw)
     raw = raw.replace("₹", "").strip()
     raw = re.sub(r"\s+", " ", raw)
     if not raw:
@@ -494,7 +494,7 @@ def _extract_quantity(clause: str, start: int, end: int, concept: Concept, *,
         # principal amount. Only parse a post-label value when it starts like
         # an amount expression.
         amount_start = re.match(
-            r"^\s*(?:(?:is|was|of|around|approximately|amounts?\s+to)\s+)*"
+            r"^\s*[:=]?\s*(?:(?:is|was|of|around|approximately|amounts?\s+to)\s+)*"
             r"(?:INR\b|Rs\.?\b|₹|\d|one\b|ek\b|aik\b|एक\b|do\b|दो\b|hundred\b|sau\b|सौ\b|"
             r"hazar\b|hazaar\b|हजार\b|हज़ार\b|lakh\b|lac\b|लाख\b|crore\b|करोड़\b|"
             r"dedh\b|de[rd]h\b|डेढ़|dhai\b|ढाई|saa?dhe\b|साढ़े|savaa?\b|sawa\b|सवा|paune\b|पौने)",
@@ -609,8 +609,9 @@ def interpret_financial_text(text: str, default_speaker: str = "citizen_reported
             correction = _CORRECTION.match(clause) if index == 0 and default_speaker != "document" else None
             if (correction and correction.start("new") > local_end
                     and _extract_quantity(clause[:correction.end("old")], local_start, local_end, concept)):
-                revised = _extract_quantity(correction["new"], 0, 0, concept, allow_before=False)
-                if revised and not detect_concepts(correction["new"]):
+                replacement = _TERM_BREAK.split(correction["new"], maxsplit=1)[0]
+                revised = _extract_quantity(replacement, 0, 0, concept, allow_before=False)
+                if revised and not detect_concepts(replacement):
                     amount = revised
             previous_amount = amount
             if concept == Concept.PRINCIPAL and raw_term.casefold() == "loan" and amount is None:
