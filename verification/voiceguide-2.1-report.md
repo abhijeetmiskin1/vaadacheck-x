@@ -4,9 +4,9 @@ Date: 2026-11-28
 
 ## Outcome
 
-Implemented and checkpointed the VoiceGuide speech lifecycle repair in commits `926e3f0b0a7dc7cc01b14c5e3ccb5cc95791d706` and `334ff231ba438b2bb27a3966f758d7656f20d4c5`. The second commit is the final source checkpoint. The existing unstaged recovery, security, licensing, SBOM and submission files were preserved and not staged.
+Implemented and checkpointed the VoiceGuide speech lifecycle repair in commits `926e3f0b0a7dc7cc01b14c5e3ccb5cc95791d706`, `334ff231ba438b2bb27a3966f758d7656f20d4c5`, and `f963b6ec47efd7cd3f8c58409dbc10ba7762df76`. The last commit is the final source checkpoint. The existing unstaged recovery, security, licensing, SBOM and submission files were preserved and not staged.
 
-The isolated candidate remains at `http://127.0.0.1:13004`. Its web image is `sha256:88de047d8000576769e9ed2d23b37d55cc227893f34f2f978d65267bde26b426`, with image version label `1.0.0-rc.3-voiceguide-2.1` and source revision `334ff231ba438b2bb27a3966f758d7656f20d4c5`. The API image remains `sha256:b906e9ffcc8b5d966ccf78498d872c065451d6dea7b2c6a95b36e78fbab2ca02`; `/api/capabilities` reports API source `1cc60d505d039664591c723bced75f9c877280e7`, app version `1.0.0-rc.3-voiceguide`, and build ID `sha256:27f34dfd6fef49967d197455a9604ba19b68afc9a8a1d5134b8451848dc14ae4`. The unchanged API is compatible with the web changes in the verified candidate. The in-page version badge is API-reported and therefore still displays the API version, not the web image label.
+The isolated candidate remains at `http://127.0.0.1:13004`. Its web image is `sha256:3987f06fad7c410cbb4b1968c5daa45832379bbb887572717dfcbd1094620e51`, with image version label `1.0.0-rc.3-voiceguide-2.1` and source revision `f963b6ec47efd7cd3f8c58409dbc10ba7762df76`. The API image remains `sha256:b906e9ffcc8b5d966ccf78498d872c065451d6dea7b2c6a95b36e78fbab2ca02`; `/api/capabilities` reports API source `1cc60d505d039664591c723bced75f9c877280e7`, app version `1.0.0-rc.3-voiceguide`, and build ID `sha256:27f34dfd6fef49967d197455a9604ba19b68afc9a8a1d5134b8451848dc14ae4`. The unchanged API is compatible with the web changes in the verified candidate. The in-page version badge is API-reported and therefore still displays the API version, not the web image label.
 
 ## TTS defect and repair
 
@@ -14,7 +14,7 @@ The reproduced product defect was a startup greeting sent to browser speech synt
 
 The greeting now appears as text without autoplay. One controller owns utterance creation, local voice choice, cancellation, replay context and bounded start/end timeouts. Its explicit states are `VOICE_AVAILABLE`, `PLAYBACK_REQUESTED`, `PLAYBACK_STARTED`, `PLAYBACK_COMPLETED`, `PLAYBACK_CANCELLED`, `PLAYBACK_FAILED` and `PLAYBACK_TIMEOUT`. Voice discovery listens for asynchronous `voiceschanged` updates. It selects only `localService` voices and shows their name and language. Case switches and hidden-page transitions cancel active speech. Failure and timeout keep the complete text visible and offer replay/text continuation.
 
-The browser test on the final candidate selected `Lekha (hi-IN)` for Hindi and `Rishi (en-IN)` for English. The explicit test utterance reached `PLAYBACK_COMPLETED` in both cases. These are browser lifecycle events, not a human confirmation that the output was audible. The page offers the separate “I can hear it” control; nobody reported that result during this run.
+The browser test on the candidate selected `Lekha (hi-IN)` for Hindi and `Rishi (en-IN)` for English. Both explicit test utterances reached `PLAYBACK_COMPLETED` on the pre-timeout-hardening build. On the final exact image, the Hindi utterance again reached `PLAYBACK_COMPLETED`; the English voice selection was verified, but the accessibility tree did not expose a fresh state change on the repeated test. These are browser lifecycle events, not a human confirmation that the output was audible. The page offers the separate “I can hear it” control; nobody reported that result during this run.
 
 Financial speech formatting is generated from the displayed values without changing their visual text. Focused checks cover INR 100000, INR 3000, INR 500, 12.5 percent, and numeric values followed by “rupees”, using Indian lakh/crore scales in Hindi and English. The formatter uses spoken decimal digits for fractional percentages; it does not attempt colloquial forms such as “saade baarah”.
 
@@ -27,7 +27,7 @@ Guided conversation is optional and requires an explicit start. Microphone captu
 - `npm run test:speech`: 6 passed, covering local-only voice choice, requested/start/completion lifecycle, playback errors, start/end timeout, stale utterance cancellation, and spoken financial formatting.
 - `npm run build`: passed with TypeScript and Vite.
 - `git diff --check`: passed before the final checkpoint.
-- Final candidate browser check: Hindi and English speaker test both reached the completed status; voice metadata showed `Lekha (hi-IN)` and `Rishi (en-IN)`. The visible greeting remained text-only on a fresh case.
+- Candidate browser check: Hindi and English speaker tests reached completed status before timeout hardening; the final exact image's Hindi speaker test reached completed status. Voice metadata showed `Lekha (hi-IN)` and `Rishi (en-IN)`. The visible greeting remained text-only on fresh cases.
 - Browser identity/version was not captured. No human audibility, microphone, camera, screen-reader, responsive viewport, or keyboard acceptance was performed.
 
 ### Backend regression
