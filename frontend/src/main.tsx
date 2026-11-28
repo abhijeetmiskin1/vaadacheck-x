@@ -15,7 +15,7 @@ type RevisionChange={key:string;category:string;explanation:string;previous_conf
 type CapabilityValue=boolean|{available:boolean;detail?:string;languages?:string[]};
 type CapabilityReport={app_version?:string;verification_engine_version?:string;source_commit?:string;build_id?:string;pdf_engine?:{name:string;version:string};storage?:{ready:boolean;mode?:string};capabilities?:Record<string,CapabilityValue>};
 const API='';
-const labels:Record<string,string>={principal:'Loan amount',processing_fee:'Processing fee',insurance:'Insurance',interest_rate:'Interest rate',reported_promise:'Reported promise'};
+const labels:Record<string,string>={principal:'Loan amount',processing_fee:'Processing fee',administration_fee:'Administration fee',insurance:'Insurance',interest_rate:'Interest rate',reported_promise:'Reported promise'};
 
 
 const hindiTerms:Record<string,string>={principal:'लोन की राशि',processing_fee:'प्रोसेसिंग शुल्क',insurance:'बीमा',interest_rate:'ब्याज दर',administration_fee:'प्रशासन शुल्क',documentation_fee:'दस्तावेज़ शुल्क',apr:'वार्षिक प्रतिशत दर',disbursed_amount:'मिली हुई लोन राशि',net_disbursement:'कटौती के बाद मिली राशि',sanctioned_amount:'मंज़ूर राशि'};
@@ -359,7 +359,7 @@ function App(){
     const log=guideLog.current;
     if(log&&followGuide.current)log.scrollTop=log.scrollHeight;
   },[guideMessages]);
-  const statusText:Record<string,string>={MATCHED:'Matches',CONTRADICTED:'Differs',NOT_FOUND:'Not found',AMBIGUOUS:'Needs review',CONDITIONAL:'Conditional'};
+  const statusText:Record<string,string>={MATCHED:'Matches',CONTRADICTED:'Differs',NOT_FOUND:'Not found',AMBIGUOUS:'Needs review',CONDITIONAL:'Conditional',ADDITIONAL_TERM:'Additional term'};
   const voiceStage=deriveVoiceStage({claims,promisesConfirmed,document:doc,findings,question,revision:revisionChanges,busy,listening,selectedFinding,pendingConfirmation:pendingGuideConfirmation});
   const selectedSpeechVoice=chooseLocalVoice(deviceVoices,speechLanguage);
   const capabilityRows=[{key:'local_asr',label:'Local speech'},{key:'pdf_text',label:'PDF text'},{key:'local_ocr',label:'Scanned-page OCR'},{key:'local_tts',label:'Local voice playback'},{key:'browser_tts',label:'Browser voice playback'},{key:'local_llm',label:'Optional AI enhancement'},{key:'cloud_provider',label:'Cloud enhancement'}].map(row=>({...row,...capability(row.key),available:row.key==='browser_tts'?ttsAvailable:capability(row.key).available}));
