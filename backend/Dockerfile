@@ -21,5 +21,6 @@ CMD ["python", "-m", "pytest", "-q"]
 
 FROM runtime-base AS runtime
 RUN pip uninstall -y pip setuptools
+ENV ORT_DISABLE_TELEMETRY=1
 EXPOSE 8000
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
