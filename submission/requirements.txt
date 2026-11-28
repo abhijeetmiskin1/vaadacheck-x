@@ -1,0 +1,2 @@
+# Development-only generator; the application runtime does not install this package.
+reportlab==4.5.1

@@ -1,14 +1,13 @@
-# Three-minute demo script
+# Final demo script — 170 seconds maximum
 
-Use only the fictional agreements in `fixtures/`. Do not record a real borrower's financial information. The browser microphone segment must be accepted manually on the presentation device before recording. If it has not been accepted, use the typed fallback and label the recording segment unverified.
+Use only the fictional agreements in `fixtures/`. Do not record a real borrower's financial information. Accept microphone access manually on the presentation device before recording. If permission is not accepted, use the typed fallback and label the human voice segment unverified.
 
-- **0:00–0:15 — Problem:** A borrower hears that the loan is ₹1 lakh, the processing fee is zero, and insurance is optional. The written agreement is hard to compare quickly.
-- **0:15–0:40 — Promise:** Record or type the fictional promise. Show the exact transcript and reviewed claim values. If ASR says “one lock rupees,” show that “one lakh” is only a candidate until the user resolves it.
-- **0:40–1:05 — Written evidence:** Upload the fictional V1 agreement. Compare the confirmed claims and open the cited page evidence showing the actual fee clause.
-- **1:05–1:30 — Understanding:** Start the check, explain the discrepancy in your own words, and show the feedback. Explain that understanding feedback does not clear the written contradiction.
-- **1:30–1:55 — Revision:** Upload the fictional V2 agreement. Show the fee change, the additional charge, and evidence from both versions. Point out that the old understanding check is stale.
-- **1:55–2:20 — Voice action and receipt:** Ask to find the processing fee evidence by voice if human microphone acceptance is complete. Show the summary and questions to ask before agreeing.
-- **2:20–2:40 — Privacy and scope:** Core document comparison and Whisper inference run locally; audio is sent to the local API. The prototype is not designed for public multi-user hosting and is not legal or financial advice.
-- **2:40–3:00 — Close:** “Hear it. Understand it. Then agree.” State that this is a prototype and that real-world Hindi/Hinglish accuracy and comprehension require broader human evaluation.
+- **0:00–0:15 — Problem:** A borrower may hear that the loan is INR 1 lakh, the processing fee is zero, and insurance is optional, then receive a dense written agreement.
+- **0:15–0:40 — Spoken promise:** Say: “Agent ne bola ek lakh ka loan milega, processing fee zero hai aur insurance optional hai.” Show the transcript, extracted claims, review, and explicit confirmation.
+- **0:40–1:05 — Written V1:** Upload the fictional V1 agreement. Open the original document and show its page 1 clause: processing fee INR 3,000 and mandatory insurance.
+- **1:05–1:35 — ConsentLoop:** Answer “zero processing fee” first. Show MISUNDERSTOOD. Then answer “three thousand rupees.” Show UNDERSTOOD while the fee contradiction remains open.
+- **1:35–2:05 — Revised V2:** Upload V2. Show the fee changed to INR 0, mandatory insurance remains, and a new administration fee of INR 500 appears. Explain that only the fee discrepancy resolves.
+- **2:05–2:30 — VoiceAction:** Ask “Ab kaunsi problem baaki hai aur agent se kya poochu?” Show the evidence-backed clarification. If microphone acceptance is still pending, this segment is not human-voice-verified.
+- **2:30–2:50 — Close:** Show the current case receipt. “VaadaCheck independently compares what was reported, what is written, and what the citizen understands. The user remains the decision-maker.”
 
-Rehearse with the target browser, microphone, and screen size. Keep the final recording under three minutes. No demonstration video has been recorded yet.
+Keep the final recording below 180 seconds. Use live interaction; do not present synthetic clips as live output. No video has been recorded or published.

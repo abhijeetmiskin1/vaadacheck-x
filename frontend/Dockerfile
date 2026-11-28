@@ -3,7 +3,10 @@ WORKDIR /app
 COPY package.json package-lock.json tsconfig.json vite.config.ts index.html ./
 COPY src ./src
 RUN npm ci && npm run build
-FROM nginx:1.27-alpine
+FROM nginx:1.30.8-alpine3.24-slim
+ARG VAADACHECK_APP_VERSION=1.0.0-rc.2
+ARG VAADACHECK_SOURCE_COMMIT=unknown
+LABEL org.opencontainers.image.version=${VAADACHECK_APP_VERSION} org.opencontainers.image.revision=${VAADACHECK_SOURCE_COMMIT}
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 3000

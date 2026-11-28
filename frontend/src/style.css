@@ -32,3 +32,5 @@ body{min-width:320px}
 .icon-button{min-width:44px;min-height:44px}
 .claim-select{min-width:44px;min-height:44px;align-items:center;justify-content:center}
 .mic-small{min-width:44px;min-height:44px}
+
+.evidence-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:7px}.evidence-actions a{font-size:11px}.doc-page{scroll-margin-block:35vh}.selected-evidence-page{outline:2px solid #176b4b;outline-offset:3px;border-radius:6px;background:#f6faf5}.doc-page:focus{outline:2px solid #176b4b;outline-offset:3px}

@@ -1,3 +1,8 @@
+import time
+
+import pytest
+import main
+from fastapi import HTTPException
 from main import extract_promises, verify_claim
 
 
@@ -37,4 +42,48 @@ def test_missing_clause_is_not_invented():
     result = verify_claim({"id": "c3", "category": "processing_fee", "value": "0"}, doc)
     assert result["status"] == "NOT_FOUND"
     assert result["evidence"] is None
+
+
+def test_expired_temporary_case_reaper_removes_associated_documents(monkeypatch):
+    case_id = "temporary-expiry-test"
+    document_id = "temporary-expiry-document"
+    monkeypatch.setattr(main, "TEMPORARY_CASE_TTL_SECONDS", 60)
+    monkeypatch.setitem(main.temporary_cases, case_id, {
+        "record": main.CaseRecord(case_id=case_id), "claims": {}, "findings": [],
+        "checks": [], "revisions": [], "last_accessed": 100.0,
+    })
+    monkeypatch.setitem(main.temporary_documents, document_id, {
+        "id": document_id, "case_id": case_id, "name": "fictional.pdf", "content": b"%PDF-fictional",
+    })
+    monkeypatch.setitem(main.temporary_evidence, case_id, {document_id: {}})
+
+    assert main._purge_expired_temporary_cases(now=161.0) == [case_id]
+    assert case_id not in main.temporary_cases
+    assert document_id not in main.temporary_documents
+    assert case_id not in main.temporary_evidence
+
+
+def test_original_document_file_is_case_scoped_and_not_cached():
+    case_id = "temporary-file-test"
+    other_case_id = "other-temporary-file-test"
+    document_id = "temporary-file-document"
+    content = b"%PDF-1.4\nfictional document"
+    main.temporary_cases[case_id] = {
+        "record": main.CaseRecord(case_id=case_id), "claims": {}, "findings": [],
+        "checks": [], "revisions": [], "last_accessed": time.monotonic(),
+    }
+    main.temporary_documents[document_id] = {
+        "id": document_id, "case_id": case_id, "name": "fictional.pdf", "sha256": "fictional",
+        "pages": [], "text": "", "version": 1, "family_id": "family", "content": content,
+    }
+    try:
+        response = main.get_document_file(document_id, case_id)
+        assert response.body == content
+        assert response.media_type == "application/pdf"
+        assert response.headers["cache-control"] == "no-store"
+        with pytest.raises(HTTPException) as exc:
+            main.get_document_file(document_id, other_case_id)
+        assert exc.value.status_code == 404
+    finally:
+        main._remove_temporary_case(case_id)
 

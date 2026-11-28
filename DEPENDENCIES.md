@@ -1,6 +1,6 @@
 # Dependency, model, and asset inventory
 
-Inventory based on the current source requirements and frontend lockfile, with the previously observed v0.4.0 API image snapshot identified where relevant. License names below reflect upstream/package metadata and notices; they are not a legal clearance. Retain applicable license and copyright notices when redistributing. This document is a targeted inventory, not a complete image SBOM. Python transitive dependencies and OS package versions are not fully locked in source, and Docker base tags are not digest-pinned, so rebuilds can change this inventory.
+Inventory based on the current RC2 source requirements and frontend lockfile. Historical RC1 image observations are identified as such; `verification/sbom/rc1/` contains the actual RC1 image SBOM snapshots. License names below reflect upstream/package metadata and notices; they are not a legal clearance. Retain applicable license and copyright notices when redistributing. This document is a targeted inventory, not a complete image SBOM. Python transitive dependencies and OS package versions are not fully locked in source, and Docker base tags are not digest-pinned, so rebuilds can change this inventory. Generate the final RC2 SBOM against the final image digests before distribution.
 
 ## Python application and runtime packages
 
@@ -8,17 +8,19 @@ Direct pins come from [`backend/requirements.txt`](backend/requirements.txt). Di
 
 | Package | Role | Observed version | License metadata | Upstream/source |
 | --- | --- | ---: | --- | --- |
-| fastapi | direct API | 0.115.6 | MIT | [FastAPI](https://github.com/fastapi/fastapi) |
+| fastapi | direct API | 0.165.0 | MIT | [FastAPI](https://github.com/fastapi/fastapi) |
+| starlette | direct API framework | 1.10.0 | BSD-3-Clause | [Starlette](https://github.com/encode/starlette) |
 | uvicorn | direct ASGI server | 0.34.0 | BSD-3-Clause | [Uvicorn](https://github.com/encode/uvicorn) |
 | pypdfium2 | direct PDF extraction in backend | 5.15.0 | Apache-2.0 OR BSD-3-Clause (package metadata); bundled PDFium and other binary components have separate notices to review | [pypdfium2](https://github.com/pypdfium2-team/pypdfium2) and [license details](https://github.com/pypdfium2-team/pypdfium2/blob/main/README.md) |
-| python-multipart | direct form uploads | 0.0.20 | Apache-2.0 | [python-multipart](https://github.com/Kludex/python-multipart) |
+| python-multipart | direct form uploads | 0.0.34 | Apache-2.0 | [python-multipart](https://github.com/Kludex/python-multipart) |
 | pydantic | direct validation | 2.10.4 | MIT | [Pydantic](https://github.com/pydantic/pydantic) |
 | faster-whisper | direct speech recognition | 1.1.0 | MIT | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) |
 | av | direct media decoding | 18.1.1 | BSD-3-Clause | [PyAV](https://github.com/PyAV-Org/PyAV) |
-| requests | direct HTTP client | 2.32.3 | Apache-2.0 | [Requests](https://github.com/psf/requests) |
+| requests | direct HTTP client | 2.34.2 | Apache-2.0 | [Requests](https://github.com/psf/requests) |
 | pytesseract | direct OCR wrapper | 0.3.13 | Apache-2.0 | [pytesseract](https://github.com/madmaze/pytesseract) |
-| Pillow | direct image handling | 11.1.0 | MIT-CMU | [Pillow](https://github.com/python-pillow/Pillow) |
-| pytest | direct test package; currently present in runtime image | 8.3.4 | MIT | [pytest](https://github.com/pytest-dev/pytest) |
+| Pillow | direct image handling | 13.0.0 | MIT-CMU | [Pillow](https://github.com/python-pillow/Pillow) |
+| pytest | development/test target only | 8.3.4 | MIT | [pytest](https://github.com/pytest-dev/pytest) |
+| ReportLab | development-only pitch-deck generator | 4.5.1 | BSD license; wheel notice to retain for tooling redistribution | [ReportLab](https://pypi.org/project/reportlab/4.5.1/) |
 | annotated-types | transitive | 0.8.0 | MIT | [project](https://github.com/annotated-types/annotated-types) |
 | anyio | transitive | 4.16.0 | MIT | [project](https://github.com/agronholm/anyio) |
 | certifi | transitive | 2026.11.20 | MPL-2.0 | [project](https://github.com/certifi/python-certifi) |
@@ -55,7 +57,7 @@ Direct pins come from [`backend/requirements.txt`](backend/requirements.txt). Di
 | websockets | transitive/uvicorn extra | 17.4 | BSD-3-Clause | [project](https://github.com/python-websockets/websockets) |
 | pip | image tooling | 25.0.1 | MIT | [project](https://github.com/pypa/pip) |
 
-The package snapshot also contained `pip`, listed above. The earlier pre-migration image snapshot included PyMuPDF 1.25.1; current backend source has switched to pypdfium2. PyMuPDF remains used by the local fixture/deck generation script and is not required by the production backend based on current source. `pydantic_core` is the Rust implementation package. No license conclusion is made here for every native library statically or dynamically linked into binary wheels; those require a generated wheel/image SBOM and corresponding notices before distribution.
+The RC1 image snapshot also contained `pip` and `pytest`; the RC2 Dockerfile now removes pip/setuptools from the runtime stage and has a separate test target. The earlier pre-migration image snapshot included PyMuPDF 1.25.1. Current fixture generation uses the standard library and the deck generator uses ReportLab; neither current script imports PyMuPDF. Historical Git commits and the still-running old production image contain/require earlier PyMuPDF use. `pydantic_core` is the Rust implementation package. No license conclusion is made here for every native library statically or dynamically linked into binary wheels; the final image SBOM and notices still require review before distribution.
 
 ## Frontend packages
 
@@ -89,7 +91,7 @@ The final browser bundle includes React/React DOM, `scheduler`, and Lucide compo
 | osd traineddata | present through Debian package dependency; version 1:4.1.0-2 | [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast/blob/main/LICENSE): Apache-2.0 | Present in image; not explicitly named in Dockerfile |
 | DejaVu core fonts | Debian `fonts-dejavu-core 2.37-8` | [upstream](https://github.com/dejavu-fonts/dejavu-fonts); DejaVu/Bitstream Vera notice requires retaining license/attribution | Installed in API image; CSS otherwise uses system font fallbacks |
 | Node build base | `node:22-alpine`; observed build digest `sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549b8d73bde88481a` | [Docker Official Image packaging](https://github.com/nodejs/docker-node); Alpine and included software carry their own notices | Build stage only; tag not digest-pinned |
-| Nginx static server base | `nginx:1.27-alpine`; observed image digest `sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10` | [Docker Official Image packaging](https://github.com/nginxinc/docker-nginx); Alpine and included software carry their own notices | Final frontend image; tag not digest-pinned |
+| Nginx static server base | RC1 used `nginx:1.27-alpine`; RC2 source now references `nginx:1.30.8-alpine3.24-slim` | [Docker Official Image packaging](https://github.com/nginxinc/docker-nginx); Alpine and included software carry their own notices | Final frontend image; RC2 image digest pending |
 
 These are specifically observed components, not the complete Debian/Alpine package inventories. A complete redistribution review requires a generated SBOM and retained notices for every image package and linked native library. OS package versions may change as base tags and apt repositories move.
 
@@ -103,11 +105,11 @@ These are specifically observed components, not the complete Debian/Alpine packa
 
 ## Fixtures and project assets
 
-`fixtures/fictional-loan-agreement-v1.pdf` and `fixtures/fictional-loan-agreement-v2.pdf` are generated from [`fixtures/create_demo_documents.py`](fixtures/create_demo_documents.py). Their sample borrower/document content is fictional and generated for this project; no third-party photos, fonts, or artwork were identified in them. The generator imports PyMuPDF, so that local generation tool has separate AGPL-3.0/commercial terms even though PyMuPDF is no longer a production backend dependency. No remote font files or external stock images are bundled. Icons are provided by `lucide-react` as described above.
+`fixtures/fictional-loan-agreement-v1.pdf` and `fixtures/fictional-loan-agreement-v2.pdf` are generated from [`fixtures/create_demo_documents.py`](fixtures/create_demo_documents.py), a standard-library-only PDF writer. Their sample borrower/document content is fictional and generated for this project; no third-party photos, fonts, or artwork were identified in them. The pitch deck generator uses ReportLab 4.5.1, a development-only dependency listed in `submission/requirements.txt`; it is not in the app image. No remote font files or external stock images are bundled. Icons are provided by `lucide-react` as described above.
 
 ## Unresolved distribution conditions
 
-- **PDFium redistribution notices require review.** Backend source now uses pypdfium2 5.15.0. Its package metadata reports Apache-2.0 OR BSD-3-Clause; pypdfium2 bundles PDFium and binary components with their own notices. Review the exact wheel contents and include applicable notices before shipping. PyMuPDF remains a fixture-generation tool dependency only; if the generator is part of release tooling/distribution, assess its AGPL-3.0 or commercial terms. See [pypdfium2 upstream](https://github.com/pypdfium2-team/pypdfium2/blob/main/README.md) and [PyMuPDF licensing](https://pymupdf.readthedocs.io/en/latest/about.html). The project MIT license does not grant rights to these dependencies.
+- **PDFium notices are inventoried, not legally cleared.** The 5.15.0 ARM64 wheel's authentic `LICENSES/` and `BUILD_LICENSES/` files are preserved in [`licenses/pypdfium2-5.15.0/`](licenses/pypdfium2-5.15.0/). Check that notices accompany each intended platform image and distribution. PyMuPDF is absent from current runtime and current active scripts, but older Git history and the old production image retain its prior use. Any public-history distribution choice needs owner review. See [pypdfium2 upstream](https://pypdfium2-team.github.io/pypdfium2/readme.html) and [PyMuPDF licensing](https://pymupdf.io/licensing). The project MIT license does not grant rights to these dependencies.
 - Python `requirements.txt` pins direct packages but not the complete transitive resolution. The observed container list above is a snapshot; reproduce and review it from the exact release image.
 - Dockerfiles use version tags, not immutable digests. Pin base images and rebuild inventory/SBOM for a release candidate.
 - The OS table is targeted, not exhaustive. Generate and retain a complete container SBOM and relevant upstream notices, including native wheel/linking dependencies, before public redistribution.

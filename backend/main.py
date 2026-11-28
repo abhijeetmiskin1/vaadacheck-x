@@ -7,8 +7,12 @@ import json
 import os
 import re
 import shutil
+import asyncio
+import time
 import uuid
+from contextlib import asynccontextmanager
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 from typing import Any
 
 import pypdfium2 as pdfium
@@ -17,6 +21,7 @@ from PIL import Image
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi import Form
 from pydantic import BaseModel, Field
+from fastapi.responses import Response
 from persistence import (CaseRecord, ClauseEvidence as StoredEvidence, DocumentVersion,
                          FinancialClaim, RevisionEvent, SQLiteStore,
                          UnderstandingCheck as StoredUnderstanding, VerificationFinding as StoredFinding)
@@ -28,8 +33,31 @@ from revision import (ClauseEvidence as RevisionEvidence, DocumentTerm,
                       ReportedClaim, RevisionCategory, compare_revisions)
 from voice import model_status, transcribe_audio
 
-app = FastAPI(title="VaadaCheck X", version="0.4.0")
-VERIFICATION_ENGINE_VERSION = "0.4.0-core-rules"
+APP_VERSION = os.getenv("VAADACHECK_APP_VERSION", "1.0.0-rc.2")
+VERIFICATION_ENGINE_VERSION = "1.0.0-rc.2-core-rules"
+SOURCE_COMMIT = os.getenv("VAADACHECK_SOURCE_COMMIT", "unknown")
+BUILD_ID = (Path("/app/BUILD_ID").read_text(encoding="utf-8").strip()
+            if Path("/app/BUILD_ID").is_file() else "source-tree-unbuilt")
+PDFIUM_VERSION = str(getattr(pdfium, "PYPDFIUM_INFO", "unknown"))
+TEMPORARY_CASE_TTL_SECONDS = 4 * 60 * 60
+TEMPORARY_CASE_CLEANUP_INTERVAL_SECONDS = 5 * 60
+
+
+@asynccontextmanager
+async def app_lifespan(application: FastAPI):
+    task = asyncio.create_task(_temporary_case_reaper())
+    application.state.temporary_case_reaper = task
+    try:
+        yield
+    finally:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+
+app = FastAPI(title="VaadaCheck X", version=APP_VERSION, lifespan=app_lifespan)
 
 MAX_UPLOAD = 12 * 1024 * 1024
 ALLOWED_TYPES = {"application/pdf", "image/jpeg", "image/png"}
@@ -73,6 +101,7 @@ class UnderstandingAnswerInput(BaseModel):
 
 
 def _finding_for_case(case_id: str, finding_id: str) -> StoredFinding | None:
+    _touch_temporary_case(case_id)
     if case_id in temporary_cases:
         return next((item for item in temporary_cases[case_id]["findings"] if item.finding_id == finding_id), None)
     return next((item for item in store.list_findings(case_id) if item.finding_id == finding_id), None)
@@ -113,7 +142,9 @@ def _public_finding(case_id: str, finding: StoredFinding) -> dict[str, Any]:
                         "document_hash": term.evidence.document_hash, "method": term.evidence.method}
     if evidence:
         evidence = {"page": evidence["page"], "text": evidence["text"],
-                    "document_hash": evidence["document_hash"], "method": evidence["method"]}
+                    "document_hash": evidence["document_hash"], "method": evidence["method"],
+                    "quality": evidence.get("quality"), "document_id": evidence.get("document_id"),
+                    "document_version": evidence.get("document_version")}
     return {"finding_id": finding.finding_id, "category": context.category,
         "status": finding.status, "promised_value": finding.normalized_promise,
         "document_value": finding.normalized_document_term, "evidence": evidence,
@@ -128,13 +159,53 @@ temporary_checks: dict[str, dict[str, Any]] = {}
 temporary_evidence: dict[str, dict[str, StoredEvidence]] = {}
 
 
+def _remove_temporary_case(case_id: str) -> None:
+    temporary_cases.pop(case_id, None)
+    for document_id in [key for key, value in temporary_documents.items() if value["case_id"] == case_id]:
+        temporary_documents.pop(document_id, None)
+    temporary_findings.pop(case_id, None)
+    temporary_checks.pop(case_id, None)
+    temporary_evidence.pop(case_id, None)
+
+
+def _purge_expired_temporary_cases(now: float | None = None) -> list[str]:
+    current_time = time.monotonic() if now is None else now
+    expired = [case_id for case_id, state in temporary_cases.items()
+               if current_time - state.get("last_accessed", current_time) >= TEMPORARY_CASE_TTL_SECONDS]
+    for case_id in expired:
+        _remove_temporary_case(case_id)
+    return expired
+
+
+def _touch_temporary_case(case_id: str) -> bool:
+    state = temporary_cases.get(case_id)
+    if state is None:
+        return False
+    state["last_accessed"] = time.monotonic()
+    return True
+
+
+async def _temporary_case_reaper() -> None:
+    while True:
+        await asyncio.sleep(TEMPORARY_CASE_CLEANUP_INTERVAL_SECONDS)
+        _purge_expired_temporary_cases()
+
+
+@app.middleware("http")
+async def expire_temporary_cases(request, call_next):
+    _purge_expired_temporary_cases()
+    return await call_next(request)
+
+
 def _get_case(case_id: str) -> CaseRecord | None:
-    if case_id in temporary_cases:
+    _purge_expired_temporary_cases()
+    if _touch_temporary_case(case_id):
         return temporary_cases[case_id]["record"]
     return store.get_case(case_id)
 
 
 def _find_document(case_id: str, document_id: str) -> dict[str, Any] | None:
+    _touch_temporary_case(case_id)
     in_memory = temporary_documents.get(document_id)
     if in_memory and in_memory.get("case_id") == case_id:
         return in_memory
@@ -162,6 +233,7 @@ def _case_for_document(document_id: str) -> str | None:
 
 
 def _claims_for_case(case_id: str) -> list[FinancialClaim]:
+    _touch_temporary_case(case_id)
     if case_id in temporary_cases:
         return list(temporary_cases[case_id]["claims"].values())
     return store.list_claims(case_id)
@@ -198,7 +270,9 @@ def create_case(payload: CaseInput) -> dict[str, Any]:
     if payload.privacy_mode == "saved":
         store.create_case(case)
     else:
-        temporary_cases[case.case_id] = {"record": case, "claims": {}, "findings": [], "checks": [], "revisions": []}
+        _purge_expired_temporary_cases()
+        temporary_cases[case.case_id] = {"record": case, "claims": {}, "findings": [], "checks": [], "revisions": [],
+                                          "last_accessed": time.monotonic()}
     return case.model_dump(mode="json")
 
 
@@ -238,12 +312,7 @@ def get_case(case_id: str) -> dict[str, Any]:
 @app.delete("/api/cases/{case_id}")
 def delete_case(case_id: str) -> dict[str, bool]:
     if case_id in temporary_cases:
-        temporary_cases.pop(case_id, None)
-        for document_id in [key for key, value in temporary_documents.items() if value["case_id"] == case_id]:
-            temporary_documents.pop(document_id, None)
-        temporary_findings.pop(case_id, None)
-        temporary_checks.pop(case_id, None)
-        temporary_evidence.pop(case_id, None)
+        _remove_temporary_case(case_id)
         return {"deleted": True}
     return {"deleted": store.delete_case(case_id)}
 
@@ -551,6 +620,8 @@ def extract_image(data: bytes, filetype: str) -> tuple[str, list[dict[str, Any]]
 def health() -> dict[str, str]:
     return {"status": "ok", "mode": "local_core", "app_version": app.version,
             "verification_engine_version": VERIFICATION_ENGINE_VERSION,
+            "source_commit": SOURCE_COMMIT, "build_id": BUILD_ID, "pdf_engine": "pypdfium2",
+            "pdf_engine_version": str(PDFIUM_VERSION),
             "storage": "ready" if store.probe() else "unavailable"}
 
 
@@ -571,6 +642,8 @@ def capabilities() -> dict[str, Any]:
     return {
         "app_version": app.version,
         "verification_engine_version": VERIFICATION_ENGINE_VERSION,
+        "source_commit": SOURCE_COMMIT, "build_id": BUILD_ID,
+        "pdf_engine": {"name": "pypdfium2", "version": str(PDFIUM_VERSION)},
         "storage": {"ready": storage_ready, "mode": "SQLite for saved cases; memory for temporary cases"},
         "languages": {"promise_modes": ["en", "hi", "hi-Latn"], "asr": speech.get("languages", []),
                       "ocr": ocr_languages},
@@ -778,6 +851,7 @@ async def upload_document(file: UploadFile = File(...), case_id: str | None = Fo
     record = {"id": doc_id, "case_id": case_id, "name": (file.filename or "agreement.pdf")[:120],
               "sha256": digest, "pages": pages, "text": text, "version": version, "family_id": family_id,
               "parent_document_id": parent_document_id, "source_document_type": source_document_type,
+              "content_type": file.content_type,
               "content": data}
     if case_id in temporary_cases:
         temporary_documents[doc_id] = record
@@ -1168,4 +1242,27 @@ def get_document(document_id: str, case_id: str) -> dict[str, Any]:
     if not document:
         raise HTTPException(404, "Document not found in this case.")
     return {key: document[key] for key in ("id", "case_id", "name", "sha256", "pages", "version", "family_id", "parent_document_id", "source_document_type") if key in document}
+
+
+@app.get("/api/documents/{document_id}/file")
+def get_document_file(document_id: str, case_id: str) -> Response:
+    document = _find_document(case_id, document_id)
+    if not document:
+        raise HTTPException(404, "Document not found in this case.")
+    content = document.get("content")
+    if content is None:
+        content = store.read_document_content(case_id, document_id)
+    if not content:
+        raise HTTPException(404, "Original document bytes are unavailable.")
+    if content.startswith(b"%PDF-"):
+        media_type = "application/pdf"
+    elif content.startswith(b"\x89PNG\r\n\x1a\n"):
+        media_type = "image/png"
+    elif content.startswith(b"\xff\xd8\xff"):
+        media_type = "image/jpeg"
+    else:
+        raise HTTPException(415, "The stored document type is not supported for preview.")
+    return Response(content=content, media_type=media_type,
+                    headers={"Content-Disposition": "inline", "X-Content-Type-Options": "nosniff",
+                             "Cache-Control": "no-store"})
 
