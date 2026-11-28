@@ -19,19 +19,23 @@ test('local voice selection excludes remote voices and prefers requested languag
 test('playback reports requested, started, and completed with its context',()=>{
   const {controller,spoken,phases}=setup();const context={caseId:'case-a',epoch:2,messageId:'msg-3'};
   controller.speak('नमस्ते',voice,context);spoken[0].onstart();spoken[0].onend();
-  assert.deepEqual(phases.map(x=>x.phase),['PLAYBACK_REQUESTED','STARTED','COMPLETED']);
+  assert.deepEqual(phases.map(x=>x.phase),['PLAYBACK_REQUESTED','PLAYBACK_STARTED','PLAYBACK_COMPLETED']);
   assert.deepEqual(phases.at(-1).context,context);
 });
 test('missing start and end events time out',async()=>{
   const first=setup(10,10);first.controller.speak('x',voice,{caseId:'c',epoch:0,messageId:'1'});
-  await new Promise(r=>setTimeout(r,20));assert.equal(first.phases.at(-1).phase,'TIMEOUT');
+  await new Promise(r=>setTimeout(r,20));assert.equal(first.phases.at(-1).phase,'PLAYBACK_TIMEOUT');
   const second=setup(30,10);second.controller.speak('x',voice,{caseId:'c',epoch:0,messageId:'2'});second.spoken[0].onstart();
-  await new Promise(r=>setTimeout(r,20));assert.equal(second.phases.at(-1).phase,'TIMEOUT');
+  await new Promise(r=>setTimeout(r,20));assert.equal(second.phases.at(-1).phase,'PLAYBACK_TIMEOUT');
+});
+test('speech errors fail visibly without being counted as completion',()=>{
+  const {controller,spoken,phases}=setup();controller.speak('x',voice,{caseId:'c',epoch:0,messageId:'err'});spoken[0].onerror({error:'not-allowed'});
+  assert.equal(phases.at(-1).phase,'PLAYBACK_FAILED');assert.equal(phases.at(-1).detail,'not-allowed');
 });
 test('cancelled utterance cannot report completion after replacement',()=>{
   const {controller,spoken,phases}=setup();controller.speak('old',voice,{caseId:'c',epoch:0,messageId:'old'});
   controller.speak('new',voice,{caseId:'c',epoch:0,messageId:'new'});spoken[0].onend();spoken[1].onstart();spoken[1].onend();
-  assert.deepEqual(phases.map(x=>x.phase),['PLAYBACK_REQUESTED','CANCELLED','PLAYBACK_REQUESTED','STARTED','COMPLETED']);
+  assert.deepEqual(phases.map(x=>x.phase),['PLAYBACK_REQUESTED','PLAYBACK_CANCELLED','PLAYBACK_REQUESTED','PLAYBACK_STARTED','PLAYBACK_COMPLETED']);
 });
 test('financial spoken text expands INR and percentages using Indian scales',()=>{
   assert.equal(formatFinancialSpeech('INR 100000, INR 3000, INR 500 and 12.5%', 'hi'),'एक लाख रुपये, तीन हज़ार रुपये, पाँच सौ रुपये and बारह दशमलव पाँच प्रतिशत');
