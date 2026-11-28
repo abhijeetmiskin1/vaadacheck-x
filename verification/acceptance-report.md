@@ -8,6 +8,7 @@ Date: 2026-11-28 (Asia/Kolkata) · Product version: 0.4.0 · Engine: 0.4.0-core-
 
 - Local V0.4.0 checkpoint: `b0cffe215ab31ba1b100b2d8676ebbd8b40f8f85` on `main`; the acceptance follow-up changes are recorded in separate local commits on the same branch. Existing `v0.1.0` tag is retained; no release tag, remote, or push was created.
 - Production Compose project `vaadacheck-x`: API and web are healthy at `http://localhost:3000`, bound to `127.0.0.1`; health reports app `0.4.0`, engine `0.4.0-core-rules`, storage `ready`. The existing `vaadacheck-x_vaadacheck_data` volume was preserved.
+- The production API is still the pre-RC1 image: runtime inspection found PyMuPDF `1.25.1`; it has not been promoted to the pypdfium2 candidate.
 - Existing human-microphone candidate `vaadacheck-v04`: still healthy at `http://127.0.0.1:13002`, separate `vaadacheck-v04_vaadacheck_data` volume. It was not rebuilt or used for microphone permission.
 - Isolated acceptance project `vaadacheck-x-rc1`: rebuilt from current source at `http://127.0.0.1:13003`, bound to loopback, separate `vaadacheck-x-rc1_vaadacheck_data` volume; health reports the same app/engine and storage ready. It is ARM64 Linux/Docker acceptance, not x86-64 acceptance.
 - No persistent volume was deleted. Safari control changed during cleanup; a fictional temporary V1 case may remain in the isolated RC1 API's in-memory state. It was not saved. This does not affect the production or microphone-candidate volume.
@@ -22,7 +23,7 @@ Date: 2026-11-28 (Asia/Kolkata) · Product version: 0.4.0 · Engine: 0.4.0-core-
 
 ## PDF/OCR migration and licensing
 
-- Production backend changed from PyMuPDF to `pypdfium2==5.15.0`. The isolated runtime confirms PyMuPDF is not installed. Existing Tesseract OCR and page-evidence APIs remain in place.
+- The isolated RC1 backend candidate migrates PDF extraction from PyMuPDF to `pypdfium2==5.15.0`. Runtime inspection confirms pypdfium2 is installed and PyMuPDF is absent from that candidate. Existing Tesseract OCR and page-evidence APIs remain in place. Production at port 3000 remains on PyMuPDF `1.25.1` pending promotion.
 - pypdfium2 5.15.0 extracted both fictional V1/V2 documents and preserved page text/evidence boxes; image-only scan OCR passed with the same OCR path. The scan regression recovered the expected processing-fee clause. Browser upload of a scanned fixture was not performed.
 - `DEPENDENCIES.md` now inventories direct/transitive Python package snapshots, frontend lock/runtime/build packages, container bases, observed OS/OCR packages, Whisper model, fonts, icons, fixtures, and local/browser voice behavior. It marks the image list as a snapshot rather than a complete SBOM.
 - **Licensing is not cleared for distribution.** The pypdfium2 wheel carries separate PDFium and bundled-component license notices; those notices still need exact review and an appropriate redistribution bundle. PyMuPDF remains imported by `fixtures/create_demo_documents.py` and `submission/generate_pitch_deck.py`, and is present in older Git history; it is not in the current backend runtime. The project has an existing MIT `LICENSE`; no license was purchased or changed. The intended publication scope and notices need an authorized final decision.
