@@ -32,8 +32,8 @@ Guided conversation is optional and requires an explicit start. Microphone captu
 
 ### Backend regression
 
-- Existing test image `vaadacheck-x-api-tests:rc2` ran the project suite: **63 passed** with `fixtures/` mounted read-only at `/fixtures`.
-- An initial run without that fixture mount had 61 passed and 2 fixture-not-found failures; the complete correctly mounted run passed.
+- Built the Dockerfile's existing `test` target from the current `backend/` checkout as `vaadacheck-x-api-tests:voiceguide-2.1` (image `sha256:68701b0649a91d8f03ea81298ff9a312f034daf2fda1f1904a1b9e96db522612`), then ran the project suite: **63 passed** with `fixtures/` mounted read-only at `/fixtures`.
+- The test target defaults to version `1.0.0-rc.2` and source label `unknown`; that label is build metadata, not a claim about the API container. No global pytest installation was made.
 - No backend source was changed. The API container stayed healthy and `/api/health` returned `ok`.
 
 ## Remaining acceptance and release gates
