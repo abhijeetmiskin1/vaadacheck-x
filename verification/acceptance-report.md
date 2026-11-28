@@ -6,7 +6,7 @@ Date: 2026-11-28 (Asia/Kolkata) · Product version: 0.4.0 · Engine: 0.4.0-core-
 
 ## Source and running services
 
-- Local V0.4.0 checkpoint: `b0cffe215ab31ba1b100b2d8676ebbd8b40f8f85` on `main`; the acceptance follow-up changes are recorded in a separate local commit on the same branch. No remote is configured; no tag or push was made.
+- Local V0.4.0 checkpoint: `b0cffe215ab31ba1b100b2d8676ebbd8b40f8f85` on `main`; the acceptance follow-up changes are recorded in separate local commits on the same branch. Existing `v0.1.0` tag is retained; no release tag, remote, or push was created.
 - Production Compose project `vaadacheck-x`: API and web are healthy at `http://localhost:3000`, bound to `127.0.0.1`; health reports app `0.4.0`, engine `0.4.0-core-rules`, storage `ready`. The existing `vaadacheck-x_vaadacheck_data` volume was preserved.
 - Existing human-microphone candidate `vaadacheck-v04`: still healthy at `http://127.0.0.1:13002`, separate `vaadacheck-v04_vaadacheck_data` volume. It was not rebuilt or used for microphone permission.
 - Isolated acceptance project `vaadacheck-x-rc1`: rebuilt from current source at `http://127.0.0.1:13003`, bound to loopback, separate `vaadacheck-x-rc1_vaadacheck_data` volume; health reports the same app/engine and storage ready. It is ARM64 Linux/Docker acceptance, not x86-64 acceptance.
