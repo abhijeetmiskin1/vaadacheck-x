@@ -8,9 +8,9 @@ class Utterance {
 }
 const voice = { name: 'Local Hindi', lang: 'hi-IN', localService: true };
 function setup(startTimeout=30,endTimeout=30) {
-  const spoken=[], phases=[];
-  const controller=new SpeechOutputController({speak:u=>spoken.push(u),cancel(){},createUtterance:t=>new Utterance(t)},r=>phases.push(r),startTimeout,endTimeout);
-  return {controller,spoken,phases};
+  const spoken=[], phases=[],cancels=[];
+  const controller=new SpeechOutputController({speak:u=>spoken.push(u),cancel:()=>cancels.push(true),createUtterance:t=>new Utterance(t)},r=>phases.push(r),startTimeout,endTimeout);
+  return {controller,spoken,phases,cancels};
 }
 test('local voice selection excludes remote voices and prefers requested language',()=>{
   assert.equal(chooseLocalVoice([{name:'cloud',lang:'hi-IN',localService:false},voice],'hi'),voice);
@@ -24,7 +24,7 @@ test('playback reports requested, started, and completed with its context',()=>{
 });
 test('missing start and end events time out',async()=>{
   const first=setup(10,10);first.controller.speak('x',voice,{caseId:'c',epoch:0,messageId:'1'});
-  await new Promise(r=>setTimeout(r,20));assert.equal(first.phases.at(-1).phase,'PLAYBACK_TIMEOUT');
+  await new Promise(r=>setTimeout(r,20));assert.equal(first.phases.at(-1).phase,'PLAYBACK_TIMEOUT');assert.equal(first.cancels.length,1);
   const second=setup(30,10);second.controller.speak('x',voice,{caseId:'c',epoch:0,messageId:'2'});second.spoken[0].onstart();
   await new Promise(r=>setTimeout(r,20));assert.equal(second.phases.at(-1).phase,'PLAYBACK_TIMEOUT');
 });

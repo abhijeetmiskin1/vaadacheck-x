@@ -14,7 +14,7 @@ export class SpeechOutputController{
   this.cancel();const token=++this.generation;const utterance=this.adapter.createUtterance?this.adapter.createUtterance(text):new SpeechSynthesisUtterance(text);utterance.voice=voice;utterance.lang=voice.lang;
   const active={utterance,context,started:false,startTimer:setTimeout(()=>finish('PLAYBACK_TIMEOUT','No playback start event was received.'),this.startTimeout),endTimer:0 as ReturnType<typeof setTimeout>|0};this.active=active;
   const current=()=>this.generation===token&&this.active===active;
-  const finish=(phase:SpeechPhase,detail?:string)=>{if(!current())return;clearTimeout(active.startTimer);clearTimeout(active.endTimer||undefined);this.active=null;this.report({phase,context,detail});};
+  const finish=(phase:SpeechPhase,detail?:string)=>{if(!current())return;clearTimeout(active.startTimer);clearTimeout(active.endTimer||undefined);this.active=null;if(phase==='PLAYBACK_TIMEOUT'){this.generation++;this.adapter.cancel();}this.report({phase,context,detail});};
   utterance.onstart=()=>{if(!current())return;active.started=true;clearTimeout(active.startTimer);active.endTimer=setTimeout(()=>finish('PLAYBACK_TIMEOUT','Playback did not finish in time.'),this.endTimeout);this.report({phase:'PLAYBACK_STARTED',context});};
   utterance.onend=()=>finish('PLAYBACK_COMPLETED');utterance.onerror=e=>finish('PLAYBACK_FAILED',e.error||'speech error');
   this.report({phase:'PLAYBACK_REQUESTED',context});try{this.adapter.speak(utterance);}catch(e){finish('PLAYBACK_FAILED',String(e));}
