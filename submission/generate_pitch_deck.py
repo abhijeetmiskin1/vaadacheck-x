@@ -2,6 +2,7 @@
 from pathlib import Path
 
 from reportlab.lib.colors import Color
+from reportlab.lib.utils import ImageReader
 
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
@@ -21,7 +22,7 @@ slides = [
     ("Compare all three", "VaadaCheck connects the promise, the document, and the borrower's understanding.", "The borrower speaks or types. The prototype extracts selected loan terms, cites document evidence, and checks understanding.", ["What you were told", "What the PDF says", "What you understand"], "03 / The solution"),
     ("A short, evidence-led flow", "Tell us, upload the agreement, compare, then explain a term.", "Findings show the reported value, the extracted document value, and the source page. Missing evidence stays visible.", ["Promise: fee is zero", "V1: INR 3,000", "Finding: differs · page 1"], "04 / How it works"),
     ("Three ideas in one workflow", "VaadaGraph structures reported promises. ClauseLens extracts page-level PDF text and OCR evidence. ConsentLoop checks an explanation against a finding.", "VaadaDiff compares agreement revisions. VaadaGuard keeps uncertain speech interpretations as suggestions until the borrower reviews them.", ["Claim provenance", "Revision evidence", "Teach-back check"], "05 / Product innovation"),
-    ("Working prototype · 1.0.0-rc.2", "Local Whisper audio transcription, typed fallback, financial ambiguity review, scanned-page OCR, pypdfium2 PDF extraction, revision comparison, and explicit claim confirmation.", "The isolated ARM64 candidate passed 63 backend tests. Human microphone acceptance is still pending; synthetic ASR checks are not human accuracy evidence.", ["Local core", "No AI key", "Human mic check pending"], "06 / Current build"),
+    ("Working prototype · 1.0.0-rc.2", "Local Whisper audio transcription, typed fallback, financial ambiguity review, scanned-page OCR, pypdfium2 PDF extraction, revision comparison, and explicit claim confirmation.", "The isolated ARM64 candidate passed 63 backend tests and six narrow-to-desktop viewport checks. The browser surfaced the V2 fee change, retained the insurance finding, and asked about the new administration fee. Human microphone acceptance is still pending.", ["Local core", "No AI key", "Human mic check pending"], "06 / Current build"),
     ("Start with personal-loan borrowers", "Initial users are people comparing a personal-loan offer with a written agreement, especially when they prefer spoken help.", "The audience focus is a product hypothesis. Market size and partner demand have not been researched or validated for this prototype.", ["Borrowers", "Financial-literacy facilitators", "Consumer-support groups"], "07 / Who it serves"),
     ("Local core, clear limits", "Compose uses local PDF/OCR processing and local Whisper inference. Recorded audio is sent to the local API; core comparison does not call a cloud AI provider.", "Compose binds to loopback by default. Browser voice playback depends on device voices. This prototype has no account authentication and is not suitable for public multi-user hosting.", ["Docker Compose", "No API key", "Manual acceptance pending"], "08 / Dependencies and resilience"),
     ("Pilot carefully. Measure understanding.", "A next step is a supervised usability pilot with fictional or consented documents, testing whether borrowers can locate a changed term and describe it accurately.", "No organization has partnered with this project. Suggested measures: successful term location, correct teach-back, accessibility barriers, and questions referred to a qualified person.", ["Test with users", "Measure comprehension", "Do not replace professional advice"], "09 / Launch and impact"),
@@ -63,9 +64,23 @@ def draw_slide(pdf: canvas.Canvas, index: int, slide: tuple) -> None:
     pdf.setFillColor(MINT)
     pdf.circle(855, H - 98, 58, stroke=0, fill=1)
     paragraph(pdf, eyebrow, 62, H - 48, 600, "Helvetica-Bold", 11, GREEN, 14)
-    paragraph(pdf, title, 62, H - 101, 815, "Helvetica-Bold", 34 if index else 42, INK, 41)
-    paragraph(pdf, lead, 62, H - 192, 820, "Helvetica-Bold", 19, GREEN, 25)
-    paragraph(pdf, body, 62, H - 291, 820, "Helvetica", 14, MUTED, 20)
+    if index == 5:
+        paragraph(pdf, title, 62, H - 101, 430, "Helvetica-Bold", 29, INK, 35)
+    else:
+        paragraph(pdf, title, 62, H - 101, 815, "Helvetica-Bold", 34 if index else 42, INK, 41)
+    if index == 5:
+        paragraph(pdf, lead, 62, H - 192, 430, "Helvetica-Bold", 16, GREEN, 21)
+        paragraph(pdf, body, 62, H - 275, 430, "Helvetica", 12, MUTED, 17)
+        screenshot = Path(__file__).with_name("screenshots") / "rc2-agreement-revision.png"
+        if screenshot.exists():
+            pdf.drawImage(ImageReader(str(screenshot)), 520, 164, width=360, height=340,
+                          preserveAspectRatio=True, anchor="c", mask="auto")
+            pdf.setFillColor(MUTED)
+            pdf.setFont("Helvetica", 9)
+            pdf.drawCentredString(700, 151, "Live RC2 browser · revised agreement findings")
+    else:
+        paragraph(pdf, lead, 62, H - 192, 820, "Helvetica-Bold", 19, GREEN, 25)
+        paragraph(pdf, body, 62, H - 291, 820, "Helvetica", 14, MUTED, 20)
 
     pdf.setFillColor(WHITE)
     pdf.roundRect(62, 64, 833, 95, 8, stroke=0, fill=1)

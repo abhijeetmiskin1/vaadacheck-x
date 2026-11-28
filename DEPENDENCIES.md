@@ -1,10 +1,10 @@
 # Dependency, model, and asset inventory
 
-Inventory based on the current RC2 source requirements and frontend lockfile. Historical RC1 image observations are identified as such; `verification/sbom/rc1/` contains the actual RC1 image SBOM snapshots. License names below reflect upstream/package metadata and notices; they are not a legal clearance. Retain applicable license and copyright notices when redistributing. This document is a targeted inventory, not a complete image SBOM. Python transitive dependencies and OS package versions are not fully locked in source, and Docker base tags are not digest-pinned, so rebuilds can change this inventory. Generate the final RC2 SBOM against the final image digests before distribution.
+Inventory based on the current RC2 source requirements and frontend lockfile plus the exact candidate image snapshots in `verification/sbom/rc2/`. Historical RC1 image observations are identified as such; `verification/sbom/rc1/` contains the actual RC1 snapshots. License names below reflect upstream/package metadata and notices; they are not legal clearance. Retain applicable license and copyright notices when redistributing. The RC2 ARM64 SBOMs cover the built images and the frontend lockfile, with limitations recorded in `verification/sbom/rc2/README.md`. Docker base tags and OS package repositories are mutable, so a later rebuild can change the inventory.
 
 ## Python application and runtime packages
 
-Direct pins come from [`backend/requirements.txt`](backend/requirements.txt). Direct versions below come from source requirements. Transitive versions are from the earlier built API image and may differ from the post-PDF-migration rebuild; they are an image snapshot rather than a reproducible lock. All linked package sources are upstream project/package pages.
+Direct pins come from [`backend/requirements.txt`](backend/requirements.txt). Direct versions below come from source requirements. This hand-curated table is not a lockfile; exact final RC2 API/web package resolutions are in the CycloneDX SBOMs under [`verification/sbom/rc2/`](verification/sbom/rc2/). Some historical package observations are explicitly identified. All linked package sources are upstream project/package pages.
 
 | Package | Role | Observed version | License metadata | Upstream/source |
 | --- | --- | ---: | --- | --- |
@@ -91,9 +91,9 @@ The final browser bundle includes React/React DOM, `scheduler`, and Lucide compo
 | osd traineddata | present through Debian package dependency; version 1:4.1.0-2 | [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast/blob/main/LICENSE): Apache-2.0 | Present in image; not explicitly named in Dockerfile |
 | DejaVu core fonts | Debian `fonts-dejavu-core 2.37-8` | [upstream](https://github.com/dejavu-fonts/dejavu-fonts); DejaVu/Bitstream Vera notice requires retaining license/attribution | Installed in API image; CSS otherwise uses system font fallbacks |
 | Node build base | `node:22-alpine`; observed build digest `sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549b8d73bde88481a` | [Docker Official Image packaging](https://github.com/nodejs/docker-node); Alpine and included software carry their own notices | Build stage only; tag not digest-pinned |
-| Nginx static server base | RC1 used `nginx:1.27-alpine`; RC2 source now references `nginx:1.30.8-alpine3.24-slim` | [Docker Official Image packaging](https://github.com/nginxinc/docker-nginx); Alpine and included software carry their own notices | Final frontend image; RC2 image digest pending |
+| Nginx static server base | `nginx:1.30.8-alpine3.24-slim`; final build also runs `apk upgrade --no-cache` | [Docker Official Image packaging](https://github.com/nginxinc/docker-nginx); Alpine and included software carry their own notices | Final frontend image; exact digest and installed packages are in the RC2 SBOM |
 
-These are specifically observed components, not the complete Debian/Alpine package inventories. A complete redistribution review requires a generated SBOM and retained notices for every image package and linked native library. OS package versions may change as base tags and apt repositories move.
+These are specifically observed components, not a hand-reviewed license clearance for every Debian/Alpine package. The RC2 SBOMs contain the scanner's exact image package inventories. OS package versions may change as base tags and apt repositories move.
 
 ## Model and media assets
 
@@ -110,7 +110,7 @@ These are specifically observed components, not the complete Debian/Alpine packa
 ## Unresolved distribution conditions
 
 - **PDFium notices are inventoried, not legally cleared.** The 5.15.0 ARM64 wheel's authentic `LICENSES/` and `BUILD_LICENSES/` files are preserved in [`licenses/pypdfium2-5.15.0/`](licenses/pypdfium2-5.15.0/). Check that notices accompany each intended platform image and distribution. PyMuPDF is absent from current runtime and current active scripts, but older Git history and the old production image retain its prior use. Any public-history distribution choice needs owner review. See [pypdfium2 upstream](https://pypdfium2-team.github.io/pypdfium2/readme.html) and [PyMuPDF licensing](https://pymupdf.io/licensing). The project MIT license does not grant rights to these dependencies.
-- Python `requirements.txt` pins direct packages but not the complete transitive resolution. The observed container list above is a snapshot; reproduce and review it from the exact release image.
-- Dockerfiles use version tags, not immutable digests. Pin base images and rebuild inventory/SBOM for a release candidate.
-- The OS table is targeted, not exhaustive. Generate and retain a complete container SBOM and relevant upstream notices, including native wheel/linking dependencies, before public redistribution.
+- Python `requirements.txt` pins direct packages but not the complete transitive resolution. The SBOM records the resolved release-image packages.
+- Dockerfiles use version tags, not immutable digests. The stored SBOMs bind to the exact built image digests, but future rebuilds can resolve different base layers.
+- The SBOM does not resolve all license obligations or all native linkage/model provenance questions. Review notices and the exact intended distribution before publication.
 - Frontend package license metadata is recorded from package manifests/upstream projects. Review the precise locked transitive set and include its notices in the distributed artifact where required.

@@ -28,6 +28,12 @@ Open [http://localhost:3000](http://localhost:3000). The default port binds to l
 
 The repository includes fictional agreements at `fixtures/fictional-loan-agreement-v1.pdf` and `fixtures/fictional-loan-agreement-v2.pdf`.
 
+## RC2 browser screenshot
+
+The screenshot below was captured from the isolated RC2 browser after uploading the fictional V1 and V2 agreements. It shows the fee resolution, unchanged mandatory insurance, and new INR 500 administration fee with page evidence.
+
+![VaadaCheck X RC2 revision findings](submission/screenshots/rc2-agreement-revision.png)
+
 ## What is implemented
 
 - Local multilingual faster-whisper tiny transcription with financial vocabulary hotwords and a typed fallback.

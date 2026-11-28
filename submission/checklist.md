@@ -1,28 +1,28 @@
-# Submission checklist
+# RC2 release and submission checklist
 
 ## Verified locally
 
-- [x] Local V0.4.0 checkpoint preserved; release acceptance follow-up is a separate local change.
-- [x] Docker Compose quick start and `.env.example`; no API key or existing `.env` required.
-- [x] Isolated ARM64 Docker build, backend health, loopback binding, and separate candidate volume.
-- [x] Backend release suite: 61 passed; focused PDF/OCR: 3 passed.
-- [x] pypdfium2 backend extraction tested against fictional V1/V2; image-only PDF OCR passed through the API/test path.
-- [x] Actual Safari V1 upload and comparison; principal match and fee/insurance contradictions shown with source clauses.
-- [x] Actual browser ConsentLoop incorrect/correct answer states; contradiction remained open after correct understanding.
-- [x] Actual Safari V2 upload; fee discrepancy resolved, insurance mismatch remained, INR 500 administration fee surfaced in the revision and receipt.
-- [x] `npm audit --omit=dev`: zero vulnerabilities reported for frontend production dependencies.
+- [x] Source is on `main`; responsive progress navigation fix committed as `7a867788525c5cfd065c53f4e03e46ec0ce8d6e9`.
+- [x] Fresh-source archive contains no `.env` or SQLite files; RC2 no-cache Docker build completed on Linux ARM64.
+- [x] Isolated candidate runs at `http://127.0.0.1:13003`; production port 3000 and the earlier 13002 handoff were left untouched.
+- [x] API health reports RC2, the expected source commit/build fingerprint, and ready storage; candidate uses a separate named volume.
+- [x] Backend suite: 63 passed. Frontend production build passed. `npm audit --omit=dev --audit-level=moderate`: 0 reported vulnerabilities.
+- [x] API/web image SBOMs, frontend production-lock SBOM, and full Docker Scout SARIF reports are in `verification/sbom/rc2/`.
+- [x] Actual browser V1 → teach-back → V2 workflow: V1 fee/insurance mismatches, incorrect/correct teach-back statuses, resolved INR 3,000 fee, remaining mandatory-insurance difference, new INR 500 administration fee.
+- [x] Browser OCR, keyboard confirmation, V2 receipt/export, and six final-candidate viewport widths are recorded in `verification/acceptance-report.md` with limits.
+- [x] Genuine RC2 browser screenshots are in `submission/screenshots/`; README and pitch deck include the revision findings.
+- [x] Fictional V1/V2 agreements, scanned fixture, demo script, and current nine-page pitch deck are present.
+- [x] No public remote, video, release tag, or competition submission was created.
 
-## Still required before submission
+## Release blockers
 
-- [ ] Human Hindi/Hinglish microphone acceptance and spoken claim correction on the presentation device.
-- [ ] Browser upload of a scanned document and browser evidence-region navigation.
-- [ ] VoiceAction request by speech, plus keyboard-only and actual screen-reader review.
-- [ ] Responsive browser review at target widths and physical mobile acceptance if available.
-- [ ] Complete release-image SBOM and PDFium bundled-license notices; decide publication scope for PyMuPDF-based development scripts.
-- [ ] Review commit author metadata and complete a dedicated public-history secret/privacy review.
-- [ ] Add an actual app screenshot to the public README/deck package and review the deck on the target device.
-- [ ] Rehearse and record the real demo; keep it at or below three minutes.
-- [ ] Review the authenticated competition dashboard and confirm current instructions.
-- [ ] Human review and explicit authorization before any public repository/video upload or competition submission.
+- [ ] Resolve or formally review the five high API OS-package findings; the raw web musl alert is retained, and Alpine marks the installed 3.24 package fixed. No critical findings remain in the final scan.
+- [ ] Complete legal/license review of PDFium bundled notices, model/package obligations, intended source history, and the existing MIT project license scope.
+- [ ] Review locally generated Git author/committer metadata before publishing; the current automatically generated email uses a machine-local domain.
+- [ ] User completes human Hindi/Hinglish microphone acceptance, spoken claim correction, and spoken teach-back on the target device. No microphone permission was accepted here.
+- [ ] Complete VoiceOver/screen-reader and physical mobile review. Browser viewport checks do not establish device acceptance.
+- [ ] Recheck copy/export on the presentation browser. Copy readback and V2 `.txt` contents passed in local Chromium with explicit clipboard permissions; human-device acceptance remains open.
+- [ ] Rehearse and record the real demonstration (maximum three minutes), review the target-device deck, and check current competition dashboard fields.
+- [ ] Obtain explicit authorization before publishing a repository/video or submitting to the competition.
 
-No public remote, video, or submission exists. The project is not submission-ready; details and evidence categories are in [the acceptance report](../verification/acceptance-report.md).
+The app is not submission-ready while these gates remain open. See the [acceptance report](../verification/acceptance-report.md) for exact evidence and smallest next actions.

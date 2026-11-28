@@ -20,6 +20,8 @@ Official project guidance: <https://pypdfium2-team.github.io/pypdfium2/readme.ht
 - The fictional agreement generator uses only Python’s standard library. It does not import PyMuPDF.
 - Current application source and active scripts do not import PyMuPDF. Older Git history and the still-running pre-RC2 production image contain earlier PyMuPDF use; distribution of complete history remains an owner-reviewed licensing decision. No history was rewritten.
 
-## Remaining inventory work
+## Inventory and advisory review
 
-See [`DEPENDENCIES.md`](DEPENDENCIES.md) and [`verification/sbom/`](verification/sbom/) for package inventories. The RC1 SBOMs are not RC2 image SBOMs. A final RC2 image SBOM, vulnerability triage, base-image review, and owner review of publication scope remain necessary before any public distribution.
+The RC2 ARM64 API and web image SBOMs and lockfile inventory are in [`verification/sbom/rc2/`](verification/sbom/rc2/). The API image carries the pypdfium2 wheel's license tree under its installed `dist-info/licenses` directory; the checked-in notice bundle matches the actual wheel's files (except its generated README). This establishes notice presence, not legal clearance for every platform or the complete container.
+
+Docker Scout v1.27.0 on the final RC2 image digests reports five high API findings in Debian `expat` and `libxml2`, with no fixed version reported, plus one high web finding for Alpine `musl` 1.2.6-r3 (CVE-2026-107891). Alpine’s official tracker marks r3 fixed for the 3.24 branch; Scout’s r6 threshold appears branch-specific. The raw finding remains in SARIF with no suppression. The earlier zlib critical finding is absent from the final image; no critical finding remained. The five API highs are unresolved and block distribution pending remediation or documented security-owner acceptance. This is not a complete security audit. The project MIT license remains unchanged and covers only project-authored material. Publication scope and historical PyMuPDF distribution still require owner review.
