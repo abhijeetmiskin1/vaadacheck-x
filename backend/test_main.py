@@ -7,6 +7,8 @@ def test_mixed_language_promises_extract_fee_and_insurance():
     assert ("principal", "100000") in values
     assert ("processing_fee", "0") in values
     assert ("insurance", "optional") in values
+    insurance = next(claim for claim in claims if claim["category"] == "insurance")
+    assert insurance["unit"] == "condition"
     assert ("interest_rate", "12") in values
 
 

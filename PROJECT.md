@@ -1,41 +1,39 @@
 # VaadaCheck X project record
 
-Version: 0.1.0 · Status: prototype
+Version: 0.4.0 · Status: local-first prototype
 
 ## Architecture
 
 - React, TypeScript, Vite and Nginx UI on port 3000.
-- Vite 6.4.6, React 18.3.1, TypeScript 5.7.2.
-- FastAPI and PyMuPDF API on port 8000 behind Nginx.
-- In-memory document store; local deterministic claim extraction and comparison.
-- Browser Web Speech API for optional voice recognition; no bundled speech model.
+- FastAPI API behind Nginx, with PyMuPDF PDF extraction and local Tesseract OCR.
+- SQLite persistence for explicitly saved cases; temporary cases are held in
+  API memory. Docker Compose mounts the database and uploaded document blobs in
+  a local named volume.
+- Pinned multilingual faster-whisper tiny model, CPU int8 inference, provisioned
+  in the API image. Speech is recorded in the browser and sent to the local API.
+- Deterministic claim, evidence, teach-back, and revision comparison modules.
 
 ## Implemented
 
-- Typed and microphone transcript input.
-- Local claim extraction for a narrow English/Hinglish loan vocabulary.
-- Text PDF extraction, page evidence and document hashing.
-- Numeric processing fee and interest checks; explicit insurance status checks.
-- Heuristic teach-back prompt and spoken summary.
-- Docker Compose startup and API health endpoint.
-- Fictional V1/V2 text-PDF fixtures and a nine-slide pitch deck PDF.
+- Claim extraction, correction history, review, and confirmation.
+- PDF/image upload, OCR fallback, document hashing, page-level evidence.
+- Temporary and saved case workflows, reopen, and cascade deletion.
+- Finding verification against selected written terms.
+- Contextual teach-back question and answer evaluation. Understanding does not
+  change agreement or verification status.
+- Document revision lineage, changes, additional-term identification, and
+  invalidation of checks tied to changed terms.
+- Runtime capability reporting for storage, local OCR, PDF extraction, offline
+  speech recognition, and unsupported optional provider paths.
+- Financial concept and amount normalization with source provenance, conditional
+  wording, ASR ambiguity suggestions, revision-bound correction, and explicit
+  user confirmation before comparison.
+- Voice controls for spoken claims, answers, evidence navigation, and read-aloud
+  clarification summaries.
+- Fictional V1/V2 document fixtures and key-free Docker startup.
 
-## Decisions
+## Limits and acceptance
 
-- Start with deterministic rules and visible source evidence, abstaining when a
-  matching term cannot be found.
-- Use browser speech recognition to avoid a large bundled model in the first
-  prototype. This does not satisfy offline/key-free voice acceptance.
-- Keep all uploaded files in process memory; no database or public hosting in
-  this milestone.
-
-## Open issues and acceptance
-
-- OCR and image input: DEFERRED.
-- Voice correction of individual claims: DEFERRED.
-- Persistent cases and document revision diff: DEFERRED.
-- Consent assessment quality: PARTIALLY_VERIFIED; heuristic only.
-- Public multi-user isolation: BLOCKED; no hosted deployment.
-- Real microphone acceptance: EXTERNAL_PREREQUISITE.
-- Docker acceptance: pending local Docker availability.
-- Submission deck PDF and demo recording: pending.
+See [verification/acceptance-report.md](verification/acceptance-report.md) for
+checks and remaining manual acceptance items. The application is not designed
+for public multi-user hosting and does not provide legal or financial advice.

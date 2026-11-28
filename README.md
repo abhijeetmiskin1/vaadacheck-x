@@ -2,15 +2,9 @@
 
 **Hear it. Understand it. Then agree.**
 
-VaadaCheck is an early local-first prototype for comparing what a borrower
-reports being promised with readable terms in a loan agreement. It extracts a
-small set of financial claims from typed or browser-recognized speech, extracts
-text from an uploaded PDF, and compares matching terms with page-level evidence.
-The borrower can also explain a finding in their own words in a small
-understanding check.
+VaadaCheck X v0.4.0 is a local-first prototype for comparing a person's report of a financial promise with written loan terms, source evidence, and an understanding check. It preserves the speech engine's raw transcript, flags a possible consequential amount ambiguity for review, and requires explicit confirmation of claim values before comparison. A reported promise is the user's account, not independent proof of what an agent said.
 
-This is a prototype, not legal or financial advice. A reported promise is the
-borrower's account, not independent proof of what an agent said.
+This is a prototype, not legal or financial advice. It is designed for one local user and is not suitable for public or multi-user hosting.
 
 ## Start
 
@@ -20,76 +14,42 @@ Requirements: Docker Desktop or Docker Engine with the Compose plugin.
 docker compose up --build
 ```
 
-Open [http://localhost:3000](http://localhost:3000). No `.env` file or API key
-is required. Stop with `Ctrl+C`; use `docker compose down` to remove containers.
-
-For local development, run the API from `backend` with
-`uvicorn main:app --reload --port 8000`, and the UI from `frontend` with
-`npm ci && npm run dev`. Vite proxies API requests to `localhost:8000`.
+Open [http://localhost:3000](http://localhost:3000). The default port binds to loopback. No API key or existing `.env` file is required. The API image includes the pinned CPU Whisper model and Tesseract OCR; the first clean build downloads the speech model and may take several minutes. Stop containers with `Ctrl+C` or `docker compose stop`. Saved case data remains in the named SQLite volume. Do not remove the volume unless you intend to permanently erase saved cases and documents.
 
 ## Try the workflow
 
-1. Speak or type: “Agent ne bola mujhe ek lakh ka loan milega, processing fee
-   zero hai, insurance optional hai aur interest rate 12 percent rahega.”
-2. Review and correct extracted values.
-3. Upload a text-based PDF loan agreement.
-4. Compare terms and inspect the quoted source text and page number.
-5. Start the understanding check and explain a term in your own words.
+1. Type or record a fictional promise, such as “Loan amount one lakh rupees, processing fee zero, insurance optional.”
+2. Review each extracted term. If ASR reports “one lock rupees,” VaadaCheck keeps that raw wording, shows “one lakh rupees” only as a suggestion, and leaves the amount unconfirmed until you resolve or skip it.
+3. Upload one of the fictional agreements in `fixtures/`, then compare only the promises you confirmed.
+4. Inspect the cited page text and extraction method. Scanned pages use local OCR.
+5. Start an understanding check, explain the term, and review the feedback. A correct answer does not clear a document contradiction.
+6. Upload the V2 fixture to compare revisions. Save a case to retain it across API restarts; temporary cases remain in memory until deletion or restart.
 
-The repository includes fictional text-PDF agreements at
-`fixtures/fictional-loan-agreement-v1.pdf` and `fixtures/fictional-loan-agreement-v2.pdf`.
-The current interface compares one agreement at a time; it does not yet diff
-the two versions. To regenerate them, run `python create_demo_documents.py`
-from `fixtures` in an environment with the backend requirements installed.
+The repository includes fictional agreements at `fixtures/fictional-loan-agreement-v1.pdf` and `fixtures/fictional-loan-agreement-v2.pdf`.
 
-Voice recognition is provided by the browser's Web Speech API. Browser support,
-Hindi language packs, microphone permission, network policy, and recognition
-quality depend on the browser and device. Recognition may use a browser vendor's
-service; this prototype does not bundle an offline speech model. Typed input is
-available when voice recognition is unavailable.
+## What is implemented
 
-The PDF stays in the local API process during the session. Voice recognition
-may send audio to the browser vendor's service; it is not guaranteed to remain
-on device.
+- Local multilingual faster-whisper tiny transcription with financial vocabulary hotwords and a typed fallback.
+- Raw transcript provenance, candidate interpretation, correction history, revision-bound claim confirmation, and explicit skip behavior.
+- Local PDF text extraction and Tesseract OCR for English and Hindi pages and images, with page evidence and OCR quality metadata.
+- Temporary and saved cases, SQLite persistence, deletion, document hashes, and revision lineage.
+- Deterministic financial term normalization and source-grounded comparison for the supported terms.
+- Teach-back checks tied to the current agreement version, including stale-check rejection.
+- Spoken evidence navigation, questions to ask, and browser speech playback when available.
 
-## Implemented scope
+## Limits and acceptance
 
-- Local rules extract loan amount, processing fee, interest percentage, and
-  insurance optional/required claims from common English/Hinglish phrases.
-- PDF text is extracted with PyMuPDF. Each finding links to the page and exact
-  line of extracted text; the document SHA-256 is returned with results.
-- Deterministic rules distinguish some exact numeric differences and explicit
-  optional/required insurance terms. Missing clauses are reported as not found.
-- Consent check prompts the user to explain a finding. Its current assessment
-  is intentionally heuristic and is not a validated understanding model.
-- Browser speech synthesis can read the summary aloud.
-- File size and MIME checks are applied; uploaded documents are held in API
-  process memory and can be deleted from the interface.
+The parser supports a bounded set of English, Hindi, and Hinglish terms; it may abstain or misclassify unsupported phrasing. ASR and OCR can be wrong, and the user must inspect the raw transcript, claim values, and cited clauses. The synthetic speech and scanned-page checks in `verification/acceptance-report.md` are small engineering checks, not representative accuracy studies. Real human microphone acceptance, device-specific Hindi playback, mobile hardware acceptance, and a screen-reader review must be completed on the intended presentation device before making those claims.
 
-## Not implemented yet
+Browser recording requests microphone access only after the user presses the record button. Recorded audio is sent to this app's local API for offline transcription. Browser text-to-speech may use voices provided by the browser or operating system.
 
-Scanned-document OCR, image ingestion, broad Hindi numeric parsing, robust
-negation and conditional-clause reasoning, session persistence, multi-document
-and revision comparison, true clause conflict resolution, multilingual semantic
-understanding, offline speech recognition, durable case deletion, report export,
-and isolation for a public multi-user deployment are not implemented. A process
-restart clears uploaded documents. Do not upload real financial documents to a
-publicly hosted instance. There is no hosted instance in this repository.
-
-The optional provider entries in `.env.example` are placeholders and are not
-connected to the application. The code and interface have not been reviewed for
-regulatory compliance or production security.
+The API has no account authentication or multi-user isolation. Compose binds the web port to loopback by default; do not expose it to a LAN or public network. Temporary case data exists in process memory until deletion or API restart. Saved cases and uploaded document blobs are stored in the local named volume until deleted. Core verification does not call a cloud AI provider.
 
 ## Checks
 
-Run backend unit checks with `docker compose run --rm api pytest -q`. Build the
-frontend with `cd frontend && npm ci && npm run build`. Run Compose with
-`docker compose up --build` and check `http://localhost:3000/api/health` through
-the web service.
+```sh
+docker compose run --rm api pytest -q
+cd frontend && npm ci && npm run build
+```
 
-## Privacy and safety
-
-Core extraction runs in the API container and does not call an LLM provider.
-The browser speech-recognition implementation may send audio to the browser
-vendor. Do not treat the extracted promise as proof of the agent's statement.
-Inspect source clauses and seek qualified advice for consequential decisions.
+See [verification/acceptance-report.md](verification/acceptance-report.md) for the actual candidate results and remaining manual gates.

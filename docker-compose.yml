@@ -3,6 +3,10 @@ services:
     build: ./backend
     environment:
       - PYTHONUNBUFFERED=1
+      - VAADACHECK_DB_PATH=/data/vaadacheck.sqlite3
+      - OMP_NUM_THREADS=4
+    volumes:
+      - vaadacheck_data:/data
     expose:
       - "8000"
     healthcheck:
@@ -13,7 +17,9 @@ services:
   web:
     build: ./frontend
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       api:
         condition: service_healthy
+volumes:
+  vaadacheck_data:

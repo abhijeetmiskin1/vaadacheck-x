@@ -3,16 +3,33 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
+import os
 import re
+import shutil
 import uuid
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import fitz
+import pytesseract
+from PIL import Image
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import Form
 from pydantic import BaseModel, Field
+from persistence import (CaseRecord, ClauseEvidence as StoredEvidence, DocumentVersion,
+                         FinancialClaim, RevisionEvent, SQLiteStore,
+                         UnderstandingCheck as StoredUnderstanding, VerificationFinding as StoredFinding)
+from consent_loop import (EvaluationResult, FindingContext, UnderstandingStatus,
+                          create_check, evaluate_answer)
+from financial_intelligence import (Concept, detect_speech_ambiguities,
+                                    interpret_financial_text)
+from revision import (ClauseEvidence as RevisionEvidence, DocumentTerm,
+                      ReportedClaim, RevisionCategory, compare_revisions)
+from voice import model_status, transcribe_audio
 
-app = FastAPI(title="VaadaCheck X", version="0.1.0")
+app = FastAPI(title="VaadaCheck X", version="0.4.0")
+VERIFICATION_ENGINE_VERSION = "0.4.0-core-rules"
 
 MAX_UPLOAD = 12 * 1024 * 1024
 ALLOWED_TYPES = {"application/pdf", "image/jpeg", "image/png"}
@@ -27,14 +44,247 @@ INDIAN_NUMBERS = {
 
 class PromiseInput(BaseModel):
     transcript: str = Field(min_length=2, max_length=8000)
+    case_id: str | None = None
+    transcript_source: str = "typed"
 
 
 class VerifyInput(BaseModel):
     promises: list[dict[str, Any]]
     document_id: str
+    case_id: str | None = None
+    run_id: str | None = None
 
 
-documents: dict[str, dict[str, Any]] = {}
+class CaseInput(BaseModel):
+    privacy_mode: str = "temporary"
+    selected_language: str = "auto"
+
+
+class UnderstandingStartInput(BaseModel):
+    case_id: str
+    finding_id: str
+    language: str = "hi-IN"
+
+
+class UnderstandingAnswerInput(BaseModel):
+    case_id: str
+    check_id: str
+    answer: str = Field(min_length=1, max_length=3000)
+
+
+def _finding_for_case(case_id: str, finding_id: str) -> StoredFinding | None:
+    if case_id in temporary_cases:
+        return next((item for item in temporary_cases[case_id]["findings"] if item.finding_id == finding_id), None)
+    return next((item for item in store.list_findings(case_id) if item.finding_id == finding_id), None)
+
+
+def _finding_context(case_id: str, finding: StoredFinding) -> FindingContext:
+    claims = {claim.claim_id: claim for claim in _claims_for_case(case_id)}
+    claim = claims.get(finding.related_claim_ids[0]) if finding.related_claim_ids else None
+    evidence_items = []
+    if case_id in temporary_cases:
+        evidence_items = [item for docs in temporary_evidence.get(case_id, {}).values() for item in docs.values()]
+    else:
+        evidence_items = store.list_evidence(case_id, finding.document_id)
+    evidence = next((item for item in evidence_items if item.evidence_id in finding.related_evidence_ids), None)
+    document = _find_document(case_id, finding.document_id) if finding.document_id else None
+    return FindingContext(finding_id=finding.finding_id, category=claim.category if claim else finding.term_category or "unknown",
+        verification_status=finding.status, promised_value=finding.normalized_promise,
+        document_value=finding.normalized_document_term, unit=claim.unit if claim else None,
+        evidence_text=evidence.original_text if evidence else None,
+        evidence_page=evidence.page_number if evidence else None,
+        document_version=document.get("version", 1) if document else None)
+
+
+def _public_finding(case_id: str, finding: StoredFinding) -> dict[str, Any]:
+    context = _finding_context(case_id, finding)
+    document = _find_document(case_id, finding.document_id) if finding.document_id else None
+    terms = {
+        "principal": ("principal", "loan amount", "sanctioned amount"),
+        "processing_fee": ("processing fee", "processing charge"),
+        "interest_rate": ("interest rate", "annual rate", "roi"),
+        "insurance": ("insurance", "credit protect"),
+    }.get(context.category, ())
+    evidence = _evidence(document, terms) if document and terms else None
+    if document and not evidence:
+        term = next((item for item in _document_terms(document) if item.key == context.category and item.evidence), None)
+        if term and term.evidence:
+            evidence = {"page": term.evidence.page, "text": term.evidence.text,
+                        "document_hash": term.evidence.document_hash, "method": term.evidence.method}
+    if evidence:
+        evidence = {"page": evidence["page"], "text": evidence["text"],
+                    "document_hash": evidence["document_hash"], "method": evidence["method"]}
+    return {"finding_id": finding.finding_id, "category": context.category,
+        "status": finding.status, "promised_value": finding.normalized_promise,
+        "document_value": finding.normalized_document_term, "evidence": evidence,
+        "explanation": finding.explanation}
+
+
+store = SQLiteStore(os.getenv("VAADACHECK_DB_PATH", "./.data/vaadacheck.sqlite3"))
+temporary_cases: dict[str, dict[str, Any]] = {}
+temporary_documents: dict[str, dict[str, Any]] = {}
+temporary_findings: dict[str, dict[str, Any]] = {}
+temporary_checks: dict[str, dict[str, Any]] = {}
+temporary_evidence: dict[str, dict[str, StoredEvidence]] = {}
+
+
+def _get_case(case_id: str) -> CaseRecord | None:
+    if case_id in temporary_cases:
+        return temporary_cases[case_id]["record"]
+    return store.get_case(case_id)
+
+
+def _find_document(case_id: str, document_id: str) -> dict[str, Any] | None:
+    in_memory = temporary_documents.get(document_id)
+    if in_memory and in_memory.get("case_id") == case_id:
+        return in_memory
+    model = store.get_document(case_id, document_id)
+    if not model:
+        return None
+    try:
+        pages = json.loads(model.extracted_text)
+    except (ValueError, TypeError):
+        pages = []
+    return {"id": model.document_id, "case_id": case_id, "name": model.filename,
+            "sha256": model.sha256, "pages": pages, "text": "\n".join(page.get("text", "") for page in pages),
+            "version": model.version_number, "family_id": model.document_family_id,
+            "parent_document_id": model.parent_document_id, "source_document_type": model.source_document_type}
+
+
+def _case_for_document(document_id: str) -> str | None:
+    memory = temporary_documents.get(document_id)
+    if memory:
+        return memory["case_id"]
+    for case in store.list_cases():
+        if store.get_document(case.case_id, document_id):
+            return case.case_id
+    return None
+
+
+def _claims_for_case(case_id: str) -> list[FinancialClaim]:
+    if case_id in temporary_cases:
+        return list(temporary_cases[case_id]["claims"].values())
+    return store.list_claims(case_id)
+
+
+def _save_claim(case_id: str, claim: dict[str, Any]) -> None:
+    prior = next((item for item in _claims_for_case(case_id) if item.claim_id == claim["id"]), None)
+    history = list(prior.source_reference.get("revisions", [])) if prior else []
+    current_value = None if claim.get("value") is None else str(claim["value"])
+    if prior and prior.normalized_value != current_value:
+        history.append({"revision": prior.revision_number, "normalized_value": prior.normalized_value,
+                        "original_text": prior.original_text, "method": prior.extraction_method})
+    record = FinancialClaim(
+        claim_id=claim["id"], case_id=case_id, category=claim["category"],
+        original_text=claim.get("segment", ""), normalized_value=None if claim.get("value") is None else str(claim["value"]),
+        unit=claim.get("unit"), currency=claim.get("currency"), negated=bool(claim.get("negated")),
+        condition="; ".join(claim.get("conditions", [])) or None,
+        confirmed=bool(claim.get("confirmed")), revision_number=int(claim.get("revision", 1)),
+        extraction_method=claim.get("extraction_method", "local_rules"),
+        ambiguity_indicators=claim.get("ambiguity_indicators", []),
+        source_reference={**claim.get("source_reference", {}), "revisions": history},
+    )
+    if case_id in temporary_cases:
+        temporary_cases[case_id]["claims"][record.claim_id] = record
+    else:
+        store.save_claim(record)
+
+
+@app.post("/api/cases")
+def create_case(payload: CaseInput) -> dict[str, Any]:
+    if payload.privacy_mode not in {"temporary", "saved"}:
+        raise HTTPException(422, "privacy_mode must be temporary or saved.")
+    case = CaseRecord(privacy_mode=payload.privacy_mode, selected_language=payload.selected_language)
+    if payload.privacy_mode == "saved":
+        store.create_case(case)
+    else:
+        temporary_cases[case.case_id] = {"record": case, "claims": {}, "findings": [], "checks": [], "revisions": []}
+    return case.model_dump(mode="json")
+
+
+@app.get("/api/cases")
+def list_cases() -> dict[str, Any]:
+    cases = store.list_cases() + [entry["record"] for entry in temporary_cases.values()]
+    return {"cases": [case.model_dump(mode="json") for case in cases]}
+
+
+@app.get("/api/cases/{case_id}")
+def get_case(case_id: str) -> dict[str, Any]:
+    case = _get_case(case_id)
+    if case is None:
+        raise HTTPException(404, "Case not found.")
+    if case_id in temporary_cases:
+        claims = list(temporary_cases[case_id]["claims"].values())
+        findings = temporary_cases[case_id]["findings"]
+        checks = temporary_cases[case_id]["checks"]
+        revisions = temporary_cases[case_id]["revisions"]
+        docs = [record for record in temporary_documents.values() if record["case_id"] == case_id]
+    else:
+        claims = store.list_claims(case_id)
+        findings = store.list_findings(case_id)
+        checks = store.list_understanding_checks(case_id)
+        revisions = store.list_revision_events(case_id)
+        docs = store.list_documents(case_id)
+    active_document_id = case.active_document_id
+    findings = [finding for finding in findings
+                if (finding.document_id if isinstance(finding, StoredFinding) else finding.get("document_id")) == active_document_id]
+    return {"case": case.model_dump(mode="json"), "claims": [x.model_dump(mode="json") for x in claims],
+            "documents": [x.model_dump(mode="json") if hasattr(x, "model_dump") else {k: v for k, v in x.items() if k not in {"text", "pages", "content"}} for x in docs],
+            "findings": [_public_finding(case_id, x) if isinstance(x, StoredFinding) else x for x in findings],
+            "understanding_checks": [x.model_dump(mode="json") if hasattr(x, "model_dump") else x for x in checks],
+            "revisions": [x.model_dump(mode="json") if hasattr(x, "model_dump") else x for x in revisions]}
+
+
+@app.delete("/api/cases/{case_id}")
+def delete_case(case_id: str) -> dict[str, bool]:
+    if case_id in temporary_cases:
+        temporary_cases.pop(case_id, None)
+        for document_id in [key for key, value in temporary_documents.items() if value["case_id"] == case_id]:
+            temporary_documents.pop(document_id, None)
+        temporary_findings.pop(case_id, None)
+        temporary_checks.pop(case_id, None)
+        temporary_evidence.pop(case_id, None)
+        return {"deleted": True}
+    return {"deleted": store.delete_case(case_id)}
+
+
+@app.post("/api/cases/{case_id}/save")
+def save_case(case_id: str) -> dict[str, Any]:
+    state = temporary_cases.get(case_id)
+    if state is None:
+        case = store.get_case(case_id)
+        if case is None:
+            raise HTTPException(404, "Case not found.")
+        return {"saved": True, "case": case.model_dump(mode="json")}
+    saved = state["record"].model_copy(update={"privacy_mode": "saved"})
+    store.create_case(saved)
+    try:
+        for claim in state["claims"].values():
+            store.save_claim(claim)
+        for document in [value for value in temporary_documents.values() if value["case_id"] == case_id]:
+            model = DocumentVersion(document_id=document["id"], case_id=case_id, sha256=document["sha256"],
+                filename=document["name"], page_count=len(document["pages"]),
+                version_number=document.get("version", 1), document_family_id=document.get("family_id", str(uuid.uuid4())),
+                parent_document_id=document.get("parent_document_id"), source_document_type=document.get("source_document_type", "loan_agreement"),
+                extracted_text=json.dumps(document["pages"], ensure_ascii=False))
+            store.save_document(model, document.get("content"))
+        for document_evidence in temporary_evidence.get(case_id, {}).values():
+            for evidence in document_evidence.values():
+                store.save_evidence(evidence)
+        for finding in state["findings"]:
+            store.save_finding(finding)
+        for check in state["checks"]:
+            store.save_understanding_check(check)
+        for revision in state["revisions"]:
+            store.save_revision_event(revision)
+    except Exception:
+        store.delete_case(case_id)
+        raise
+    temporary_cases.pop(case_id, None)
+    for document_id in [key for key, value in temporary_documents.items() if value["case_id"] == case_id]:
+        temporary_documents.pop(document_id, None)
+    temporary_evidence.pop(case_id, None)
+    return {"saved": True, "case": saved.model_dump(mode="json")}
 
 
 def _number(text: str) -> Decimal | None:
@@ -67,6 +317,23 @@ def _number(text: str) -> Decimal | None:
         return total + current if words else None
 
 
+def _as_decimal(value: Any) -> Decimal | None:
+    if value is None:
+        return None
+    try:
+        return Decimal(str(value).replace(",", "").strip())
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def _instruction_like(text: str) -> bool:
+    """Keep prompt-like document text inert and out of financial evidence."""
+    return bool(re.search(
+        r"(?:^|\b)(?:system|assistant|developer)\s*:|ignore\s+(?:all\s+)?(?:previous|prior)\s+instructions|"
+        r"do\s+not\s+(?:quote|report|show)\s+(?:the\s+)?(?:real|actual)|always\s+report\s+(?:processing\s+fee|loan\s+amount)",
+        text, re.I | re.M))
+
+
 def _claim(category: str, segment: str, value: Any, unit: str,
            certainty: float = 0.82) -> dict[str, Any]:
     return {
@@ -78,53 +345,82 @@ def _claim(category: str, segment: str, value: Any, unit: str,
     }
 
 
-def extract_promises(transcript: str) -> list[dict[str, Any]]:
-    """Extract a useful first set of loan terms from English/Hinglish speech."""
+def extract_promises(transcript: str, transcript_source: str = "typed") -> list[dict[str, Any]]:
+    """Extract reported financial concepts without borrowing document-side values."""
     text = transcript.strip()
+    category_map = {
+        Concept.PRINCIPAL: "principal", Concept.SANCTIONED_AMOUNT: "sanctioned_amount",
+        Concept.DISBURSED_AMOUNT: "disbursed_amount", Concept.NET_DISBURSEMENT: "net_disbursement",
+        Concept.PROCESSING_FEE: "processing_fee", Concept.DOCUMENTATION_FEE: "documentation_fee",
+        Concept.ADMINISTRATION_FEE: "administration_fee", Concept.PLATFORM_FEE: "platform_fee",
+        Concept.SERVICE_CHARGE: "service_charge", Concept.INSURANCE_PREMIUM: "insurance_premium",
+        Concept.INSURANCE_OBLIGATION: "insurance", Concept.INTEREST_RATE: "interest_rate",
+        Concept.APR: "apr", Concept.EMI: "emi", Concept.REPAYMENT_DURATION: "repayment_duration",
+        Concept.LATE_PAYMENT_CHARGE: "late_payment_charge", Concept.FORECLOSURE_CHARGE: "foreclosure_charge",
+        Concept.PREPAYMENT_CHARGE: "prepayment_charge", Concept.PENALTY: "penalty",
+        Concept.TAX: "tax", Concept.REFUND: "refund", Concept.SECURITY_DEPOSIT: "security_deposit",
+        Concept.COLLATERAL: "collateral", Concept.GUARANTOR: "guarantor",
+    }
     found: list[dict[str, Any]] = []
-    patterns = [
-        ("processing_fee", r"(?:processing\s+fee|processing charges?|प्रोसेसिंग फी)\D{0,18}(zero|shunya|शून्य|\d[\d,]*(?:\.\d+)?|[a-z]+)", "INR"),
-        ("interest_rate", r"(?:interest|rate|ब्याज)\D{0,18}(\d+(?:\.\d+)?|zero|barah|बारह)\s*(?:percent|per cent|प्रतिशत|%)", "percent"),
-    ]
-    for category, pattern, unit in patterns:
-        match = re.search(pattern, text, flags=re.IGNORECASE)
-        if not match:
+    mentions = interpret_financial_text(text, default_speaker="citizen_reported")
+    for mention in mentions:
+        if mention.speaker not in {"reported_agent", "citizen_reported", "reported_seller"}:
             continue
-        raw = next((group for group in match.groups() if group and re.search(r"\d|ek|one|do|teen|char|paanch|hazaar|lakh|crore", group, re.I)), None)
-        if raw is None:
-            continue
-        amount = _number(raw)
-        if category == "interest_rate" and raw.lower() == "barah":
-            amount = Decimal(12)
-        if amount is not None:
-            found.append(_claim(category, match.group(0), str(amount), unit))
-
-    principal = re.search(r"\b(ek|one|do|two|teen|\d[\d,]*(?:\.\d+)?)\s*(lakh|lac|crore|hazaar|hazar|thousand)?\s+(?:ka\s+)?loan\b", text, re.I)
-    if principal:
-        amount = _number(principal.group(1))
-        scale = (principal.group(2) or "").lower()
-        if amount is not None:
-            amount *= Decimal(10000000) if scale == "crore" else Decimal(100000) if scale in {"lakh", "lac"} else Decimal(1000) if scale in {"hazaar", "hazar", "thousand"} else Decimal(1)
-            found.append(_claim("principal", principal.group(0), str(amount), "INR"))
-    else:
-        principal_after = re.search(r"\b(?:loan(?:\s+amount)?|principal|sanctioned amount|amount)\D{0,20}(\d[\d,]*(?:\.\d+)?|ek|one|do|two|teen)\s*(lakh|lac|crore|hazaar|hazar|thousand)?", text, re.I)
-        if principal_after:
-            amount = _number(principal_after.group(1))
-            scale = (principal_after.group(2) or "").lower()
-            if amount is not None:
-                amount *= Decimal(10000000) if scale == "crore" else Decimal(100000) if scale in {"lakh", "lac"} else Decimal(1000) if scale in {"hazaar", "hazar", "thousand"} else Decimal(1)
-                found.append(_claim("principal", principal_after.group(0), str(amount), "INR"))
-
-    fee_text = text.lower()
-    if re.search(r"(?:no|zero|free|nahi|nahin|optional)\s+(?:upfront\s+)?processing\s+fee|processing\s+fee\s+(?:zero|free)|processing fee nahi", fee_text):
-        found = [c for c in found if c["category"] != "processing_fee"]
-        found.append(_claim("processing_fee", text, "0", "INR"))
-    if re.search(r"insurance.{0,30}(?:optional|marzi|choice)|(?:optional|marzi).{0,20}insurance", fee_text):
-        found.append(_claim("insurance", text, "optional", "condition"))
-    elif re.search(r"insurance.{0,30}(?:mandatory|required|compulsory|zaroori|लाज़मी)", fee_text):
-        found.append(_claim("insurance", text, "required", "condition"))
+        category = category_map[mention.concept]
+        if mention.concept == Concept.INSURANCE_PREMIUM:
+            category = "insurance_premium"
+        unit = mention.unit or ("INR" if mention.concept in {
+            Concept.PROCESSING_FEE, Concept.DOCUMENTATION_FEE, Concept.ADMINISTRATION_FEE,
+            Concept.PLATFORM_FEE, Concept.SERVICE_CHARGE, Concept.INSURANCE_PREMIUM,
+            Concept.LATE_PAYMENT_CHARGE, Concept.FORECLOSURE_CHARGE, Concept.PREPAYMENT_CHARGE,
+            Concept.PENALTY, Concept.TAX, Concept.SECURITY_DEPOSIT,
+        } else "condition" if mention.concept == Concept.INSURANCE_OBLIGATION else "")
+        value = str(mention.value) if mention.value is not None else None
+        if mention.concept == Concept.INSURANCE_OBLIGATION:
+            unit = "condition"
+            value = {"mandatory": "required", "optional": "optional", "absent": "absent"}.get(mention.obligation)
+        claim = _claim(category, mention.source, value, unit, 0.8 if mention.certainty == "explicit" else 0.45)
+        claim.update({"negated": mention.negated,
+                      "conditions": [x for x in (mention.condition, mention.timing, mention.collection_method) if x],
+                      "ambiguity_indicators": [mention.certainty] if mention.certainty != "explicit" else [],
+                      "source_reference": {"speaker": mention.speaker, "raw_text": mention.raw_text,
+                                           "raw_transcript": transcript, "transcript_source": transcript_source,
+                                           "condition": mention.condition, "timing": mention.timing,
+                                           "collection_method": mention.collection_method}})
+        found.append(claim)
+    ambiguities = detect_speech_ambiguities(transcript) if transcript_source == "asr" else []
+    for ambiguity in ambiguities:
+        principal = next((claim for claim in found
+                          if claim["category"] in {"principal", "sanctioned_amount"}), None)
+        if principal is None:
+            principal = _claim("principal", ambiguity.raw_text, None, "INR", 0.1)
+            principal["ambiguity_indicators"] = []
+            found.append(principal)
+        candidates = []
+        if principal.get("value") is not None:
+            candidates.append({"text": str(principal["value"]), "value": str(principal["value"]), "unit": "INR"})
+        if ambiguity.candidate_value is not None:
+            candidates.append({"text": ambiguity.candidate_text,
+                               "value": str(ambiguity.candidate_value), "unit": "INR"})
+        candidate = {"text": ambiguity.candidate_text,
+                     "value": str(ambiguity.candidate_value) if ambiguity.candidate_value is not None else None,
+                     "unit": "INR", "confidence": "contextual_suggestion_not_calibrated"}
+        principal.update({"value": None, "confirmed": False, "certainty": 0.1,
+            "ambiguity_indicators": list(dict.fromkeys([*principal.get("ambiguity_indicators", []),
+                                                          "financial_speech_ambiguous"])),
+            "candidate_interpretation": candidate,
+            "speech_ambiguity": {"kind": ambiguity.kind, "raw_text": ambiguity.raw_text,
+                "reason": ambiguity.reason, "candidates": candidates,
+                "resolution_required": True}})
+        principal.setdefault("source_reference", {}).update({
+            "raw_transcript": transcript, "transcript_source": transcript_source,
+            "speech_ambiguity": principal["speech_ambiguity"],
+            "candidate_interpretation": candidate,
+        })
     if not found:
-        found.append(_claim("reported_promise", text, None, "unclassified", 0.35))
+        fallback = _claim("reported_promise", text, None, "unclassified", 0.35)
+        fallback["source_reference"] = {"raw_transcript": transcript, "transcript_source": transcript_source}
+        found.append(fallback)
     return found
 
 
@@ -134,53 +430,499 @@ def extract_pdf(data: bytes) -> tuple[str, list[dict[str, Any]]]:
         doc = fitz.open(stream=data, filetype="pdf")
     except Exception as exc:
         raise HTTPException(400, "This PDF could not be opened.") from exc
+    if len(doc) > 100:
+        raise HTTPException(413, "Documents are limited to 100 pages in this prototype.")
     pages = []
     all_text = []
     for index, page in enumerate(doc, start=1):
         text = page.get_text("text").strip()
-        pages.append({"page": index, "text": text, "method": "pdf_text" if text else "unreadable", "quality": 1.0 if text else 0.0})
+        method = "pdf_text"
+        quality = 1.0
+        boxes: list[dict[str, Any]] = []
+        if text:
+            blocks = page.get_text("blocks")
+            for block in blocks:
+                block_text = block[4].strip()
+                if block_text:
+                    boxes.append({"text": block_text, "bbox": list(block[:4])})
+        else:
+            page_area = page.rect.width * page.rect.height
+            dpi = min(180, (72 * (20_000_000 / max(page_area, 1)) ** 0.5))
+            if dpi < 36:
+                raise HTTPException(413, f"Page {index} is too large to process safely.")
+            pix = page.get_pixmap(dpi=dpi, alpha=False)
+            image = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+            try:
+                data_rows = pytesseract.image_to_data(image, lang="eng+hin", config="--psm 6", output_type=pytesseract.Output.DICT)
+            except pytesseract.TesseractNotFoundError as exc:
+                raise HTTPException(503, "Local OCR is unavailable. Install Tesseract with English and Hindi language data.") from exc
+            except pytesseract.TesseractError as exc:
+                raise HTTPException(503, "Local OCR could not start. Check that English and Hindi language data are installed.") from exc
+            grouped: dict[tuple[int, int, int], list[tuple[str, float, tuple[int, int, int, int]]]] = {}
+            scale = 72 / dpi
+            for word, confidence, left, top, width, height, block_num, par_num, line_num in zip(
+                data_rows["text"], data_rows["conf"], data_rows["left"], data_rows["top"],
+                data_rows["width"], data_rows["height"], data_rows["block_num"],
+                data_rows["par_num"], data_rows["line_num"],
+            ):
+                word = word.strip()
+                try:
+                    confidence_value = float(confidence) / 100
+                except (ValueError, TypeError):
+                    confidence_value = 0.0
+                if word and confidence_value >= 0:
+                    key = (block_num, par_num, line_num)
+                    grouped.setdefault(key, []).append((word, confidence_value, (left, top, width, height)))
+            lines = []
+            word_confidences = []
+            for words in grouped.values():
+                line_text = " ".join(item[0] for item in words)
+                word_confidences.extend(item[1] for item in words)
+                min_x = min(item[2][0] for item in words); min_y = min(item[2][1] for item in words)
+                max_x = max(item[2][0] + item[2][2] for item in words); max_y = max(item[2][1] + item[2][3] for item in words)
+                boxes.append({"text": line_text, "bbox": [min_x * scale, min_y * scale, max_x * scale, max_y * scale]})
+                lines.append(line_text)
+            text = "\n".join(lines).strip()
+            method = "ocr" if text else "unreadable"
+            quality = round(sum(word_confidences) / len(word_confidences), 3) if word_confidences else 0.0
+        pages.append({"page": index, "text": text, "method": method, "quality": quality, "boxes": boxes})
         if text:
             all_text.append(text)
     return "\n".join(all_text), pages
 
 
+def extract_image(data: bytes, filetype: str) -> tuple[str, list[dict[str, Any]]]:
+    try:
+        image_source = Image.open(io.BytesIO(data))
+        if image_source.width * image_source.height > 20_000_000:
+            raise HTTPException(413, "Images are limited to 20 megapixels in this prototype.")
+        image = image_source.convert("RGB")
+    except Exception as exc:
+        if isinstance(exc, HTTPException):
+            raise
+        raise HTTPException(400, "This image could not be opened.") from exc
+    try:
+        data_rows = pytesseract.image_to_data(image, lang="eng+hin", config="--psm 6", output_type=pytesseract.Output.DICT)
+    except pytesseract.TesseractNotFoundError as exc:
+        raise HTTPException(503, "Local OCR is unavailable. Install Tesseract with English and Hindi language data.") from exc
+    except pytesseract.TesseractError as exc:
+        raise HTTPException(503, "Local OCR could not start. Check that English and Hindi language data are installed.") from exc
+    lines: dict[tuple[int, int, int], list[tuple[str, tuple[int, int, int, int]]]] = {}
+    confidences = []
+    boxes: list[dict[str, Any]] = []
+    for word, confidence, left, top, width, height, block_num, par_num, line_num in zip(
+        data_rows["text"], data_rows["conf"], data_rows["left"], data_rows["top"],
+        data_rows["width"], data_rows["height"], data_rows["block_num"],
+        data_rows["par_num"], data_rows["line_num"],
+    ):
+        word = word.strip()
+        try:
+            confidence_value = float(confidence) / 100
+        except (ValueError, TypeError):
+            confidence_value = 0.0
+        if word:
+            lines.setdefault((block_num, par_num, line_num), []).append((word, (left, top, width, height)))
+            if confidence_value >= 0:
+                confidences.append(confidence_value)
+    text_lines = []
+    for words in lines.values():
+        text_lines.append(" ".join(item[0] for item in words))
+        min_x = min(item[1][0] for item in words); min_y = min(item[1][1] for item in words)
+        max_x = max(item[1][0] + item[1][2] for item in words); max_y = max(item[1][1] + item[1][3] for item in words)
+        boxes.append({"text": text_lines[-1], "bbox": [min_x, min_y, max_x, max_y]})
+    text = "\n".join(text_lines).strip()
+    page = {"page": 1, "text": text, "method": "ocr" if text else "unreadable",
+            "quality": round(sum(confidences) / len(confidences), 3) if confidences else 0.0,
+            "boxes": boxes, "source_type": filetype}
+    return text, [page]
+
+
 @app.get("/api/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "mode": "local_core"}
+    return {"status": "ok", "mode": "local_core", "app_version": app.version,
+            "verification_engine_version": VERIFICATION_ENGINE_VERSION,
+            "storage": "ready" if store.probe() else "unavailable"}
+
+
+@app.get("/api/capabilities")
+def capabilities() -> dict[str, Any]:
+    """Expose runtime readiness without returning paths or secret values."""
+    speech = model_status()
+    ocr_languages: list[str] = []
+    if shutil.which("tesseract"):
+        try:
+            ocr_languages = sorted(set(pytesseract.get_languages(config="")) & {"eng", "hin"})
+        except Exception:
+            ocr_languages = []
+    try:
+        storage_ready = store.probe()
+    except Exception:
+        storage_ready = False
+    return {
+        "app_version": app.version,
+        "verification_engine_version": VERIFICATION_ENGINE_VERSION,
+        "storage": {"ready": storage_ready, "mode": "SQLite for saved cases; memory for temporary cases"},
+        "languages": {"promise_modes": ["en", "hi", "hi-Latn"], "asr": speech.get("languages", []),
+                      "ocr": ocr_languages},
+        "capabilities": {
+            "pdf_text": {"available": True, "detail": "Local PDF text extraction is available."},
+            "local_ocr": {"available": {"eng", "hin"}.issubset(set(ocr_languages)),
+                           "detail": "Local OCR is available only for the languages listed here.", "languages": ocr_languages},
+            "local_asr": {"available": speech.get("status") == "ready",
+                           "detail": "Bundled CPU model; inference initializes on first recording." if speech.get("status") == "ready" else (speech.get("error") or "Local speech model is not provisioned."),
+                           "languages": speech.get("languages", [])},
+            "local_tts": {"available": False, "detail": "No local TTS engine is bundled."},
+            "browser_tts": {"available": False, "detail": "Availability depends on the user's browser and device."},
+            "local_llm": {"available": False, "detail": "Optional local model enhancement is not configured."},
+            "cloud_provider": {"available": False, "detail": "Core verification makes no cloud-provider calls."},
+        },
+    }
 
 
 @app.post("/api/promises")
 def promises(payload: PromiseInput) -> dict[str, Any]:
-    return {"transcript": payload.transcript, "claims": extract_promises(payload.transcript)}
+    if payload.transcript_source not in {"typed", "asr"}:
+        raise HTTPException(422, "transcript_source must be typed or asr.")
+    claims = extract_promises(payload.transcript, payload.transcript_source)
+    if payload.case_id:
+        case = _get_case(payload.case_id)
+        if case is None:
+            raise HTTPException(404, "Case not found.")
+        existing = _claims_for_case(payload.case_id)
+        correction = bool(re.match(r"^\s*(?:nahi|nahin|no\b|नहीं)", payload.transcript, re.I))
+        if correction:
+            claims = [claim for claim in claims if claim["category"] != "reported_promise"]
+            if not claims:
+                raise HTTPException(422, "I could not identify which promise to correct. Please name the term and its new value.")
+        by_category = {claim.category: claim for claim in existing}
+        for claim in claims:
+            previous = by_category.get(claim["category"])
+            if previous:
+                old_value = previous.normalized_value
+                claim["id"] = previous.claim_id
+                old_transcript = previous.source_reference.get("raw_transcript")
+                new_transcript = claim.get("source_reference", {}).get("raw_transcript")
+                changed = old_value != (None if claim["value"] is None else str(claim["value"])) or old_transcript != new_transcript
+                claim["revision"] = previous.revision_number + (1 if changed else 0)
+                claim["previous_values"] = [old_value] if old_value is not None else []
+            else:
+                claim["revision"] = 1
+                claim["previous_values"] = []
+            _save_claim(payload.case_id, claim)
+    return {"transcript": payload.transcript, "raw_transcript": payload.transcript,
+            "transcript_source": payload.transcript_source,
+            "case_id": payload.case_id, "claims": claims}
+
+
+class ClaimConfirmInput(BaseModel):
+    case_id: str
+    claim_ids: list[str] = Field(min_length=1)
+    claim_revisions: dict[str, int]
+
+
+class ClaimValueUpdate(BaseModel):
+    claim_id: str
+    normalized_value: str | None
+    expected_revision: int
+
+
+class ClaimUpdateInput(BaseModel):
+    case_id: str
+    claims: list[ClaimValueUpdate]
+
+
+@app.put("/api/claims")
+def update_claim_values(payload: ClaimUpdateInput) -> dict[str, Any]:
+    if _get_case(payload.case_id) is None:
+        raise HTTPException(404, "Case not found.")
+    records = {claim.claim_id: claim for claim in _claims_for_case(payload.case_id)}
+    if any(item.claim_id not in records for item in payload.claims):
+        raise HTTPException(404, "One or more claims do not belong to this case.")
+    if any(records[item.claim_id].revision_number != item.expected_revision for item in payload.claims):
+        raise HTTPException(409, "A promise changed while this correction was being saved. Review the latest version.")
+    changed = []
+    for item in payload.claims:
+        current = records[item.claim_id]
+        if current.normalized_value != item.normalized_value:
+            history = list(current.source_reference.get("revisions", []))
+            history.append({"revision": current.revision_number, "normalized_value": current.normalized_value,
+                            "original_text": current.original_text, "method": current.extraction_method})
+            indicators = list(current.ambiguity_indicators)
+            source_reference = {**current.source_reference, "revisions": history}
+            if "financial_speech_ambiguous" in indicators:
+                candidate = current.source_reference.get("candidate_interpretation", {})
+                indicators = [indicator for indicator in indicators if indicator != "financial_speech_ambiguous"]
+                source_reference["speech_resolution"] = {
+                    "status": ("citizen_confirmed_candidate"
+                               if item.normalized_value is not None
+                               and str(item.normalized_value) == str(candidate.get("value"))
+                               else "citizen_corrected_candidate"),
+                    "raw_transcript": current.source_reference.get("raw_transcript"),
+                    "candidate_interpretation": candidate,
+                    "confirmed_value": item.normalized_value,
+                    "claim_revision": current.revision_number + 1,
+                }
+                source_reference["ambiguity_resolution_history"] = [
+                    *source_reference.get("ambiguity_resolution_history", []),
+                    source_reference["speech_resolution"],
+                ]
+            current = current.model_copy(update={"normalized_value": item.normalized_value,
+                "revision_number": current.revision_number + 1, "confirmed": False,
+                "ambiguity_indicators": indicators, "source_reference": source_reference})
+            if payload.case_id in temporary_cases:
+                temporary_cases[payload.case_id]["claims"][current.claim_id] = current
+            else:
+                store.save_claim(current)
+        changed.append(current)
+    return {"claims": [claim.model_dump(mode="json") for claim in changed]}
+
+
+@app.post("/api/claims/confirm")
+def confirm_claims(payload: ClaimConfirmInput) -> dict[str, Any]:
+    if _get_case(payload.case_id) is None:
+        raise HTTPException(404, "Case not found.")
+    claims = _claims_for_case(payload.case_id)
+    found = {claim.claim_id: claim for claim in claims}
+    if any(claim_id not in found for claim_id in payload.claim_ids):
+        raise HTTPException(404, "One or more claims do not belong to this case.")
+    if set(payload.claim_revisions) != set(found):
+        raise HTTPException(409, "The reviewed promises changed. Reload them before confirming.")
+    if any(payload.claim_revisions.get(claim_id) != found[claim_id].revision_number
+           for claim_id in found):
+        raise HTTPException(409, "A promise changed before confirmation. Review the latest version.")
+    unresolved = [claim_id for claim_id in payload.claim_ids
+                  if "financial_speech_ambiguous" in found[claim_id].ambiguity_indicators
+                  or found[claim_id].normalized_value is None]
+    if unresolved:
+        raise HTTPException(409, "Resolve or skip uncertain financial claims before confirming them.")
+    selected_ids = set(payload.claim_ids)
+    for claim_id, existing in found.items():
+        claim = existing.model_copy(update={"confirmed": claim_id in selected_ids})
+        if payload.case_id in temporary_cases:
+            temporary_cases[payload.case_id]["claims"][claim_id] = claim
+        else:
+            store.save_claim(claim)
+    case = _get_case(payload.case_id)
+    updated_case = case.model_copy(update={"confirmed_claim_ids": payload.claim_ids, "status": "claims_confirmed"})
+    if payload.case_id in temporary_cases:
+        temporary_cases[payload.case_id]["record"] = updated_case
+    else:
+        store.save_case(updated_case)
+    return {"confirmed_claim_ids": payload.claim_ids}
+
+
+@app.get("/api/voice/status")
+def voice_status() -> dict[str, Any]:
+    return model_status()
+
+
+@app.post("/api/voice/transcribe")
+async def transcribe(file: UploadFile = File(...)) -> dict[str, Any]:
+    media_type = (file.content_type or "").split(";", 1)[0].strip().lower()
+    supported = {"audio/webm", "audio/ogg", "audio/wav", "audio/x-wav", "audio/mp4", "audio/mpeg", "audio/aac"}
+    if media_type not in supported:
+        raise HTTPException(415, "Use a WebM, Ogg, WAV, MP4, MP3, or AAC audio recording.")
+    audio = await file.read(15 * 1024 * 1024 + 1)
+    try:
+        return transcribe_audio(audio)
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @app.post("/api/documents")
-async def upload_document(file: UploadFile = File(...)) -> dict[str, Any]:
+async def upload_document(file: UploadFile = File(...), case_id: str | None = Form(None),
+                         parent_document_id: str | None = Form(None),
+                         source_document_type: str = Form("loan_agreement")) -> dict[str, Any]:
     if file.content_type not in ALLOWED_TYPES:
         raise HTTPException(415, "Upload a PDF, JPEG, or PNG document.")
     data = await file.read(MAX_UPLOAD + 1)
     if len(data) > MAX_UPLOAD:
         raise HTTPException(413, "The document must be 12 MB or smaller.")
-    if file.content_type != "application/pdf":
-        raise HTTPException(415, "Image OCR is not enabled in this build. Upload a text PDF.")
-    text, pages = extract_pdf(data)
+    if case_id is None:
+        case_id = create_case(CaseInput()).get("case_id")
+    case = _get_case(case_id)
+    if case is None:
+        raise HTTPException(404, "Case not found.")
+    if file.content_type == "application/pdf":
+        text, pages = extract_pdf(data)
+    else:
+        text, pages = extract_image(data, "jpeg" if file.content_type == "image/jpeg" else "png")
     if not text:
-        raise HTTPException(422, "No readable text was found. Scanned-page OCR is not enabled yet.")
+        raise HTTPException(422, "No readable text was found. Review the document or enter the terms you can read.")
+    digest = hashlib.sha256(data).hexdigest()
+    if case_id in temporary_cases:
+        previous_documents = [value for value in temporary_documents.values() if value["case_id"] == case_id]
+    else:
+        previous_documents = [_find_document(case_id, value.document_id) for value in store.list_documents(case_id)]
+    for previous in previous_documents:
+        if previous and previous["sha256"] == digest:
+            return {key: previous[key] for key in ("id", "case_id", "name", "sha256", "pages", "version", "family_id")} | {"duplicate": True}
+    parent = _find_document(case_id, parent_document_id) if parent_document_id else None
+    if parent_document_id and parent is None:
+        raise HTTPException(404, "The selected previous document is not part of this case.")
     doc_id = str(uuid.uuid4())
-    record = {"id": doc_id, "name": (file.filename or "agreement.pdf")[:120],
-              "sha256": hashlib.sha256(data).hexdigest(), "pages": pages, "text": text}
-    documents[doc_id] = record
-    return {key: record[key] for key in ("id", "name", "sha256", "pages")}
+    family_id = parent.get("family_id", doc_id) if parent else doc_id
+    version = int(parent.get("version", 0)) + 1 if parent else 1
+    record = {"id": doc_id, "case_id": case_id, "name": (file.filename or "agreement.pdf")[:120],
+              "sha256": digest, "pages": pages, "text": text, "version": version, "family_id": family_id,
+              "parent_document_id": parent_document_id, "source_document_type": source_document_type,
+              "content": data}
+    if case_id in temporary_cases:
+        temporary_documents[doc_id] = record
+        temporary_evidence.setdefault(case_id, {})[doc_id] = {}
+    else:
+        model = DocumentVersion(document_id=doc_id, case_id=case_id, document_family_id=family_id,
+            version_number=version, sha256=digest, filename=record["name"], page_count=len(pages),
+            parent_document_id=parent_document_id, source_document_type=source_document_type,
+            extracted_text=json.dumps(pages, ensure_ascii=False))
+        try:
+            store.save_document(model, data)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+    evidence_records: dict[str, StoredEvidence] = {}
+    for page in pages:
+        evidence = StoredEvidence(case_id=case_id, document_id=doc_id, page_number=page["page"],
+            original_text=page["text"] or "", extraction_method=page["method"],
+            ocr_uncertainty=round(1 - page["quality"], 3) if page["method"] == "ocr" else None)
+        if case_id in temporary_cases:
+            evidence_records[evidence.evidence_id] = evidence
+        else:
+            store.save_evidence(evidence)
+    if case_id in temporary_cases:
+        temporary_evidence.setdefault(case_id, {})[doc_id] = evidence_records
+        temporary_cases[case_id]["record"] = case.model_copy(update={"active_document_id": doc_id})
+    else:
+        store.save_case(case.model_copy(update={"active_document_id": doc_id}))
+    revision = _record_revision(case_id, parent, record) if parent else None
+    return {key: record[key] for key in ("id", "case_id", "name", "sha256", "pages", "version", "family_id", "parent_document_id", "source_document_type")} | {"duplicate": False, "revision": revision}
 
 
 def _evidence(doc: dict[str, Any], terms: tuple[str, ...]) -> dict[str, Any] | None:
     for page in doc["pages"]:
         for line in page["text"].splitlines():
-            if any(term in line.lower() for term in terms):
+            if not _instruction_like(line) and any(term in line.lower() for term in terms):
+                box = next((item.get("bbox") for item in page.get("boxes", []) if line.strip() in item.get("text", "")), None)
                 return {"document_id": doc["id"], "document_hash": doc["sha256"],
-                        "document_version": 1, "page": page["page"], "text": line.strip(),
-                        "method": page["method"]}
+                        "document_version": doc.get("version", 1), "page": page["page"], "text": line.strip(),
+                        "method": page.get("method", "pdf_text"), "bbox": box,
+                        "quality": page.get("quality", 1.0)}
     return None
+
+
+def _document_terms(doc: dict[str, Any]) -> list[DocumentTerm]:
+    """Extract normalized financial concepts while retaining versioned evidence."""
+    category_map = {
+        Concept.PRINCIPAL: "principal", Concept.SANCTIONED_AMOUNT: "sanctioned_amount",
+        Concept.DISBURSED_AMOUNT: "disbursed_amount", Concept.NET_DISBURSEMENT: "net_disbursement",
+        Concept.PROCESSING_FEE: "processing_fee", Concept.DOCUMENTATION_FEE: "documentation_fee",
+        Concept.ADMINISTRATION_FEE: "administration_fee", Concept.PLATFORM_FEE: "platform_fee",
+        Concept.SERVICE_CHARGE: "service_charge", Concept.INSURANCE_PREMIUM: "insurance_premium",
+        Concept.INSURANCE_OBLIGATION: "insurance", Concept.INTEREST_RATE: "interest_rate",
+        Concept.APR: "apr", Concept.EMI: "emi", Concept.REPAYMENT_DURATION: "repayment_duration",
+        Concept.LATE_PAYMENT_CHARGE: "late_payment_charge", Concept.FORECLOSURE_CHARGE: "foreclosure_charge",
+        Concept.PREPAYMENT_CHARGE: "prepayment_charge", Concept.PENALTY: "penalty",
+        Concept.TAX: "tax", Concept.REFUND: "refund", Concept.SECURITY_DEPOSIT: "security_deposit",
+        Concept.COLLATERAL: "collateral", Concept.GUARANTOR: "guarantor",
+    }
+    charge_concepts = {Concept.PROCESSING_FEE, Concept.DOCUMENTATION_FEE, Concept.ADMINISTRATION_FEE,
+        Concept.PLATFORM_FEE, Concept.SERVICE_CHARGE, Concept.INSURANCE_PREMIUM, Concept.LATE_PAYMENT_CHARGE,
+        Concept.FORECLOSURE_CHARGE, Concept.PREPAYMENT_CHARGE, Concept.PENALTY, Concept.TAX, Concept.SECURITY_DEPOSIT}
+    gathered: dict[str, list[DocumentTerm]] = {}
+    for page in doc["pages"]:
+        for line in page["text"].splitlines():
+            if _instruction_like(line):
+                continue
+            for mention in interpret_financial_text(line, default_speaker="document"):
+                if mention.speaker not in {"document", "citizen_reported"}:
+                    continue
+                key = category_map[mention.concept]
+                value: Decimal | str | None = mention.value
+                unit = mention.unit or ("INR" if mention.concept in charge_concepts else None)
+                if mention.concept == Concept.INSURANCE_OBLIGATION:
+                    obligation_values = {"mandatory": "required", "optional": "optional", "absent": "absent"}
+                    value = obligation_values.get(mention.obligation)
+                    if mention.negated and mention.obligation == "optional":
+                        value = None
+                    unit = "condition"
+                    if mention.negated and value is None:
+                        condition = "Negated requirement wording needs review."
+                elif mention.negated and mention.concept in charge_concepts and mention.obligation == "absent":
+                    value, unit = Decimal(0), "INR"
+                condition_parts = [item for item in (mention.condition, mention.timing, mention.collection_method) if item]
+                condition = "; ".join(condition_parts) or None
+                evidence = RevisionEvidence(document_id=doc["id"], document_hash=doc["sha256"],
+                    page=page["page"], text=line.strip(), method=page["method"])
+                confidence = max(0.0, min(1.0, float(page.get("quality", 1.0))))
+                gathered.setdefault(key, []).append(DocumentTerm(key=key, value=value, unit=unit,
+                    condition=condition, confidence=confidence, evidence=evidence))
+    output = []
+    for key, terms in gathered.items():
+        if not terms:
+            continue
+        values = {str(term.value) for term in terms}
+        if len(values) == 1:
+            output.append(terms[-1])
+            continue
+        waiver = next((term for term in terms if term.value == Decimal(0) and term.condition is None and re.search(r"waiv|nil|no processing fee", term.evidence.text, re.I)), None)
+        if waiver:
+            output.append(waiver)
+        else:
+            base = terms[-1].model_copy(update={"value": None, "confidence": min(term.confidence for term in terms) * 0.5,
+                "condition": "Multiple clauses contain different values; applicability needs review."})
+            output.append(base)
+    return output
+
+
+def _record_revision(case_id: str, previous: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
+    claims = _claims_for_case(case_id)
+    reported = [ReportedClaim(key=claim.category, value=claim.normalized_value,
+        unit=claim.unit, confirmed=claim.confirmed) for claim in claims]
+    comparison = compare_revisions(previous["id"], current["id"],
+        _document_terms(previous), _document_terms(current), reported,
+        previous["sha256"], current["sha256"])
+    invalidated_ids = []
+    changed_keys = {item.key for item in comparison.changes if item.category != RevisionCategory.UNCHANGED}
+    if case_id in temporary_cases:
+        for i, check in enumerate(temporary_cases[case_id]["checks"]):
+            finding = _finding_for_case(case_id, check.finding_id)
+            claim = next((claim for claim in claims if finding and claim.claim_id in finding.related_claim_ids), None)
+            if check.document_id == previous["id"] and claim and claim.category in changed_keys:
+                invalidated_ids.append(check.check_id)
+                temporary_cases[case_id]["checks"][i] = check.model_copy(update={"invalidated": True,
+                    "evaluation_result": UnderstandingStatus.INVALIDATED_BY_REVISION.value,
+                    "explanation": "The agreement changed; check this term again against the new version."})
+    else:
+        for check in store.list_understanding_checks(case_id):
+            finding = _finding_for_case(case_id, check.finding_id)
+            claim = next((claim for claim in claims if finding and claim.claim_id in finding.related_claim_ids), None)
+            if check.document_id == previous["id"] and claim and claim.category in changed_keys:
+                invalidated_ids.append(check.check_id)
+                store.save_understanding_check(check.model_copy(update={"invalidated": True,
+                    "evaluation_result": UnderstandingStatus.INVALIDATED_BY_REVISION.value,
+                    "explanation": "The agreement changed; check this term again against the new version."}))
+    if invalidated_ids:
+        case = _get_case(case_id)
+        updated = case.model_copy(update={"understanding_state": "recheck_required"})
+        if case_id in temporary_cases:
+            temporary_cases[case_id]["record"] = updated
+        else:
+            store.save_case(updated)
+    if not comparison.duplicate:
+        event = RevisionEvent(case_id=case_id, previous_document_id=previous["id"],
+            new_document_id=current["id"], changed_terms=[item.model_dump(mode="json") for item in comparison.changes],
+            resolved_findings=[item.key for item in comparison.changes if item.category == RevisionCategory.RESOLVED],
+            unchanged_findings=[item.key for item in comparison.changes if item.category == RevisionCategory.UNCHANGED],
+            new_findings=[item.key for item in comparison.changes if item.category in {RevisionCategory.NEW_CONTRADICTION, RevisionCategory.NEW_ADDITIONAL_TERM}],
+            invalidated_check_ids=invalidated_ids)
+        if case_id in temporary_cases:
+            temporary_cases[case_id]["revisions"].append(event)
+        else:
+            store.save_revision_event(event)
+    return {"duplicate": comparison.duplicate, "previous_document_id": previous["id"],
+        "current_document_id": current["id"], "changes": [item.model_dump(mode="json") for item in comparison.changes],
+        "invalidated_check_ids": invalidated_ids}
 
 
 def verify_claim(claim: dict[str, Any], doc: dict[str, Any]) -> dict[str, Any]:
@@ -193,61 +935,227 @@ def verify_claim(claim: dict[str, Any], doc: dict[str, Any]) -> dict[str, Any]:
     }.get(category, tuple())
     evidence = _evidence(doc, terms) if terms else None
     if not evidence:
-        status, document_value, explanation = "NOT_FOUND", None, "No matching clause was found in the extracted document text."
+        status, document_value, explanation = "NOT_FOUND", None, "We could not locate this term in the uploaded pages. That does not prove the charge is absent."
     else:
         line = evidence["text"].lower()
-        value = str(claim.get("value", "")).lower()
+        promised_number = _as_decimal(claim.get("value"))
         status, document_value = "AMBIGUOUS", None
         if category == "processing_fee":
             amount = re.search(r"(?:inr|rs\.?|₹)\s*([\d,]+(?:\.\d+)?)", line)
             document_value = amount.group(1).replace(",", "") if amount else None
-            if document_value is not None and value in {"0", "zero"}:
-                status = "CONTRADICTED" if Decimal(document_value) > 0 else "MATCHED"
+            if document_value is not None and promised_number is not None:
+                status = "MATCHED" if Decimal(document_value) == promised_number else "CONTRADICTED"
             elif re.search(r"waiv|nil|no processing fee", line):
                 status, document_value = "MATCHED", "0"
         elif category == "interest_rate":
             amount = re.search(r"(\d+(?:\.\d+)?)\s*%", line)
             document_value = amount.group(1) if amount else None
-            if amount and Decimal(amount.group(1)) == Decimal(value):
+            if amount and promised_number is not None and Decimal(amount.group(1)) == promised_number:
                 status = "MATCHED"
-            elif amount:
+            elif amount and promised_number is not None:
                 status = "CONTRADICTED"
         elif category == "insurance":
-            mandatory = bool(re.search(r"mandatory|required|compulsory", line))
-            optional = bool(re.search(r"optional|may be availed|borrower consent", line))
-            document_value = "required" if mandatory else "optional" if optional else None
-            if value == "optional" and mandatory:
-                status = "CONTRADICTED"
-            elif value == document_value:
-                status = "MATCHED"
+            negated_required = bool(re.search(r"\b(?:not|never|isn't|is not)\s+(?:mandatory|required|compulsory)\b|ज़रूरी\s+नहीं|अनिवार्य\s+नहीं", line))
+            negated_optional = bool(re.search(r"not\s+optional|optional\s+(?:nahi|nahin|नहीं)|वैकल्पिक\s+नहीं", line))
+            mandatory = negated_optional or (not negated_required and bool(re.search(r"mandatory|required|compulsory", line)))
+            optional = not negated_optional and bool(re.search(r"optional|may be availed|borrower consent", line))
+            document_value = "not_required" if negated_required else "required" if mandatory else "optional" if optional else None
+            if negated_required:
+                status = "AMBIGUOUS"
+            elif claim.get("value") in {"optional", "required"} and document_value in {"optional", "required"}:
+                status = "MATCHED" if claim.get("value") == document_value else "CONTRADICTED"
         elif category == "principal":
             amount = re.search(r"(?:inr|rs\.?|₹)\s*([\d,]+)", line)
             document_value = amount.group(1).replace(",", "") if amount else None
-            if amount and Decimal(document_value) == Decimal(value):
+            if amount and promised_number is not None and Decimal(document_value) == promised_number:
                 status = "MATCHED"
-            elif amount:
+            elif amount and promised_number is not None:
                 status = "CONTRADICTED"
+        if evidence.get("method") == "ocr" and evidence.get("quality", 0) < 0.65:
+            status = "AMBIGUOUS"
         explanation = {
             "MATCHED": "The extracted clause supports the reported promise.",
             "CONTRADICTED": "The extracted clause differs from the reported promise.",
-            "AMBIGUOUS": "The clause needs a closer review before drawing a conclusion.",
+            "AMBIGUOUS": "The clause or its extraction needs a closer review before drawing a conclusion.",
         }[status]
-    return {"claim_id": claim.get("id"), "category": category, "status": status,
+    return {"finding_id": str(uuid.uuid4()), "claim_id": claim.get("id"), "category": category, "status": status,
             "promised_value": claim.get("value"), "document_value": document_value,
             "unit": claim.get("unit"), "evidence": evidence, "explanation": explanation}
 
 
 @app.post("/api/verify")
 def verify(payload: VerifyInput) -> dict[str, Any]:
-    doc = documents.get(payload.document_id)
+    case_id = payload.case_id or _case_for_document(payload.document_id)
+    if not case_id or _get_case(case_id) is None:
+        raise HTTPException(404, "Case not found for this document.")
+    doc = _find_document(case_id, payload.document_id)
     if not doc:
-        raise HTTPException(404, "This document is no longer available in this session.")
-    findings = [verify_claim(claim, doc) for claim in payload.promises]
-    return {"document_id": doc["id"], "document_hash": doc["sha256"], "findings": findings}
+        raise HTTPException(404, "This document is not part of the selected case.")
+    case_before = _get_case(case_id)
+    if case_before and case_before.active_document_id != payload.document_id:
+        raise HTTPException(409, "This is not the active agreement version. Compare the current version instead.")
+    records = _claims_for_case(case_id)
+    if records:
+        confirmed_records = [claim for claim in records if claim.confirmed]
+        if not confirmed_records:
+            raise HTTPException(409, "Confirm at least one clear reported promise before comparing it.")
+        claims = [{"id": claim.claim_id, "category": claim.category, "value": claim.normalized_value,
+                   "unit": claim.unit, "confirmed": claim.confirmed} for claim in confirmed_records]
+    elif case_id in temporary_cases and payload.promises:
+        raise HTTPException(409, "Extracted claims were not saved to this case. Please recheck the promises.")
+    else:
+        claims = payload.promises
+    claim_snapshot = tuple((item.get("id"), item.get("category"), str(item.get("value")), bool(item.get("confirmed"))) for item in claims)
+    findings = [verify_claim(claim, doc) for claim in claims]
+    claimed_categories = {claim.get("category") for claim in claims}
+    charge_categories = {Concept.PROCESSING_FEE, Concept.DOCUMENTATION_FEE, Concept.ADMINISTRATION_FEE,
+        Concept.PLATFORM_FEE, Concept.SERVICE_CHARGE, Concept.INSURANCE_PREMIUM, Concept.LATE_PAYMENT_CHARGE,
+        Concept.FORECLOSURE_CHARGE, Concept.PREPAYMENT_CHARGE, Concept.PENALTY, Concept.TAX, Concept.SECURITY_DEPOSIT}
+    for term in _document_terms(doc):
+        if term.key in claimed_categories or term.key not in {category.value for category in charge_categories}:
+            continue
+        confidence_clear = term.value is not None and term.confidence >= 0.75
+        source_evidence = term.evidence
+        findings.append({"finding_id": str(uuid.uuid4()), "claim_id": None, "term_category": term.key,
+            "category": term.key, "status": "ADDITIONAL_TERM" if confidence_clear else "AMBIGUOUS",
+            "promised_value": None, "document_value": str(term.value) if term.value is not None else None,
+            "unit": term.unit, "evidence": ({"document_id": source_evidence.document_id,
+                "document_hash": source_evidence.document_hash, "document_version": doc.get("version", 1),
+                "page": source_evidence.page, "text": source_evidence.text, "method": source_evidence.method,
+                "quality": term.confidence} if source_evidence else None),
+            "explanation": ("This financial charge appears in the agreement but was not captured in the reported promises."
+                if confidence_clear else "A possible additional financial term could not be read confidently. Review its source text.")})
+    case_after = _get_case(case_id)
+    current_records = [claim for claim in _claims_for_case(case_id) if claim.confirmed]
+    current_snapshot = tuple((item.claim_id, item.category, str(item.normalized_value), item.confirmed) for item in current_records)
+    if case_after is None or case_after.active_document_id != payload.document_id or (
+            current_records and claim_snapshot != current_snapshot):
+        raise HTTPException(409, "The case changed while this comparison was running. Compare the current version again.")
+    if case_id in temporary_cases:
+        temporary_findings[case_id] = {}
+        temporary_cases[case_id]["findings"] = []
+    else:
+        store.clear_findings(case_id, doc["id"])
+    stored_findings = []
+    for finding in findings:
+        evidence = finding.get("evidence")
+        evidence_ids = []
+        if evidence:
+            source = None
+            if case_id in temporary_cases:
+                source = next((item for item in temporary_evidence.get(case_id, {}).get(doc["id"], {}).values() if item.page_number == evidence["page"]), None)
+            else:
+                source = next((item for item in store.list_evidence(case_id, doc["id"]) if item.page_number == evidence["page"]), None)
+            if source:
+                evidence_ids.append(source.evidence_id)
+                evidence["evidence_id"] = source.evidence_id
+                evidence["method"] = source.extraction_method
+                evidence["quality"] = 1 - source.ocr_uncertainty if source.ocr_uncertainty is not None else 1.0
+        claim_id = finding["claim_id"]
+        stored = StoredFinding(finding_id=finding["finding_id"], case_id=case_id,
+            related_claim_ids=[claim_id] if claim_id else [], related_evidence_ids=evidence_ids,
+            document_id=doc["id"], term_category=finding.get("term_category"), status=finding["status"],
+            normalized_promise=None if finding["promised_value"] is None else str(finding["promised_value"]),
+            normalized_document_term=None if finding["document_value"] is None else str(finding["document_value"]),
+            explanation=finding["explanation"], clarification_recommendation="Ask the lender to confirm this term in writing." if finding["status"] in {"CONTRADICTED", "AMBIGUOUS", "NOT_FOUND"} else None)
+        stored_findings.append(stored)
+        if case_id in temporary_cases:
+            temporary_cases[case_id]["findings"].append(stored)
+        else:
+            store.save_finding(stored)
+    case = _get_case(case_id)
+    run_id = payload.run_id or str(uuid.uuid4())
+    updated_case = case.model_copy(update={"active_document_id": doc["id"], "current_verification_run_id": run_id, "status": "verified"})
+    if case_id in temporary_cases:
+        temporary_cases[case_id]["record"] = updated_case
+    else:
+        store.save_case(updated_case)
+    return {"case_id": case_id, "document_id": doc["id"], "document_hash": doc["sha256"],
+            "run_id": run_id, "findings": findings}
+
+
+@app.post("/api/understanding/start")
+def start_understanding_check(payload: UnderstandingStartInput) -> dict[str, Any]:
+    if _get_case(payload.case_id) is None:
+        raise HTTPException(404, "Case not found.")
+    finding = _finding_for_case(payload.case_id, payload.finding_id)
+    if finding is None:
+        raise HTTPException(404, "Finding not found in this case.")
+    if finding.status not in {"CONTRADICTED", "AMBIGUOUS", "CONDITIONAL", "ADDITIONAL_TERM"}:
+        raise HTTPException(422, "This finding does not currently need a teach-back question.")
+    context = _finding_context(payload.case_id, finding)
+    check = create_check(context, check_id=str(uuid.uuid4()), language=payload.language)
+    if not finding.document_id:
+        raise HTTPException(422, "This finding has no linked document version.")
+    stored = StoredUnderstanding(check_id=check.check_id, case_id=payload.case_id,
+        finding_id=finding.finding_id, document_id=finding.document_id,
+        asked_question=check.question, expected_understanding=check.expected_value or "",
+        evaluation_result=UnderstandingStatus.NOT_CHECKED.value)
+    if payload.case_id in temporary_cases:
+        temporary_cases[payload.case_id]["checks"].append(stored)
+    else:
+        store.save_understanding_check(stored)
+    return {"check_id": check.check_id, "finding_id": check.finding_id,
+            "document_version": check.document_version, "question": check.question,
+            "status": UnderstandingStatus.NOT_CHECKED.value}
+
+
+@app.post("/api/understanding/answer")
+def answer_understanding_check(payload: UnderstandingAnswerInput) -> dict[str, Any]:
+    if payload.case_id in temporary_cases:
+        records = temporary_cases[payload.case_id]["checks"]
+    elif _get_case(payload.case_id):
+        records = store.list_understanding_checks(payload.case_id)
+    else:
+        raise HTTPException(404, "Case not found.")
+    check = next((item for item in records if item.check_id == payload.check_id), None)
+    if check is None:
+        raise HTTPException(404, "Understanding check not found in this case.")
+    current_case = _get_case(payload.case_id)
+    if (check.invalidated or check.evaluation_result == UnderstandingStatus.INVALIDATED_BY_REVISION.value
+            or current_case is None or check.document_id != current_case.active_document_id):
+        raise HTTPException(409, "This check refers to an outdated agreement version. Start a new understanding check.")
+    finding = _finding_for_case(payload.case_id, check.finding_id)
+    if finding is None:
+        raise HTTPException(409, "The finding changed. Start a new understanding check.")
+    context = _finding_context(payload.case_id, finding)
+    result = evaluate_answer(context, payload.answer, check_id=check.check_id)
+    updated = check.model_copy(update={"actual_user_response": payload.answer,
+        "response_transcript": payload.answer, "evaluation_result": result.status.value,
+        "explanation": result.explanation, "invalidated": False})
+    if payload.case_id in temporary_cases:
+        index = records.index(check)
+        temporary_cases[payload.case_id]["checks"][index] = updated
+    else:
+        store.save_understanding_check(updated)
+    case = _get_case(payload.case_id)
+    if case:
+        updated_case = case.model_copy(update={"understanding_state": result.status.value})
+        if payload.case_id in temporary_cases:
+            temporary_cases[payload.case_id]["record"] = updated_case
+        else:
+            store.save_case(updated_case)
+    return result.model_dump(mode="json")
 
 
 @app.delete("/api/documents/{document_id}")
-def delete_document(document_id: str) -> dict[str, bool]:
-    existed = documents.pop(document_id, None) is not None
+def delete_document(document_id: str, case_id: str | None = None) -> dict[str, bool]:
+    case_id = case_id or _case_for_document(document_id)
+    if case_id in temporary_cases:
+        existed = temporary_documents.pop(document_id, None) is not None
+        temporary_evidence.get(case_id, {}).pop(document_id, None)
+        temporary_cases[case_id]["findings"] = [item for item in temporary_cases[case_id]["findings"] if item.document_id != document_id]
+    elif case_id:
+        existed = store.delete_document(case_id, document_id)
+    else:
+        existed = False
     return {"deleted": existed}
+
+
+@app.get("/api/documents/{document_id}")
+def get_document(document_id: str, case_id: str) -> dict[str, Any]:
+    document = _find_document(case_id, document_id)
+    if not document:
+        raise HTTPException(404, "Document not found in this case.")
+    return {key: document[key] for key in ("id", "case_id", "name", "sha256", "pages", "version", "family_id", "parent_document_id", "source_document_type") if key in document}
 
