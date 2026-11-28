@@ -1,6 +1,10 @@
+import io
+import wave
+
 import pytest
 
-from voice import MODEL_PATH, model_status, transcribe_audio
+import voice
+from voice import model_status, transcribe_audio
 
 
 def test_speech_model_is_explicitly_reported():
@@ -23,3 +27,36 @@ def test_oversized_recording_is_rejected_before_decode():
 def test_malformed_audio_does_not_load_model():
     with pytest.raises(ValueError, match="could not be decoded"):
         transcribe_audio(b"not audio")
+
+
+def test_decoded_audio_length_is_bounded_even_without_duration_metadata(monkeypatch):
+    import av
+
+    output = io.BytesIO()
+    with wave.open(output, "wb") as sound:
+        sound.setnchannels(1)
+        sound.setsampwidth(2)
+        sound.setframerate(8_000)
+        sound.writeframes(b"\0\0" * 16_000)
+    original_open = av.open
+
+    class WithoutDuration:
+        duration = None
+
+        def __init__(self, container):
+            self.container = container
+            self.streams = container.streams
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            self.container.close()
+
+        def decode(self, **kwargs):
+            return self.container.decode(**kwargs)
+
+    monkeypatch.setattr(av, "open", lambda *args, **kwargs: WithoutDuration(original_open(*args, **kwargs)))
+    monkeypatch.setattr(voice, "MAX_AUDIO_SECONDS", 1)
+    with pytest.raises(ValueError, match="60 seconds"):
+        transcribe_audio(output.getvalue())

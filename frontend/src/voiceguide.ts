@@ -52,6 +52,8 @@ export type VoiceGuideContext = {
   busy: string;
   listening: boolean;
   selectedFinding?: string;
+  promptedCategory?: string;
+  pendingConfirmation?: boolean;
 };
 
 export type VoiceStage =
@@ -77,6 +79,7 @@ export type VoiceIntent =
   | 'navigate_selected'
   | 'navigate_term'
   | 'teach_back'
+  | 'teach_back_answer'
   | 'revision'
   | 'clarify'
   | 'repeat'
@@ -86,16 +89,17 @@ export type VoiceIntent =
   | 'unknown';
 
 export type VoiceAction =
-  | { type: 'start_promise_capture' }
+  | { type: 'start_promise_capture'; transcript: string; finishAfter?: boolean }
   | { type: 'request_confirmation' }
   | { type: 'decline_confirmation' }
-  | { type: 'edit_claim'; category?: string }
+  | { type: 'edit_claim'; category?: string; transcript?: string }
   | { type: 'offer_camera_choice' }
   | { type: 'offer_upload_choice' }
-  | { type: 'explain_current_case' }
+  | { type: 'explain_current_case'; category?: string; useSelected?: boolean }
   | { type: 'navigate_selected_finding' }
   | { type: 'navigate_term'; category?: string }
   | { type: 'start_teach_back' }
+  | { type: 'answer_teach_back' }
   | { type: 'review_revision' }
   | { type: 'ask_clarification' }
   | { type: 'repeat_last_response' }
@@ -125,92 +129,108 @@ export function deriveVoiceStage(context: VoiceGuideContext): VoiceStage {
   if (context.question) return 'teach_back';
   if (context.findings.length) return 'comparison_results';
   if (!context.claims.length) return 'idle';
-  if (!context.promisesConfirmed) return 'promise_review';
+  if (!context.promisesConfirmed) return context.pendingConfirmation ? 'promise_confirmation' : 'promise_review';
   if (!context.document) return 'document_upload';
   return 'ready_to_compare';
 }
 
 function normalize(text: string): string {
-  return text.toLocaleLowerCase('hi-IN').normalize('NFKC').replace(/[’']/g, '').replace(/[^\p{L}\p{N}%]+/gu, ' ').trim();
+  return text.toLocaleLowerCase('hi-IN').normalize('NFKC').replace(/[’']/g, '').replace(/[^\p{L}\p{M}\p{N}%]+/gu, ' ').trim();
 }
 
 function has(text: string, alternatives: readonly string[]): boolean {
   return alternatives.some((part) => (` ${text} `).includes(` ${normalize(part)} `));
 }
 
-function findCategory(text: string, context: VoiceGuideContext): string | undefined {
-  const known = [...context.claims.map((claim) => claim.category), ...context.findings.map((finding) => finding.category)];
-  const pairs: Array<[string, readonly string[]]> = [
-    ['principal', ['principal', 'loan amount', 'amount', 'मूल राशि', 'कर्ज की रकम', 'loan']],
-    ['processing_fee', ['processing fee', 'fee', 'शुल्क', 'फीस']],
-    ['insurance', ['insurance', 'बीमा']],
-    ['interest_rate', ['interest rate', 'interest', 'ब्याज दर', 'ब्याज']],
-    ['reported_promise', ['promise', 'वादा']],
-  ];
-  for (const category of known) {
-    const aliases = pairs.find(([key]) => key === category)?.[1] ?? [category.replace(/_/g, ' ')];
-    if (has(text, aliases)) return category;
-  }
-  for (const [category, aliases] of pairs) if (known.includes(category) && has(text, aliases)) return category;
-  return undefined;
+const TERM_ALIASES: Record<string, readonly string[]> = {
+  principal: ['principal', 'loan amount', 'amount', 'loan ki rakam', 'मूल राशि', 'कर्ज की रकम', 'लोन की रकम'],
+  processing_fee: ['processing fee', 'processing charge', 'processing charges', 'प्रोसेसिंग फीस', 'प्रोसेसिंग शुल्क'],
+  insurance: ['insurance', 'बीमा'],
+  interest_rate: ['interest rate', 'interest', 'ब्याज दर', 'ब्याज'],
+};
+const FINISH = /(?:[,;.!?]?[\s]+(?:aur |and |और )?|^)(?:bas itna hi|बस इतना ही|that[’']?s all|that is all|nothing else|aur kuch nahi|और कुछ नहीं|no more|done)[.!?\s]*$/iu;
+const AFFIRM = /^(?:yes|yeah|yep|haan|han|हाँ|हां|जी हाँ|जी हां|जी)(?: (?:ji|जी|bilkul|बिल्कुल|that is right|thats right|that is correct|thats correct|correct|sahi hai|सही है|theek hai|ठीक है)){0,3}$|^(?:bilkul sahi hai|बिल्कुल सही है|sahi hai|सही है|theek hai|ठीक है|correct|confirm|i confirm|i confirm these promises|these are correct)$/u;
+const DENY = /^(?:no|nahi|nahin|नहीं|no thats wrong|nahi galat hai|नहीं गलत है|do not confirm|dont confirm|मत करना|पुष्टि मत करो)$/u;
+const VALUE = /\p{N}|\b(?:zero|free|optional|mandatory|required|compulsory|ek|dedh|derh|dhai|do|teen|char|chaar|paanch|one|two|three|five|ten|no|not|nahi|nahin)\b|नहीं|मुफ्त|शून्य|वैकल्पिक|अनिवार्य|ज़रूरी|जरूरी|हज़ार|हजार|लाख|करोड़/iu;
+
+function findCategories(text: string, context: VoiceGuideContext): string[] {
+  const known = new Set([...context.claims.map(claim => claim.category), ...context.findings.map(finding => finding.category)]);
+  const explicit = [...known].filter(category => has(text, TERM_ALIASES[category] ?? [category.replace(/_/g, ' ')]));
+  if (explicit.length) return explicit;
+  if (has(text, ['fee', 'fees', 'charge', 'फीस', 'शुल्क'])) return [...known].filter(category => /fee|charge/.test(category));
+  if (known.has('principal') && has(text, ['loan', 'लोन', 'राशि'])) return ['principal'];
+  return [];
 }
 
 function classify(text: string, context: VoiceGuideContext): { intent: VoiceIntent; action: VoiceAction } {
   const t = normalize(text);
-  const category = findCategory(t, context);
+  const categories = findCategories(t, context);
+  const category = categories.length === 1 ? categories[0] : undefined;
+  const correction = has(t, ['correction', 'correct the', 'edit', 'i got it wrong', 'गलत', 'galat', 'सुधार', 'बदलना', 'badlo', 'theek karo']) ||
+    /^(?:no|nahi|nahin|नहीं) .* (?:nahi|nahin|नहीं|instead|rather|actually)/u.test(t);
+  const evidenceNoun=has(t,['proof','evidence','clause','page','panna','पन्ना','सबूत']);
+  const asksEvidence=has(t,['find','show','दिखाओ','खोजो','dikhao','dikha do'])||evidenceNoun&&(!context.question||text.includes('?'));
+  const revise = has(t, ['revision', 'revised', 'new version', 'new agreement', 'new paper', 'previous agreement', 'previous document', 'pehle wala', 'purana agreement', 'बदला हुआ', 'नया agreement', 'naya agreement', 'naya paper', 'naya kagaz', 'changes'])||has(t,['agreement','document'])&&has(t,['was updated','has been changed','was replaced','being revised']);
+  const unsupported = has(t, ['which bank', 'कौन सा बैंक', 'approve my loan', 'loan approve', 'loan approval', 'eligibility', 'fraud', 'फ्रॉड', 'scam', 'धोखा', 'legally valid', 'valid agreement', 'कानूनी रूप से वैध']);
 
-  // On an empty case, a financial narrative may contain negation such as
-  // “fees nahi hai”; treat it as a promise report, not a response to a yes/no question.
-  if (!context.claims.length && !has(t, ['fraud', 'scam', 'fraudulent', 'फ्रॉड', 'धोखा', 'which bank', 'कौन सा बैंक', 'kaunsa bank', 'approve', 'approval', 'eligibility', 'legally valid', 'valid agreement', 'कानूनी रूप से वैध']) && has(t, ['agent', 'bank wale', 'loan', 'लोन', 'agent ne', 'mujhe kaha', 'mujhe bataya', 'bola', 'bataya tha', 'told me', 'promised']))
-    return { intent: 'promise', action: { type: 'start_promise_capture' } };
-
-  if (!t || has(t, ['stop', 'रुको', 'रुकिए', 'band karo', 'बस करो', 'bas karo', 'enough']))
+  if (!t || has(t, ['stop', 'रुकिए', 'band karo', 'बंद करो', 'बस करो', 'bas karo', 'enough']) && !has(t, ['do not stop', 'dont stop', 'stop mat', 'मत रोको']))
     return { intent: 'stop', action: { type: 'stop_listening' } };
-  if (has(t, ['pause', 'थोड़ा रुको', 'thoda ruko', 'wait', 'hold on']))
-    return { intent: 'pause', action: { type: 'pause_guidance' } };
-  if (has(t, ['repeat', 'again', 'फिर से', 'दोबारा', 'phir se', 'dobara']))
+  if (unsupported) return { intent: 'unsupported', action: { type: 'no_action' } };
+  if (has(t, ['repeat', 'say again', 'फिर से', 'दोबारा', 'phir se', 'dobara']))
     return { intent: 'repeat', action: { type: 'repeat_last_response' } };
-  if (has(t, ['clarify', 'कृपया समझाएं', 'समझ नहीं आया', 'samajh nahi', 'what do you mean', 'मतलब', 'what should i ask', 'what to ask', 'ask the agent', 'agent se kya poochu', 'agent se kya puchu', 'kya sawal poochu', 'kya sawal puchu']))
+  if ((!context.question || context.pendingConfirmation) && DENY.test(t)) return { intent: 'deny', action: { type: 'decline_confirmation' } };
+  if (correction && context.claims.length && !asksEvidence) {
+    const replacementWords=t.replace(/\b(?:ek|one) (?:minute|second|moment)\b|एक (?:मिनट|सेकंड)/gu,'');
+    const correctedValue = /\p{N}|\b(?:zero|free|optional|mandatory|required|compulsory|ek|dedh|derh|dhai|do|teen|char|chaar|paanch|one|two|three|five|ten)\b|शून्य|वैकल्पिक|अनिवार्य|हज़ार|हजार|लाख|करोड़/iu.test(replacementWords);
+    return { intent: 'correction', action: { type: 'edit_claim', category, transcript: category && correctedValue ? text : undefined } };
+  }
+  if (has(t, ['pause', 'थोड़ा रुको', 'thoda ruko', 'wait', 'hold on', 'ek minute', 'रुको']))
+    return { intent: 'pause', action: { type: 'pause_guidance' } };
+  if (has(t, ['clarify', 'कृपया समझाएं', 'समझ नहीं आया', 'samajh nahi', 'what do you mean', 'मतलब', 'what should i ask', 'what to ask', 'ask the agent', 'agent se kya poochu', 'agent se kya puchu', 'agent se kya pooch', 'kya sawal poochu', 'kya sawal puchu', 'kya bolna chahiye']))
     return { intent: 'clarify', action: { type: 'ask_clarification' } };
-  if (has(t, ['revision', 'revised', 'new version', 'new agreement', 'new paper', 'previous agreement', 'previous document', 'pehle wala', 'purana agreement', 'बदला हुआ', 'नया agreement', 'naya agreement', 'naya paper', 'naya kagaz', 'changes']))
-    return { intent: 'revision', action: { type: 'review_revision' } };
-  if (has(t, ['bas itna hi', 'बस इतना ही', 'thats all', 'that is all', 'nothing else', 'aur kuch nahi', 'और कुछ नहीं', 'no more', 'done']))
-    return { intent: 'finish_report', action: { type: 'request_confirmation' } };
+  if (revise) return { intent: 'revision', action: { type: 'review_revision' } };
   if (has(t, ['teach back', 'my understanding', 'समझाकर बताऊं', 'apne shabdon', 'अपने शब्दों', 'explain in my words']))
     return { intent: 'teach_back', action: { type: 'start_teach_back' } };
-  if (has(t, ['camera', 'कैमरा', 'फोटो लेना', 'photo lena', 'take a photo', 'physical agreement', 'paper copy', 'paper hai', 'कागज', 'काग़ज़']))
+  const declinesMedia=has(t, ['do not open','dont open','do not upload','dont upload','do not use','dont use','wont use','will not use','mat kholo','mat kholna','upload mat','मत खोलो','मत खोलना','नहीं खोलना']);
+  if (!declinesMedia&&(has(t, ['camera', 'कैमरा', 'फोटो लेना', 'photo lena', 'take a photo', 'physical agreement', 'paper copy', 'paper hai', 'कागज', 'काग़ज़']) ||
+      has(t, ['photo', 'फोटो', 'picture']) && has(t, ['bhej', 'send', 'le leta', 'लेता', 'भेज', 'agreement', 'document'])))
     return { intent: 'choose_camera', action: { type: 'offer_camera_choice' } };
-  if (has(t, ['upload', 'choose file', 'select file', 'अपलोड', 'फ़ाइल चुन', 'file chuno', 'pdf']))
+  if (!declinesMedia&&(has(t, ['upload', 'choose file', 'select file', 'अपलोड', 'फ़ाइल चुन', 'file chuno']) ||
+      has(t, ['pdf']) && has(t, ['add', 'send', 'bhej', 'mere paas', 'i have'])))
     return { intent: 'choose_upload', action: { type: 'offer_upload_choice' } };
-  if (has(t, ['explain', 'समझाओ', 'समझाइए', 'samjhao', 'samjhaiye', 'what did you find', 'what does it say']))
-    return { intent: 'explain', action: { type: 'explain_current_case' } };
+  if (requestedReplyLanguage(text)||has(t, ['explain', 'समझाओ', 'समझाइए', 'samjhao', 'samjhaiye', 'what did you find', 'what does it say', 'why does it matter', 'important kyun', 'short mein batao', 'seedha batao'])) {
+    if (categories.length>1) return { intent:'clarify',action:{type:'ask_clarification'} };
+    return { intent: 'explain', action: { type: 'explain_current_case', category, useSelected: has(t, ['this', 'it', 'ye', 'yeh', 'iska', 'इसका', 'इसे']) } };
+  }
+  if (asksEvidence && context.findings.length) {
+    if (category) return { intent: 'navigate_term', action: { type: 'navigate_term', category } };
+    if (!categories.length && context.selectedFinding && has(t, ['this', 'its', 'this finding', 'iska', 'is ka', 'ye', 'yeh', 'इसका', 'इसकी']))
+      return { intent: 'navigate_selected', action: { type: 'navigate_selected_finding' } };
+    return { intent: 'clarify', action: { type: 'ask_clarification' } };
+  }
   if (has(t, ['selected', 'this finding', 'चुना हुआ', 'यह वाला', 'ye wala', 'selected term']))
     return { intent: 'navigate_selected', action: { type: 'navigate_selected_finding' } };
-  if (has(t, ['correct', 'correction', 'change', 'edit', 'सुधार', 'बदलना', 'badlo', 'theek karo', 'गलत']))
-    return { intent: 'correction', action: { type: 'edit_claim', category } };
-  if (category && has(t, ['find', 'show', 'evidence', 'page', 'दिखाओ', 'खोजो', 'dikhao', 'panna', 'पन्ना']))
-    return { intent: 'navigate_term', action: { type: 'navigate_term', category } };
-  if (has(t, ['yes', 'yeah', 'haan', 'han', 'जी', 'हाँ', 'ठीक है', 'theek hai', 'confirm', 'सहमत']))
-    return { intent: 'affirm', action: { type: 'request_confirmation' } };
-  if (has(t, ['no', 'nahi', 'nahin', 'नहीं', 'मत', 'गलत है']))
-    return { intent: 'deny', action: { type: 'decline_confirmation' } };
-  if (has(t, ['promise', 'promised', 'told me', 'वादा', 'कहा था', 'bola tha', 'bataya tha', 'बताया']))
-    return { intent: 'promise', action: { type: 'start_promise_capture' } };
+  if (context.question && !context.pendingConfirmation)
+    return { intent: 'teach_back_answer', action: { type: 'answer_teach_back' } };
+  if (has(t, ['review my promises', 'review the promises', 'review promises', 'summarize my promises', 'show what i reported', 'promises dikhao']))
+    return { intent: 'finish_report', action: { type: 'request_confirmation' } };
+  if (AFFIRM.test(t)) return { intent: 'affirm', action: { type: 'request_confirmation' } };
 
-  // A citizen may add one term per turn without repeating “the agent promised”.
-  // Keep this within financial language; unsupported questions are handled below.
-  const financialTerm = has(t, [
-    'loan', 'लोन', 'कर्ज', 'amount', 'राशि', 'rupees', 'रुपये', 'lakh', 'लाख', 'crore', 'करोड़',
-    'fee', 'fees', 'फीस', 'शुल्क', 'insurance', 'बीमा', 'interest', 'ब्याज', 'emi', 'किस्त',
-    'optional', 'mandatory', 'free', 'zero', 'नहीं देना', 'नहीं लगेगी', 'deni padegi',
+  const finishAfter = FINISH.test(text.trim());
+  const report = finishAfter ? text.trim().replace(FINISH, '').trim() : text.trim();
+  const reportWords = normalize(report);
+  const financialTerm = has(reportWords, [
+    ...Object.values(TERM_ALIASES).flat(), 'loan', 'लोन', 'कर्ज', 'राशि', 'rupees', 'रुपये', 'lakh', 'लाख', 'crore', 'करोड़',
+    'fee', 'fees', 'फीस', 'शुल्क', 'emi', 'किस्त',
   ]);
-  if (financialTerm && /\d|zero|free|optional|mandatory|\b(?:ek|do|teen|chaar|char|paanch|saat|aath|das|one|two|three|five|ten)\b|nahi|nahin|\bno\b|नहीं|मुफ्त|शून्य/i.test(t))
-    return { intent: 'promise', action: { type: 'start_promise_capture' } };
+  const reporting = has(reportWords, ['promised', 'told me', 'agent ne', 'bank wale', 'mujhe kaha', 'mujhe bataya', 'bola', 'bataya tha', 'बताया', 'कहा था']);
+  if (!report.includes('?') && (financialTerm && (VALUE.test(reportWords) || reporting) || reporting && VALUE.test(reportWords)))
+    return { intent: 'promise', action: { type: 'start_promise_capture', transcript: report, finishAfter } };
 
-  if (has(t, ['which bank', 'कौन सा बैंक', 'approve my loan', 'loan approve', 'eligibility', 'fraud', 'फ्रॉड', 'scam', 'धोखा', 'legally valid', 'valid agreement', 'कानूनी रूप से वैध']))
-    return { intent: 'unsupported', action: { type: 'no_action' } };
-
-  // A known term alone is a navigation request only when comparison evidence exists.
+  // An elliptical insurance answer is safe only immediately after a direct insurance question.
+  if (context.promptedCategory === 'insurance' && /^(?:(?:haan|हाँ|yes) )?(?:optional|mandatory|required|compulsory|वैकल्पिक|ज़रूरी|जरूरी|अनिवार्य)(?: (?:hai|hoga|है|होगा|nahi|नहीं)){0,3}$/u.test(reportWords))
+    return { intent: 'promise', action: { type: 'start_promise_capture', transcript: `Insurance ${report}`, finishAfter } };
+  if (finishAfter && !reportWords) return { intent: 'finish_report', action: { type: 'request_confirmation' } };
   if (category && context.findings.length)
     return { intent: 'navigate_term', action: { type: 'navigate_term', category } };
   return { intent: 'unknown', action: { type: 'ask_clarification' } };
@@ -258,6 +278,7 @@ function groundedResponse(intent: VoiceIntent, action: VoiceAction, stage: Voice
         ? `${termName(finding.category)}: ${finding.explanation}${finding.evidence ? ` Evidence is on page ${finding.evidence.page}: “${finding.evidence.text}”` : ' No cited page is available for this finding.'}`
         : category ? `I don’t have a comparison finding for ${termName(category)} yet.` : 'Which term should I find?';
     }
+    case 'teach_back_answer': return '';
     case 'teach_back': return context.question
       ? `In your own words, answer this question: ${context.question}`
       : 'The understanding check has not started. Start it from the comparison section when you’re ready.';
@@ -267,6 +288,14 @@ function groundedResponse(intent: VoiceIntent, action: VoiceAction, stage: Voice
     case 'unsupported': return 'I can explain the terms found in your document, but I cannot predict loan approval or decide whether someone acted fraudulently or whether an agreement is legally valid. I can show the evidence and help you prepare a clarification question.';
     case 'unknown': return 'I’m not sure what you mean. You can tell me a promise, correct a value, ask about a term, or say stop.';
   }
+}
+
+/** An explicit language request changes presentation only. */
+export function requestedReplyLanguage(text:string): 'hi'|'en'|undefined {
+  const t=normalize(text);
+  if(has(t,['in hindi','hindi mein','hindi me','हिंदी में','हिन्दी में']))return 'hi';
+  if(has(t,['in english','english mein','english me','अंग्रेजी में','अंग्रेज़ी में']))return 'en';
+  return undefined;
 }
 
 /** Classify a supported Hindi, Hinglish, or English request and compose a case-grounded reply. */

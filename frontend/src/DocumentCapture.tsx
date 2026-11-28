@@ -21,6 +21,7 @@ type CameraState = 'idle' | 'requesting' | 'ready' | 'error';
 const MAX_PDF_BYTES = 12 * 1024 * 1024;
 const MAX_INPUT_BYTES = 12 * 1024 * 1024;
 const JPEG_QUALITY = 0.84;
+const MAX_PAGES = 100;
 
 function stopTracks(stream: MediaStream | null): void {
   stream?.getTracks().forEach((track) => track.stop());
@@ -194,10 +195,11 @@ async function jpegPagesToPdf(pages: CapturePage[]): Promise<Blob> {
   return new Blob(parts, { type: 'application/pdf' });
 }
 
-function PagePreview({ page, index, count, onMove, onRemove, onRetake, onUploadReplacement }: {
+function PagePreview({ page, index, count, onMove, onRemove, onRetake, onUploadReplacement, busy }: {
   page: CapturePage;
   index: number;
   count: number;
+  busy: boolean;
   onMove(delta: number): void;
   onRemove(): void;
   onRetake(): void;
@@ -222,11 +224,11 @@ function PagePreview({ page, index, count, onMove, onRemove, onRetake, onUploadR
           </ul>
         ) : <p className="document-capture__quality">No simple capture warning detected. This does not guarantee OCR accuracy.</p>}
         <div className="document-capture__page-actions">
-          <button type="button" onClick={onMove.bind(null, -1)} disabled={index === 0} aria-label={`Move page ${index + 1} earlier`}>Move earlier</button>
-          <button type="button" onClick={onMove.bind(null, 1)} disabled={index === count - 1} aria-label={`Move page ${index + 1} later`}>Move later</button>
-          <button type="button" onClick={onRetake} aria-label={`Retake page ${index + 1} with camera`}>Retake</button>
-          <button type="button" onClick={onUploadReplacement} aria-label={`Upload a replacement image for page ${index + 1}`}>Replace image</button>
-          <button type="button" className="document-capture__remove" onClick={onRemove} aria-label={`Remove page ${index + 1}`}>Remove</button>
+          <button type="button" onClick={onMove.bind(null, -1)} disabled={busy || index === 0} aria-label={`Move page ${index + 1} earlier`}>Move earlier</button>
+          <button type="button" onClick={onMove.bind(null, 1)} disabled={busy || index === count - 1} aria-label={`Move page ${index + 1} later`}>Move later</button>
+          <button type="button" onClick={onRetake} disabled={busy} aria-label={`Retake page ${index + 1} with camera`}>Retake</button>
+          <button type="button" onClick={onUploadReplacement} disabled={busy} aria-label={`Upload a replacement image for page ${index + 1}`}>Replace image</button>
+          <button type="button" className="document-capture__remove" onClick={onRemove} disabled={busy} aria-label={`Remove page ${index + 1}`}>Remove</button>
         </div>
       </div>
     </li>
@@ -237,10 +239,14 @@ export default function DocumentCapture({ onComplete, onCancel, onSpeak }: Docum
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const mountedRef = useRef(false);
   const dismissedRef = useRef(false);
   const requestIdRef = useRef(0);
+  const previewAnnouncedRef = useRef(false);
   const [cameraState, setCameraState] = useState<CameraState>('idle');
+  const [previewReady, setPreviewReady] = useState(false);
   const [closed, setClosed] = useState(false);
   const [cameraError, setCameraError] = useState('');
   const [pages, setPages] = useState<CapturePage[]>([]);
@@ -253,13 +259,19 @@ export default function DocumentCapture({ onComplete, onCancel, onSpeak }: Docum
     requestIdRef.current += 1;
     stopTracks(streamRef.current);
     streamRef.current = null;
+    previewAnnouncedRef.current = false;
     if (videoRef.current) videoRef.current.srcObject = null;
-    if (mountedRef.current) setCameraState('idle');
+    if (mountedRef.current) {
+      setPreviewReady(false);
+      setCameraState('idle');
+    }
   }, []);
 
   useEffect(() => {
     mountedRef.current = true;
     dismissedRef.current = false;
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    titleRef.current?.focus();
     return () => {
       mountedRef.current = false;
       dismissedRef.current = true;
@@ -271,15 +283,26 @@ export default function DocumentCapture({ onComplete, onCancel, onSpeak }: Docum
 
   useEffect(() => {
     const video = videoRef.current;
-    if (video && streamRef.current) {
-      video.srcObject = streamRef.current;
-      void video.play().catch(() => undefined);
-    }
-  }, [cameraState]);
+    const stream = streamRef.current;
+    if (!video || !stream || cameraState !== 'ready') return;
+    const unavailable = () => {
+      if (streamRef.current !== stream || dismissedRef.current) return;
+      stopCamera();
+      setCameraState('error');
+      setCameraError('The camera preview stopped. Try the camera again or upload page images.');
+    };
+    const tracks = stream.getVideoTracks();
+    tracks.forEach((track) => track.addEventListener('ended', unavailable));
+    video.srcObject = stream;
+    void video.play().catch(unavailable);
+    return () => tracks.forEach((track) => track.removeEventListener('ended', unavailable));
+  }, [cameraState, stopCamera]);
 
   const startCamera = async () => {
+    if (streamRef.current || cameraState === 'requesting') return;
     setCameraError('');
     setError('');
+    setMessage('');
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraState('error');
       setCameraError('Camera capture is unavailable in this browser. Upload page images instead.');
@@ -299,8 +322,6 @@ export default function DocumentCapture({ onComplete, onCancel, onSpeak }: Docum
       stopTracks(streamRef.current);
       streamRef.current = stream;
       setCameraState('ready');
-      setMessage('Camera ready. Keep the whole page in view, then capture it.');
-      onSpeak?.('Camera ready. Keep the whole page in view, then capture it.');
     } catch (cameraFailure) {
       if (requestId !== requestIdRef.current || !mountedRef.current) return;
       setCameraState('error');
@@ -308,11 +329,21 @@ export default function DocumentCapture({ onComplete, onCancel, onSpeak }: Docum
     }
   };
 
+  const handlePreviewReady = (video: HTMLVideoElement) => {
+    if (!streamRef.current || dismissedRef.current || previewAnnouncedRef.current || !video.videoWidth || !video.videoHeight ||
+        video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+    previewAnnouncedRef.current = true;
+    setPreviewReady(true);
+    setMessage('Camera ready. Keep the whole page in view, then capture it.');
+    onSpeak?.('Camera ready. Keep the whole page in view, then capture it.');
+  };
+
   const cancel = () => {
     dismissedRef.current = true;
     setClosed(true);
     stopCamera();
     onCancel();
+    previousFocusRef.current?.focus();
   };
 
   const addJpegPage = async (blob: Blob, width: number, height: number, source: CapturePage['source']) => {
@@ -336,8 +367,12 @@ export default function DocumentCapture({ onComplete, onCancel, onSpeak }: Docum
   };
 
   const capturePage = async () => {
+    if (retakeIndex === null && pages.length >= MAX_PAGES) {
+      setError('The agreement can contain up to 100 supplied pages.');
+      return;
+    }
     const video = videoRef.current;
-    if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
+    if (!previewReady || !video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
       setError('The camera image is not ready yet. Wait briefly and try again.');
       return;
     }
@@ -371,24 +406,26 @@ export default function DocumentCapture({ onComplete, onCancel, onSpeak }: Docum
       const allSelected = Array.from(files);
       const replacingPage = retakeIndex !== null;
       const selected = replacingPage ? allSelected.slice(0, 1) : allSelected;
-      for (let index = 0; index < selected.length; index += 1) {
-        const { blob, width, height } = await imageFileToJpeg(selected[index]);
+      if (!replacingPage && pages.length + selected.length > MAX_PAGES) {
+        throw new Error('The agreement can contain up to 100 supplied pages.');
+      }
+      const prepared: CapturePage[] = [];
+      for (const file of selected) {
+        const { blob, width, height } = await imageFileToJpeg(file);
         if (!mountedRef.current || dismissedRef.current) return;
-        const page: CapturePage = {
+        prepared.push({
           id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
           blob,
           width,
           height,
           warnings: await inspectPage(blob, width, height),
           source: 'upload',
-        };
-        if (replacingPage && retakeIndex !== null && index === 0) {
-          setPages((current) => current.map((item, pageIndex) => pageIndex === retakeIndex ? page : item));
-        } else {
-          setPages((current) => [...current, page]);
-        }
+        });
       }
       if (!mountedRef.current || dismissedRef.current) return;
+      setPages((current) => retakeIndex === null
+        ? [...current, ...prepared]
+        : current.map((item, pageIndex) => pageIndex === retakeIndex ? prepared[0] : item));
       setRetakeIndex(null);
       setMessage(replacingPage
         ? `Page ${(retakeIndex ?? 0) + 1} replaced. Review the page before continuing.`
@@ -446,7 +483,7 @@ export default function DocumentCapture({ onComplete, onCancel, onSpeak }: Docum
       <header className="document-capture__header">
         <div>
           <p className="document-capture__eyebrow">Document camera</p>
-          <h2 id="document-capture-title">Capture agreement pages</h2>
+          <h2 id="document-capture-title" ref={titleRef} tabIndex={-1}>Capture agreement pages</h2>
           <p className="document-capture__intro">Photograph each page, review the order, then add them as one PDF. Images stay in this browser until you continue.</p>
         </div>
         <button type="button" className="document-capture__close" onClick={cancel} aria-label="Close document capture">Close</button>
@@ -455,7 +492,9 @@ export default function DocumentCapture({ onComplete, onCancel, onSpeak }: Docum
       <div className="document-capture__camera">
         <div className="document-capture__video-wrap">
           {cameraState === 'ready' ? (
-            <video ref={videoRef} className="document-capture__video" autoPlay muted playsInline aria-label="Live camera preview of the document" />
+            <video ref={videoRef} className="document-capture__video" autoPlay muted playsInline
+              onLoadedData={(event) => handlePreviewReady(event.currentTarget)}
+              aria-label="Live camera preview of the document" />
           ) : (
             <div className="document-capture__camera-placeholder" role="status">
               <span aria-hidden="true">▧</span>
@@ -467,11 +506,12 @@ export default function DocumentCapture({ onComplete, onCancel, onSpeak }: Docum
         <div className="document-capture__camera-actions">
           {cameraState === 'ready' ? (
             <>
-              <button type="button" className="document-capture__primary" onClick={capturePage} disabled={busy}>Capture {retakeIndex === null ? 'page' : `page ${retakeIndex + 1}`}</button>
+              {!previewReady && <span role="status">Waiting for a camera image…</span>}
+              <button type="button" className="document-capture__primary" onClick={capturePage} disabled={busy || !previewReady}>Capture {retakeIndex === null ? 'page' : `page ${retakeIndex + 1}`}</button>
               <button type="button" onClick={stopCamera}>Stop camera</button>
             </>
           ) : (
-            <button type="button" className="document-capture__primary" onClick={startCamera} disabled={cameraState === 'requesting'}>
+            <button type="button" className="document-capture__primary" onClick={startCamera} disabled={busy || cameraState === 'requesting'}>
               {cameraState === 'requesting' ? 'Requesting camera…' : cameraState === 'error' ? 'Try camera again' : 'Start camera'}
             </button>
           )}
@@ -509,7 +549,7 @@ export default function DocumentCapture({ onComplete, onCancel, onSpeak }: Docum
           </div>
           <button type="button" className="document-capture__secondary" onClick={chooseUpload} disabled={busy}>Add more pages</button>
         </div>
-        <p className="document-capture__quality-note">Image checks are rough hints only. They cannot tell whether OCR will succeed; review every page yourself.</p>
+        <p className="document-capture__quality-note">Check that you supplied every page of the original agreement. Image checks are rough hints. Text is read after you continue.</p>
         {pages.length > 0 ? (
           <ol className="document-capture__pages" aria-label="Captured agreement pages">
             {pages.map((page, index) => (
@@ -518,6 +558,7 @@ export default function DocumentCapture({ onComplete, onCancel, onSpeak }: Docum
                 page={page}
                 index={index}
                 count={pages.length}
+                busy={busy}
                 onMove={(delta) => movePage(index, delta)}
                 onRemove={() => setPages((current) => current.filter((item) => item.id !== page.id))}
                 onRetake={() => { setRetakeIndex(index); void startCamera(); }}

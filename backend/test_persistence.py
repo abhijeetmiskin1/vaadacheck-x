@@ -81,3 +81,20 @@ def test_uploaded_content_is_bound_to_case_scope(tmp_path: Path):
     assert store.read_document_content(case_b.case_id, document.document_id) is None
     assert store.delete_document(case_b.case_id, document.document_id) is False
     assert store.read_document_content(case_a.case_id, document.document_id) == b"private"
+
+
+def test_removing_the_active_saved_document_clears_current_verification(tmp_path: Path):
+    store = SQLiteStore(tmp_path / "vault.sqlite3")
+    case = store.create_case(CaseRecord(privacy_mode="saved"))
+    document = DocumentVersion(case_id=case.case_id, sha256="a" * 64, filename="loan.pdf", page_count=1)
+    store.save_document(document, b"fictional")
+    case.active_document_id = document.document_id
+    case.current_verification_run_id = "prior-run"
+    case.understanding_state = "UNDERSTOOD"
+    store.save_case(case)
+
+    assert store.delete_document(case.case_id, document.document_id)
+    after = store.get_case(case.case_id)
+    assert after.active_document_id is None
+    assert after.current_verification_run_id is None
+    assert after.understanding_state == "not_checked"

@@ -3,7 +3,7 @@ services:
     build:
       context: ./backend
       args:
-        VAADACHECK_APP_VERSION: ${VAADACHECK_APP_VERSION:-1.0.0-rc.2}
+        VAADACHECK_APP_VERSION: ${VAADACHECK_APP_VERSION:-1.0.0-rc.3-voiceguide-2.1}
         VAADACHECK_SOURCE_COMMIT: ${VAADACHECK_SOURCE_COMMIT:-unknown}
     environment:
       - PYTHONUNBUFFERED=1
@@ -11,6 +11,13 @@ services:
       - OMP_NUM_THREADS=4
     volumes:
       - vaadacheck_data:/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,mode=1777
     expose:
       - "8000"
     healthcheck:
@@ -22,10 +29,18 @@ services:
     build:
       context: ./frontend
       args:
-        VAADACHECK_APP_VERSION: ${VAADACHECK_APP_VERSION:-1.0.0-rc.2}
+        VAADACHECK_APP_VERSION: ${VAADACHECK_APP_VERSION:-1.0.0-rc.3-voiceguide-2.1}
         VAADACHECK_SOURCE_COMMIT: ${VAADACHECK_SOURCE_COMMIT:-unknown}
     ports:
       - "127.0.0.1:3000:3000"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,mode=1777
+      - /var/cache/nginx:noexec,nosuid,nodev,uid=101,gid=101,mode=0700
     depends_on:
       api:
         condition: service_healthy

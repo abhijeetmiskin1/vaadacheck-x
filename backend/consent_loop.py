@@ -12,6 +12,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from financial_intelligence import Concept, interpret_financial_text, normalize_number
+
 
 class UnderstandingStatus(str, Enum):
     NOT_CHECKED = "NOT_CHECKED"
@@ -81,7 +83,7 @@ NUMBER_WORDS: dict[str, Decimal] = {
 }
 
 
-def parse_spoken_amount(text: str) -> list[Decimal]:
+def parse_spoken_amount(text: str, *, written_context: bool = False) -> list[Decimal]:
     """Return amounts explicitly present in common English/Hindi/Hinglish forms.
 
     The deliberately small grammar abstains on expressions it cannot parse;
@@ -102,7 +104,7 @@ def parse_spoken_amount(text: str) -> list[Decimal]:
             value *= Decimal(100000) if parts[1] in {"lakh", "lac"} else Decimal(10000000) if parts[1] == "crore" else Decimal(1000)
         context = normalized[max(0, match.start() - 28):min(len(normalized), match.end() + 28)]
         is_bare_answer = bool(re.fullmatch(r"\s*(?:₹|rs\.?|inr)?\s*\d+(?:\.\d+)?\s*(?:₹|rs\.?|inr)?\s*", normalized))
-        if re.search(financial_cue, context) or is_bare_answer:
+        if written_context or re.search(financial_cue, context) or is_bare_answer:
             if not re.search(r"account|phone|mobile|otp|खाता|मोबाइल|अकाउंट", context):
                 values.append(value)
 
@@ -137,7 +139,10 @@ def parse_spoken_amount(text: str) -> list[Decimal]:
                 break
         amount = total + current
         context = normalized[max(0, start - 28):min(len(normalized), end + 32)]
-        if amount == 0 or re.search(financial_cue, context):
+        if first.group(0) == "do" and re.match(r"\s+(?:not|you|i|we|they|need|have|pay)\b", normalized[end:]):
+            continue
+        if (amount == 0 or written_context or re.search(financial_cue, context)) and not re.search(
+                r"account|phone|mobile|otp|खाता|मोबाइल|अकाउंट", context):
             values.append(amount)
 
     return values
@@ -176,63 +181,60 @@ def generate_question(finding: FindingContext, language: str = "hi-IN") -> str:
     return "क्या आप इस लिखित शर्त को अपने शब्दों में समझा सकते हैं?"
 
 
+_ANSWER_CLAUSES = re.compile(
+    r"\b(?:but|lekin|magar|par|whereas|however|and|aur)\b|"
+    r"लेकिन|मगर|पर|और|[;!?।]|[.,](?!\d)", re.I)
+_REPORTED_WORDS = re.compile(
+    r"\b(?:agent|lender|bank|promis\w*|bola|bataya|kaha|told|said)\b|एजेंट|वादा|बताया|बोला", re.I)
+_WRITTEN_WORDS = re.compile(
+    r"\b(?:document|agreement|contract|paper|likha|written)\b|दस्तावेज़?|समझौते|कागज़|लिखा", re.I)
+_AMOUNT_NEGATION = re.compile(
+    r"\b(?:not|nahi|nahin|never)\b|नहीं", re.I)
+
+
 def _amount_status(answer: str, expected: Decimal, category: str = "processing_fee") -> tuple[UnderstandingStatus, Decimal | None]:
-    text = answer.lower().strip()
-    if re.search(r"\b(i don.t know|don.t know|not sure|unsure|pata nahi|samajh nahi|mujhe nahi pata|mujhe nahi maloom)\b|नहीं पता|पता नहीं|समझ नहीं", text):
+    text = answer.casefold().strip()
+    if re.search(r"\b(i don.t know|don.t know|pata nahi|samajh nahi|mujhe nahi pata|mujhe nahi maloom)\b|नहीं पता|पता नहीं|समझ नहीं", text):
         return UnderstandingStatus.DECLINED_TO_ANSWER, None
-    amounts = parse_spoken_amount(text)
-    if not amounts:
+    if re.search(r"\b(?:not sure|unsure|maybe|probably|lagta hai|sure nahin?|sure nahi)\b|शायद|पक्का नहीं", text):
         return UnderstandingStatus.UNCERTAIN, None
 
-    # Interpret contrastive phrases clause by clause so “not zero, but 3000”
-    # retains the affirmative number while “3000 नहीं” does not pass.
-    clauses = re.split(r"\b(?:but|lekin|magar|par|whereas|however)\b|लेकिन|मगर|पर|;", text)
+    target = {
+        "fee": Concept.PROCESSING_FEE,
+        "processing_charge": Concept.PROCESSING_FEE,
+        "processing_fee": Concept.PROCESSING_FEE,
+        "administration_fee": Concept.ADMINISTRATION_FEE,
+    }.get(category)
     affirmative: list[Decimal] = []
-    all_values: list[Decimal] = []
-    for clause in clauses:
-        clause_values = parse_spoken_amount(clause)
-        all_values.extend(clause_values)
-        for value in clause_values:
-            number_forms = [re.escape(str(value)), re.escape(str(int(value))) if value == value.to_integral_value() else re.escape(str(value))]
-            if value == Decimal(3000):
-                number_forms.extend([r"three\s+thousand", r"teen\s+hazaar", r"तीन\s+हजार", r"तीन\s+हज़ार"])
-            if value == Decimal(0):
-                number_forms.extend([r"zero", r"shunya", r"शून्य", r"kuch\s+bhi\s+nahi", r"कुछ\s+भी\s+नहीं"])
-            form = "(?:" + "|".join(number_forms) + ")"
-            negated = bool(re.search(rf"(?:\b(?:not|no|nahi|nahin|don't|dont|do not)|नहीं)\s*(?:to\s+pay|pay|fee|charge|dena|dene|hai|hoga)?\s*{form}|{form}\s*(?:nahi|nahin|not|नहीं)", clause))
-            if negated:
-                continue
-            affirmative.append(value)
+    rejected: list[Decimal] = []
+    for clause in _ANSWER_CLAUSES.split(text):
+        if _REPORTED_WORDS.search(clause) and not _WRITTEN_WORDS.search(clause):
+            continue
+        mentions = interpret_financial_text(clause)
+        if mentions:
+            values = [mention.value for mention in mentions if mention.concept == target and mention.value is not None]
+            if len({mention.concept for mention in mentions}) > 1 and _AMOUNT_NEGATION.search(clause):
+                return UnderstandingStatus.UNCERTAIN, None
+        else:
+            bare = normalize_number(clause.strip())
+            values = [bare] if bare is not None else parse_spoken_amount(
+                clause, written_context=bool(_WRITTEN_WORDS.search(clause)))
+        for value in values:
+            # "Nothing to pay" is a zero assertion. A negated positive
+            # amount may explain a disagreement but cannot satisfy the check.
+            if value != 0 and _AMOUNT_NEGATION.search(clause):
+                rejected.append(value)
+            else:
+                affirmative.append(value)
 
-    target_terms = {
-        "processing_fee": r"processing\s+(?:fee|charge)|प्रोसेसिंग|प्रोसेसिंग\s+शुल्क",
-        "administration_fee": r"administration\s+fee|administrative\s+fee|admin\s+charge|प्रशासनिक\s+शुल्क",
-        "insurance_premium": r"insurance\s+premium|बीमा\s+प्रीमियम",
-        "late_payment_charge": r"late\s+(?:payment\s+)?(?:fee|charge)|विलंब\s+शुल्क",
-    }
-    target = target_terms.get(category, r"fee|charge|शुल्क|फीस")
-    other_financial_term = re.compile(
-        r"insurance|premium|बीमा|interest|ब्याज|emi|installment|किस्त|principal|loan amount|"
-        r"administration|admin charge|documentation fee|platform fee|service charge|late payment|"
-        r"penalty|foreclosure|prepayment|gst|tax|deposit|refund", re.I)
-    sentences = re.split(r"[.!?;]+", text)
-    expected_scoped_to_target = any(
-        re.search(target, sentence, re.I) and expected in parse_spoken_amount(sentence)
-        for sentence in sentences
-    )
-    if other_financial_term.search(text) and not expected_scoped_to_target:
-        affirmative = [value for value in affirmative if value != expected]
-
-    if expected in affirmative:
-        # Multiple financial values with the expected figure can still be a
-        # partial answer: ask a follow-up instead of assuming full comprehension.
-        distinct = set(affirmative)
-        if len(distinct) > 1 and expected not in distinct:
-            return UnderstandingStatus.PARTIALLY_UNDERSTOOD, expected
-        return UnderstandingStatus.UNDERSTOOD, expected
-    actual = affirmative[-1] if affirmative else (all_values[-1] if all_values else None)
-    if actual is not None:
-        return UnderstandingStatus.MISUNDERSTOOD, actual
+    distinct = set(affirmative)
+    if len(distinct) > 1:
+        return UnderstandingStatus.UNCERTAIN, None
+    if distinct:
+        actual = affirmative[-1]
+        return (UnderstandingStatus.UNDERSTOOD if actual == expected else UnderstandingStatus.MISUNDERSTOOD), actual
+    if rejected:
+        return UnderstandingStatus.MISUNDERSTOOD, rejected[-1]
     return UnderstandingStatus.UNCERTAIN, None
 
 
@@ -300,7 +302,9 @@ def evaluate_answer(
                                 needs_clarification=True)
 
     category = _normalized_category(finding.category)
-    if category == "fee":
+    if category == "fee" and finding.unit not in {None, "INR"}:
+        status, actual_value = UnderstandingStatus.UNCERTAIN, None
+    elif category == "fee":
         try:
             expected = Decimal(expected_raw)
         except InvalidOperation:

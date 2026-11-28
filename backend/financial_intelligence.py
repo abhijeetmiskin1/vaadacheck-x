@@ -40,6 +40,14 @@ class Concept(str, Enum):
     GUARANTOR = "guarantor"
 
 
+CHARGE_CONCEPTS = frozenset({
+    Concept.PROCESSING_FEE, Concept.DOCUMENTATION_FEE, Concept.ADMINISTRATION_FEE,
+    Concept.PLATFORM_FEE, Concept.SERVICE_CHARGE, Concept.INSURANCE_PREMIUM,
+    Concept.LATE_PAYMENT_CHARGE, Concept.FORECLOSURE_CHARGE, Concept.PREPAYMENT_CHARGE,
+    Concept.PENALTY, Concept.TAX, Concept.SECURITY_DEPOSIT,
+})
+
+
 @dataclass(frozen=True)
 class ParsedQuantity:
     value: Decimal
@@ -58,6 +66,7 @@ class FinancialMention:
     value: Decimal | None = None
     unit: str | None = None
     obligation: str = "unknown"  # mandatory, optional, absent, unknown
+    base_obligation: str = "unknown"
     negated: bool = False
     condition: str | None = None
     timing: str | None = None
@@ -160,7 +169,7 @@ _SCALES = {
 _FRACTIONS = {
     "dedh": Decimal("1.5"), "derh": Decimal("1.5"), "डेढ़": Decimal("1.5"),
     "dhai": Decimal("2.5"), "ढाई": Decimal("2.5"),
-    "sava": Decimal("0.25"), "sawa": Decimal("0.25"), "सवा": Decimal("0.25"),
+    "sava": Decimal("0.25"), "savaa": Decimal("0.25"), "sawa": Decimal("0.25"), "सवा": Decimal("0.25"),
     "saade": Decimal("0.5"), "sade": Decimal("0.5"), "साढ़े": Decimal("0.5"), "साढे": Decimal("0.5"),
     "paune": Decimal("-0.25"), "pauna": Decimal("-0.25"), "पौने": Decimal("-0.25"),
 }
@@ -382,7 +391,16 @@ _LATER_FEE_AMOUNT = re.compile(
     r"\bno\s+upfront\s+processing\s+fee\b.{0,50}\bbut\b\s*"
     r"(?:₹|INR\b|Rs\.?\b)?\s*\d[\d,]*(?:\.\d+)?\s*"
     r"(?:rupees?|INR\b|Rs\.?\b)?[\s\S]{0,40}\bdeduct(?:ed|ion)\s+later\b", re.I)
-_CONDITION = re.compile(r"\b(?:subject to|conditional(?:ly)?|provided that|only if|unless|if|upon|except|jab|agar|shart|keval|sirf)\b|(?:यदि|अगर|शर्त|जब तक|केवल|सिवाय)", re.I)
+_CONDITION = re.compile(
+    r"\b(?:subject to|conditional(?:ly)?|provided that|only if|unless|if|upon|except|"
+    r"for (?:certain|selected|eligible|qualifying)|(?<=waived )for|"
+    r"may (?:be )?waiv(?:e|ed)|eligible borrowers|jab|agar|shart|keval|sirf)\b|"
+    r"(?:यदि|अगर|शर्त|जब तक|केवल|सिवाय)", re.I)
+_TERM_BREAK = re.compile(r"\b(?:and|aur|or|plus|lekin|whereas)\b|,(?!\d{2,3}(?:,|\b))|;", re.I)
+_CORRECTION = re.compile(
+    r"^\s*(?:(?:nahi|nahin|no|नहीं)[\s,]+)?(?P<old>[\s\S]+?)"
+    r"(?:\s+(?:nahi|nahin|not|नहीं)\s*[,;]?\s*|\s*[,;]\s*(?:no\s*[,;]\s*)?(?:it is|it's|actually)\s+)"
+    r"(?P<new>[\s\S]+)", re.I)
 
 
 def _speaker(clause: str, default_speaker: str) -> str:
@@ -451,11 +469,18 @@ def detect_speech_ambiguities(text: str) -> list[SpeechAmbiguity]:
     return results
 
 
-def _extract_quantity(clause: str, start: int, end: int, concept: Concept) -> ParsedQuantity | None:
+def _extract_quantity(clause: str, start: int, end: int, concept: Concept, *,
+                      allow_before: bool = True) -> ParsedQuantity | None:
     # Prefer immediate post-term quantity, then a short pre-term phrase. Do not
     # scan the whole utterance: unrelated amounts must not be attached by proximity.
     after = clause[end:min(len(clause), end + 55)]
-    before = clause[max(0, start - 36):start]
+    before = clause[max(0, start - 36):start] if allow_before else ""
+    condition = _CONDITION.search(after)
+    if condition:
+        after = after[:condition.start()]
+    reference = re.search(r"\b(?:see|refer(?:s)? to|described in|defined in|mentioned in)\b", after, re.I)
+    if reference:
+        after = after[:reference.start()]
     if concept == Concept.PRINCIPAL and not after.strip():
         tokens = [m.group(0) for m in _TOKEN_RE.finditer(before)]
         for count in range(min(5, len(tokens)), 0, -1):
@@ -471,7 +496,8 @@ def _extract_quantity(clause: str, start: int, end: int, concept: Concept) -> Pa
         amount_start = re.match(
             r"^\s*(?:(?:is|was|of|around|approximately|amounts?\s+to)\s+)*"
             r"(?:INR\b|Rs\.?\b|₹|\d|one\b|ek\b|aik\b|एक\b|do\b|दो\b|hundred\b|sau\b|सौ\b|"
-            r"hazar\b|hazaar\b|हजार\b|हज़ार\b|lakh\b|lac\b|लाख\b|crore\b|करोड़\b)",
+            r"hazar\b|hazaar\b|हजार\b|हज़ार\b|lakh\b|lac\b|लाख\b|crore\b|करोड़\b|"
+            r"dedh\b|de[rd]h\b|डेढ़|dhai\b|ढाई|saa?dhe\b|साढ़े|savaa?\b|sawa\b|सवा|paune\b|पौने)",
             after, re.I)
         if not amount_start:
             after = ""
@@ -484,9 +510,12 @@ def _extract_quantity(clause: str, start: int, end: int, concept: Concept) -> Pa
     for region, reverse_tokens in ((after, False), (before, True)):
         # Clip at the next conjunction or financial concept to avoid borrowing a
         # nearby figure from another term.
-        if reverse_tokens:
-            region = region.rsplit(",", 1)[-1]
-        region = re.split(r"\b(?:and|aur|lekin|whereas)\b|,(?!\d{3}\b)|;", region, maxsplit=1, flags=re.I)[0]
+        region = _TERM_BREAK.split(region)[-1] if reverse_tokens else _TERM_BREAK.split(region, maxsplit=1)[0]
+        if concept in CHARGE_CONCEPTS and not re.search(r"₹|\b(?:inr|rs|rupees?|rupaye)\b", region, re.I):
+            if percentage := normalize_percentage(region):
+                return percentage
+        if re.search(r"\b(?:usd|eur|gbp|dollars?|euros?|pounds?)\b|[$€£]", region, re.I):
+            continue
         if concept in {Concept.INTEREST_RATE, Concept.APR}:
             number = re.search(r"(?:[+-]?\d+(?:,\d{3})*(?:\.\d+)?|(?:saa?dhe|saade|sawa|sava|paune)?\s*(?:[\w\u0900-\u097f]+\s+){0,2}[\w\u0900-\u097f]+)\s*(?:%|percent(?:age)?|per\s+cent|प्रतिशत|फीसदी)", region, re.I)
             if number:
@@ -496,8 +525,17 @@ def _extract_quantity(clause: str, start: int, end: int, concept: Concept) -> Pa
         else:
             # First try a bounded number phrase beginning at each token.
             tokens = [m for m in _TOKEN_RE.finditer(region)]
-            ordered_tokens = list(reversed(tokens)) if reverse_tokens else tokens
-            for token in ordered_tokens:
+            if reverse_tokens:
+                tail = len(tokens)
+                while tail and tokens[tail - 1].group(0).casefold() in {"a", "an", "the", "ka", "ki", "ke", "का", "की", "के"}:
+                    tail -= 1
+                for first in range(max(0, tail - 5), tail):
+                    candidate = region[tokens[first].start():tokens[tail - 1].end()]
+                    parsed = parser(candidate)
+                    if parsed:
+                        return parsed
+                continue
+            for token in tokens:
                 fragment = region[token.start():min(len(region), token.start() + 44)]
                 # Candidate prefixes are tested longest-first while requiring a
                 # complete parse, so unrelated tail words are naturally rejected.
@@ -508,6 +546,15 @@ def _extract_quantity(clause: str, start: int, end: int, concept: Concept) -> Pa
                     if parsed:
                         return parsed
     return None
+
+
+def _collection_reference(clause: str, start: int, end: int, alias: str) -> bool:
+    prefix = clause[max(0, start - 38):start]
+    return bool(
+        re.search(r"\b(?:recovered|deducted)\s+from\s+(?:the\s+)?$", prefix, re.I)
+        or (alias.casefold() == "loan" and (
+            re.search(r"\bfinanced\s+(?:as\s+part\s+of|within|in)\s+(?:the\s+)?$", prefix, re.I)
+            or re.match(r"\s+categor(?:y|ies)\b", clause[end:], re.I))))
 
 
 def interpret_financial_text(text: str, default_speaker: str = "citizen_reported") -> list[FinancialMention]:
@@ -527,16 +574,22 @@ def interpret_financial_text(text: str, default_speaker: str = "citizen_reported
         if clause_start < 0:
             clause_start = offset
         offset = clause_start + len(clause)
-        local_mentions = detect_concepts(clause)
+        local_mentions = [row for row in detect_concepts(clause)
+                          if not _collection_reference(clause, row[1], row[2], row[3])]
         speaker = _speaker(clause, default_speaker)
-        condition = _condition(clause)
-        if condition is None and re.search(r"no\s+(?:upfront|advance).*?(?:may\s+be\s+deducted\s+later|baad\s+mein\s+kat)|(?:upfront|advance).*?नहीं.*?बाद में\s+कट", clause, re.I):
-            condition = "No upfront collection is stated; a later deduction is possible, but the total fee amount is not stated."
-        for concept, local_start, local_end, raw_term in local_mentions:
+        previous_amount = None
+        for index, (concept, local_start, local_end, raw_term) in enumerate(local_mentions):
             span_start, span_end = clause_start + local_start, clause_start + local_end
-            lower = clause.casefold()
-            before = lower[max(0, local_start - 40):local_start]
-            after = lower[local_end:min(len(clause), local_end + 55)]
+            left = local_mentions[index - 1][2] if index else 0
+            right = local_mentions[index + 1][1] if index + 1 < len(local_mentions) else len(clause)
+            previous_gap = clause[left:local_start]
+            allow_before = index == 0 or previous_amount is None or bool(_TERM_BREAK.search(previous_gap))
+            region = clause[left:right]
+            before = _TERM_BREAK.split(previous_gap)[-1].casefold() if allow_before else ""
+            after = clause[local_end:right].casefold()
+            condition = _condition(region if len(local_mentions) == 1 else before + " " + after)
+            if condition is None and re.search(r"no\s+(?:upfront|advance).*?(?:may\s+be\s+deducted\s+later|baad\s+mein\s+kat)|(?:upfront|advance).*?नहीं.*?बाद में\s+कट", region, re.I):
+                condition = "No upfront collection is stated; a later deduction is possible, but the total fee amount is not stated."
             timing = None
             if re.search(r"(?:no|not|nahi|nahin|नहीं)\s+(?:an?\s+)?(?:upfront|advance)|(?:upfront|advance)\s+(?:fee\s+)?(?:नहीं|नही)", before + after, re.I):
                 timing = "not_upfront"
@@ -546,10 +599,20 @@ def interpret_financial_text(text: str, default_speaker: str = "citizen_reported
                 timing = "deducted_from_disbursement"
             elif re.search(r"financed\s+(?:as\s+part\s+of|within|in)\s+(?:the\s+)?loan|loan में शामिल|लोन में जोड़", before + after, re.I):
                 timing = "financed_in_loan"
+            elif re.search(r"refund(?:ed|able)?\s+after\s+repayment", after, re.I):
+                timing = "refunded_after_repayment"
             elif re.search(r"one[- ]time|at disbursement|disbursement पर|वितरण के समय", before + after, re.I):
                 timing = "at_disbursement"
 
-            amount = _extract_quantity(clause, local_start, local_end, concept)
+            amount = _extract_quantity(region, local_start - left, local_end - left, concept,
+                                       allow_before=allow_before)
+            correction = _CORRECTION.match(clause) if index == 0 and default_speaker != "document" else None
+            if (correction and correction.start("new") > local_end
+                    and _extract_quantity(clause[:correction.end("old")], local_start, local_end, concept)):
+                revised = _extract_quantity(correction["new"], 0, 0, concept, allow_before=False)
+                if revised and not detect_concepts(correction["new"]):
+                    amount = revised
+            previous_amount = amount
             if concept == Concept.PRINCIPAL and raw_term.casefold() == "loan" and amount is None:
                 # “Loan” alone names the product, not the principal amount.
                 continue
@@ -561,9 +624,9 @@ def interpret_financial_text(text: str, default_speaker: str = "citizen_reported
             contextual = before + " " + after
             is_insurance = concept in {Concept.INSURANCE_OBLIGATION, Concept.INSURANCE_PREMIUM}
             if is_insurance:
-                optional = bool(re.search(r"\boptional\b|वैकल्पिक|marzi|choice|इच्छा से", contextual, re.I))
+                optional = bool(re.search(r"\boptional\b|\bvoluntar(?:y|ily)\b|वैकल्पिक|marzi|choice|इच्छा से", contextual, re.I))
                 mandatory = bool(re.search(r"\bmandatory\b|\brequired\b|\bcompulsory\b|अनिवार्य|जरूरी|ज़रूरी|मजबूरी", contextual, re.I))
-                not_optional = bool(re.search(r"not\s+optional|optional\s+nahi|वैकल्पिक\s+नहीं|compulsory", contextual, re.I) and re.search(r"not\s+optional|optional\s+nahi|वैकल्पिक\s+नहीं", contextual, re.I))
+                not_optional = bool(re.search(r"not\s+optional|optional\s+(?:nahi|nahin)|वैकल्पिक\s+नहीं", contextual, re.I))
                 not_required = bool(re.search(r"not\s+(?:required|mandatory|compulsory)|(?:required|mandatory|compulsory)\s+(?:nahi|nahin|नहीं)|ज़रूरी\s+नहीं|अनिवार्य\s+नहीं", contextual, re.I))
                 mandatory_positive = mandatory and not not_required
                 optional_positive = optional and not not_optional
@@ -582,23 +645,22 @@ def interpret_financial_text(text: str, default_speaker: str = "citizen_reported
                 if concept == Concept.INSURANCE_OBLIGATION and obligation == "unknown" and re.search(r"not\s+mandatory|mandatory\s+nahi|अनिवार्य\s+नहीं", contextual, re.I):
                     obligation, negated = "optional", True
 
-            is_charge = concept in {
-                Concept.PROCESSING_FEE, Concept.DOCUMENTATION_FEE, Concept.ADMINISTRATION_FEE,
-                Concept.PLATFORM_FEE, Concept.SERVICE_CHARGE, Concept.INSURANCE_PREMIUM,
-                Concept.LATE_PAYMENT_CHARGE, Concept.FORECLOSURE_CHARGE, Concept.PREPAYMENT_CHARGE,
-                Concept.PENALTY, Concept.TAX, Concept.SECURITY_DEPOSIT,
-            }
-            absence = bool(re.search(r"\b(?:no|zero|nil|waived|waiver|nahi|nahin|not applicable)\b|(?:नहीं|माफ|शून्य|मुक्त)", contextual, re.I))
+            is_charge = concept in CHARGE_CONCEPTS
+            absence = bool(re.search(r"\b(?:no|zero|nil|waived|nahi|nahin|not applicable)\b|(?:नहीं|माफ|शून्य|मुक्त)", contextual, re.I))
+            disclosure_missing = bool(re.search(
+                r"\b(?:not|nothing|never)\s+(?:been\s+)?(?:disclosed|stated|discussed|shared|quoted|mentioned)|"
+                r"\b(?:nahi|nahin)\s+(?:batay[aei]|bol[aei]|kah[aei])\b|नहीं\s+(?:बताया|बताए|कहा)", contextual, re.I))
             upfront_only = timing == "not_upfront"
             if is_charge:
-                if absence and not upfront_only:
+                if absence and not disclosure_missing and not upfront_only and (value is None or value == 0):
                     obligation, negated = "absent", True
-                    if value is None and re.search(r"no|zero|nil|nahi|nahin|शून्य|नहीं|माफ|waived|waiver", contextual, re.I):
+                    if value is None:
                         value = Decimal(0)
                         unit = "INR"
                 elif value is not None and obligation == "unknown":
                     obligation = "mandatory"
 
+            base_obligation = obligation
             if condition and obligation in {"mandatory", "optional", "absent"}:
                 obligation = "conditional"
 
@@ -612,7 +674,7 @@ def interpret_financial_text(text: str, default_speaker: str = "citizen_reported
             mentions.append(FinancialMention(
                 concept=concept, raw_text=text[span_start:span_end], start=span_start, end=span_end,
                 source=clause.strip(), speaker=speaker, value=value, unit=unit,
-                obligation=obligation, negated=negated, condition=condition,
+                obligation=obligation, base_obligation=base_obligation, negated=negated, condition=condition,
                 timing=timing, collection_method=collection, certainty=certainty,
             ))
     return mentions

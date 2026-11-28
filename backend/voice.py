@@ -11,6 +11,7 @@ MODEL_PATH = Path(os.getenv("VAADACHECK_WHISPER_MODEL", "/models/whisper-tiny"))
 MODEL_REPO = "Systran/faster-whisper-tiny"
 MODEL_REVISION = "d90ca5fe260221311c53c58e660288d3deb8d356"
 MAX_AUDIO_SECONDS = 60
+WHISPER_SAMPLE_RATE = 16_000
 FINANCIAL_HOTWORDS = (
     "lakh, ek lakh, एक लाख, rupees, rupaye, रुपये, hazaar, हजार, "
     "crore, करोड़, thousand, loan amount, interest rate, APR, EMI, "
@@ -63,29 +64,51 @@ def _get_model():
             raise RuntimeError(_model_error) from exc
 
 
+def _decode_recording(audio: bytes):
+    import av
+    import numpy as np
+
+    resampler = av.AudioResampler(format="s16", layout="mono", rate=WHISPER_SAMPLE_RATE)
+    decoded = bytearray()
+    limit_bytes = MAX_AUDIO_SECONDS * WHISPER_SAMPLE_RATE * 2
+
+    def append(frame) -> None:
+        if len(decoded) + frame.samples * 2 > limit_bytes:
+            raise ValueError("Keep recordings to 60 seconds or less.")
+        decoded.extend(frame.to_ndarray().tobytes())
+
+    try:
+        with av.open(io.BytesIO(audio), mode="r", metadata_errors="ignore") as container:
+            if not container.streams.audio:
+                raise ValueError("No audio track was found in this recording.")
+            duration = container.duration / av.time_base if container.duration is not None else None
+            if duration is not None and duration > MAX_AUDIO_SECONDS:
+                raise ValueError("Keep recordings to 60 seconds or less.")
+            for frame in container.decode(audio=0):
+                frame.pts = None
+                for output in resampler.resample(frame):
+                    append(output)
+            for output in resampler.resample(None):
+                append(output)
+    except av.error.FFmpegError as exc:
+        raise ValueError("This audio recording could not be decoded.") from exc
+    if not decoded:
+        raise ValueError("There was no decodable audio. Try recording again or type instead.")
+    return np.frombuffer(decoded, dtype=np.int16).astype(np.float32) / 32768.0
+
+
 def transcribe_audio(audio: bytes) -> dict[str, Any]:
     """Transcribe a validated short audio file without any network provider."""
     if not audio:
         raise ValueError("The recording is empty.")
     if len(audio) > 15 * 1024 * 1024:
         raise ValueError("The recording exceeds the 15 MB limit.")
-    try:
-        import av
-        with av.open(io.BytesIO(audio), mode="r") as container:
-            if not container.streams.audio:
-                raise ValueError("No audio track was found in this recording.")
-            duration = container.duration / av.time_base if container.duration is not None else None
-            if duration is not None and duration > MAX_AUDIO_SECONDS:
-                raise ValueError("Keep recordings to 60 seconds or less.")
-    except av.error.FFmpegError as exc:
-        raise ValueError("This audio recording could not be decoded.") from exc
-    except Exception as exc:
-        raise ValueError("This audio recording could not be decoded.") from exc
 
+    samples = _decode_recording(audio)
     model = _get_model()
     try:
         segments, info = model.transcribe(
-            io.BytesIO(audio), beam_size=1, vad_filter=True,
+            samples, beam_size=1, vad_filter=True,
             condition_on_previous_text=False, hotwords=FINANCIAL_HOTWORDS,
         )
         decoded = list(segments)

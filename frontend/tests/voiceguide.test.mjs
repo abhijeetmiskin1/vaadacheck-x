@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { deriveVoiceStage, guideVoice, requestedReplyLanguage } from '../src/voiceguide.ts';
+import { RecordingSession } from '../src/recordingSession.ts';
+
+const principal = { id: 'p', category: 'principal', value: '100000' };
+const processing = { id: 'f', category: 'processing_fee', value: '0' };
+const processingFinding = { finding_id: 'f1', category: 'processing_fee', status: 'CONTRADICTED', promised_value: '0', document_value: '3000', evidence: { page: 1, text: 'Processing fee INR 3000.' }, explanation: 'The agreement lists INR 3000.' };
+const adminFinding = { ...processingFinding, finding_id: 'f2', category: 'administration_fee', document_value: '500', evidence: { page: 2, text: 'Administration fee INR 500.' }, explanation: 'The agreement lists INR 500.' };
+const empty = { claims: [], promisesConfirmed: false, document: null, findings: [], question: '', revision: [], busy: '', listening: false };
+const intake = { ...empty, claims: [principal, processing] };
+const compared = { ...intake, promisesConfirmed: true, findings: [processingFinding, adminFinding], document: { id: 'd1', name: 'fictional agreement', pages: [] } };
+
+test('reported financial negation takes precedence over a decline', () => {
+  assert.equal(guideVoice('Processing fee nahi lagegi', intake).intent, 'promise');
+  assert.equal(guideVoice('Haan, insurance optional hai', intake).intent, 'promise');
+  assert.equal(guideVoice('प्रोसेसिंग फीस नहीं लगेगी।', intake).intent, 'promise');
+});
+
+test('finishing a report preserves the final financial term and constrained insurance context', () => {
+  const result = guideVoice('Optional hai, aur bas itna hi.', { ...intake, promptedCategory: 'insurance' });
+  assert.deepEqual(result.action, { type: 'start_promise_capture', transcript: 'Insurance Optional hai', finishAfter: true });
+  assert.notEqual(guideVoice('Optional hai', intake).intent, 'promise');
+  assert.equal(guideVoice('Bas itna hi', intake).intent, 'finish_report');
+});
+
+test('only a complete affirmation is eligible for a displayed confirmation snapshot', () => {
+  for (const utterance of ['Haan, insurance optional hai', 'Yes, but do not confirm', 'Confirm nahi karna', 'Theek hai but processing fee changed']) {
+    assert.notEqual(guideVoice(utterance, { ...intake, pendingConfirmation: true }).intent, 'affirm', utterance);
+  }
+  assert.equal(guideVoice('Haan, bilkul sahi hai.', { ...intake, pendingConfirmation: true }).intent, 'affirm');
+  assert.equal(guideVoice('जी हाँ, बिल्कुल सही है।', { ...intake, pendingConfirmation: true }).intent, 'affirm');
+  assert.equal(deriveVoiceStage({ ...intake, pendingConfirmation: true }), 'promise_confirmation');
+});
+
+test('correction needs a known target and an explicit replacement before offering mutation', () => {
+  assert.deepEqual(guideVoice('Ek minute, loan amount galat bataya tha.', intake).action, { type: 'edit_claim', category: 'principal', transcript: undefined });
+  const corrected = 'Nahi, loan amount ek lakh nahi, dedh lakh hai.';
+  assert.deepEqual(guideVoice(corrected, intake).action, { type: 'edit_claim', category: 'principal', transcript: corrected });
+  assert.equal(guideVoice('Loan amount aur processing fee galat hai', intake).action.category, undefined);
+});
+
+test('evidence lookup resolves a named or selected finding and clarifies ambiguous fees', () => {
+  assert.deepEqual(guideVoice('Jo tumne processing charge batayi thi uska proof dikhao.', compared).action, { type: 'navigate_term', category: 'processing_fee' });
+  assert.equal(guideVoice('Show the evidence for the fee.', compared).intent, 'clarify');
+  assert.equal(guideVoice('Iska clause dikhao.', { ...compared, selectedFinding: 'f2' }).intent, 'navigate_selected');
+  assert.equal(guideVoice('Iska clause dikhao.', compared).intent, 'clarify');
+});
+
+test('active teach-back consumes the answer while explicit help and evidence stay available', () => {
+  const context = { ...compared, question: 'What fee is written?' };
+  assert.equal(guideVoice('Zero rupaye', context).intent, 'teach_back_answer');
+  assert.equal(guideVoice('Document mein processing fee teen hazaar rupaye likha hai.', context).intent, 'teach_back_answer');
+  assert.equal(guideVoice('What does it say?', context).intent, 'explain');
+  assert.equal(guideVoice('The clause says INR 3000.', context).intent, 'teach_back_answer');
+  assert.equal(guideVoice('Show processing fee evidence', context).intent, 'navigate_term');
+});
+
+test('document and language commands are specific and never grant media permission', () => {
+  assert.equal(guideVoice('Mere paas PDF nahi hai, paper hai', intake).action.type, 'offer_camera_choice');
+  assert.equal(guideVoice('Main document ki photo bhej deta hoon.', intake).action.type, 'offer_camera_choice');
+  assert.equal(guideVoice('Camera mat kholo.', intake).action.type, 'ask_clarification');
+  assert.equal(guideVoice('I won’t use the camera.', intake).action.type, 'ask_clarification');
+  assert.equal(guideVoice('Agent ne naya agreement diya hai.', compared).intent, 'revision');
+  assert.equal(guideVoice('What was added when my agreement was updated?', compared).intent, 'revision');
+  assert.equal(guideVoice('Simple Hindi mein batao', compared).intent, 'explain');
+  assert.equal(requestedReplyLanguage('अंग्रेज़ी में समझाओ।'), 'en');
+});
+
+test('canceling a microphone attempt aborts it and a late finish cannot release the next attempt', () => {
+  const session = new RecordingSession();
+  const first = session.begin();
+  assert.ok(first);
+  assert.equal(session.begin(), null);
+  assert.equal(session.cancel(), true);
+  assert.equal(first.signal.aborted, true);
+  const next = session.begin();
+  assert.ok(next);
+  assert.equal(session.finish(first), false);
+  assert.equal(session.begin(), null);
+  assert.equal(session.finish(next), true);
+  assert.equal(session.cancel(), false);
+});

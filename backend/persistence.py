@@ -96,6 +96,9 @@ class VerificationFinding(Record):
     status: str
     normalized_promise: str | None = None
     normalized_document_term: str | None = None
+    normalized_document_unit: str | None = None
+    evidence_excerpt: dict[str, Any] | None = None
+    claim_revision: int | None = None
     explanation: str
     financial_difference: str | None = None
     conditions: list[str] = Field(default_factory=list)
@@ -385,4 +388,15 @@ class SQLiteStore:
     def delete_document(self, case_id: str, document_id: str) -> bool:
         with self._connect() as db:
             cursor = db.execute("DELETE FROM documents WHERE case_id=? AND document_id=?", (case_id, document_id))
-        return cursor.rowcount > 0
+            if cursor.rowcount == 0:
+                return False
+            row = db.execute("SELECT payload FROM cases WHERE case_id=?", (case_id,)).fetchone()
+            case = CaseRecord.model_validate_json(row["payload"])
+            if case.active_document_id == document_id:
+                case.active_document_id = None
+                case.current_verification_run_id = None
+                case.understanding_state = "not_checked"
+                case.updated_at = _now()
+                db.execute("UPDATE cases SET updated_at=?, payload=? WHERE case_id=?",
+                           (case.updated_at.isoformat(), self._dump(case), case_id))
+            return True

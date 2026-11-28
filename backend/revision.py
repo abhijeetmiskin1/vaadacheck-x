@@ -46,6 +46,8 @@ class DocumentTerm(BaseModel):
     value: Decimal | str | None
     unit: str | None = None
     condition: str | None = None
+    timing: str | None = None
+    collection_method: str | None = None
     confidence: float = Field(default=1.0, ge=0.0, le=1.0)
     evidence: ClauseEvidence | None = None
 
@@ -58,6 +60,9 @@ class ReportedClaim(BaseModel):
     key: str = Field(min_length=1)
     value: Decimal | str | None
     unit: str | None = None
+    condition: str | None = None
+    timing: str | None = None
+    collection_method: str | None = None
     confirmed: bool = False
 
 
@@ -108,16 +113,27 @@ def _same_term(left: DocumentTerm, right: DocumentTerm) -> bool:
         _canonical(left.value) == _canonical(right.value)
         and (left.unit or "").casefold() == (right.unit or "").casefold()
         and (left.condition or "").casefold().strip() == (right.condition or "").casefold().strip()
+        and left.timing == right.timing
+        and left.collection_method == right.collection_method
     )
 
 
-def _conflicts(term: DocumentTerm, claim: ReportedClaim | None) -> bool | None:
+def compare_term_to_claim(term: DocumentTerm, claim: ReportedClaim | None) -> bool | None:
     """Return None when there is not enough confirmed data to compare."""
     if claim is None or not claim.confirmed:
         return None
     if term.value is None or claim.value is None or term.confidence < 0.75:
         return None
     if term.unit and claim.unit and term.unit.casefold() != claim.unit.casefold():
+        return None
+    if term.condition or claim.condition:
+        return None
+    if term.value == "not_required" or claim.value == "not_required":
+        return None
+    if ((claim.timing and term.timing != claim.timing)
+            or (claim.collection_method and term.collection_method != claim.collection_method)):
+        return None
+    if term.timing in {"not_upfront", "refunded_after_repayment"} and term.value == Decimal(0):
         return None
     return _canonical(term.value) != _canonical(claim.value)
 
@@ -191,15 +207,16 @@ def compare_revisions(
         after = new.get(key)
         claim = claims.get(key)
 
-        if before is not None and after is not None and _same_term(before, after):
-            status = _conflicts(after, claim)
+        if (before is not None and after is not None and _same_term(before, after)
+                and after.value is not None and min(before.confidence, after.confidence) >= 0.75):
+            status = compare_term_to_claim(after, claim)
             changes.append(RevisionChange(
                 key=key,
                 category=RevisionCategory.UNCHANGED,
                 previous=before,
                 current=after,
                 reported_promise=claim,
-                previous_conflicted_with_promise=_conflicts(before, claim),
+                previous_conflicted_with_promise=compare_term_to_claim(before, claim),
                 current_conflicted_with_promise=status,
                 evidence=_evidence(before, after),
                 explanation=("The written term is unchanged; its previous finding remains applicable."
@@ -208,8 +225,8 @@ def compare_revisions(
             continue
 
         if before is None and after is not None:
-            conflict = _conflicts(after, claim)
-            if after.value is None or after.confidence < 0.75:
+            conflict = compare_term_to_claim(after, claim)
+            if after.value is None or after.confidence < 0.75 or after.condition:
                 category = RevisionCategory.NEEDS_RECHECK
                 explanation = "The new term could not be read with enough confidence to classify."
             elif claim is None:
@@ -218,9 +235,12 @@ def compare_revisions(
             elif conflict is True:
                 category = RevisionCategory.NEW_CONTRADICTION
                 explanation = "The new written term differs from the confirmed reported promise."
-            else:
+            elif conflict is False:
                 category = RevisionCategory.MODIFIED
                 explanation = "A previously absent written term now supports the confirmed reported promise."
+            else:
+                category = RevisionCategory.NEEDS_RECHECK
+                explanation = "The new written term and reported promise are not directly comparable yet."
             changes.append(RevisionChange(
                 key=key, category=category, current=after, reported_promise=claim,
                 previous_conflicted_with_promise=None,
@@ -235,19 +255,21 @@ def compare_revisions(
                 explanation = "The earlier term was uncertain and is absent from the new extraction."
             else:
                 category = RevisionCategory.REMOVED_TERM
-                explanation = "A previously extracted written term is absent from the new version."
+                explanation = "This term was not recovered from the new version. Its absence from the supplied evidence does not show that the obligation ended."
             changes.append(RevisionChange(
                 key=key, category=category, previous=before, reported_promise=claim,
-                previous_conflicted_with_promise=_conflicts(before, claim),
+                previous_conflicted_with_promise=compare_term_to_claim(before, claim),
                 current_conflicted_with_promise=None,
                 evidence=_evidence(before), explanation=explanation,
             ))
             continue
 
         assert before is not None and after is not None
-        old_conflict = _conflicts(before, claim)
-        new_conflict = _conflicts(after, claim)
-        if before.value is None or after.value is None or min(before.confidence, after.confidence) < 0.75:
+        old_conflict = compare_term_to_claim(before, claim)
+        new_conflict = compare_term_to_claim(after, claim)
+        if (before.value is None or after.value is None or min(before.confidence, after.confidence) < 0.75
+                or (claim and (old_conflict is None or new_conflict is None))
+                or before.condition or after.condition):
             category = RevisionCategory.NEEDS_RECHECK
             explanation = "At least one version has uncertain evidence; confirm the term before relying on this comparison."
         elif old_conflict is True and new_conflict is False:
