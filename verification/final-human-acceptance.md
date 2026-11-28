@@ -1,8 +1,8 @@
 # VoiceGuide final human acceptance session
 
-**Candidate:** `http://127.0.0.1:13004`
+**Candidate:** `http://127.0.0.1:13005`
 
-**State:** `EXTERNAL_PREREQUISITE` — no person has completed this session yet.
+**State:** `EXTERNAL_PREREQUISITE`. The upgraded candidate has controlled browser evidence. A person still needs to complete this session.
 
 **Use:** One owner-led session with fictional material only. Do not share raw audio or real agreements.
 
@@ -15,9 +15,9 @@
 ## One-session sequence
 
 1. **H1, speaker:** choose Hindi, press **Start voice conversation**, then **Test speaker** and **Replay** as needed. Record selected voice/locale, playback status and whether you actually heard it. Repeat in English if available. Browser completion is not a hearing confirmation.
-2. **H2–H3, promise and confirmation:** press **Tap to respond**, grant mic only if you choose, and say: “Mere agent ne bola ek lakh ka loan milega, processing fee zero hai aur insurance optional hai.” Review the transcript and proposed values (INR 100000, INR 0, optional). Say “Haan, bilkul sahi hai” through the mic and verify the current claims become confirmed.
+2. **H2–H3, promise and confirmation:** press **Tap to respond**, grant mic only if you choose, and say: “Mere agent ne bola ek lakh ka loan milega, processing fee zero hai aur insurance optional hai.” Review the transcript and proposed values (INR 100000, INR 0, optional). When you have finished reporting, say “Bas itna hi.” Wait for the review, then say “Haan, bilkul sahi hai” through the mic and verify the current claims become confirmed.
 3. **H4, correction:** say “Nahi, loan amount ek lakh nahi, dedh lakh hai.” Verify only principal changes to INR 150000, the fee and insurance stay unchanged, and the correction remains reviewable. Then clear that temporary case and use a fresh case for the V1 comparison, so the principal matches the fixture.
-4. **H5–H7, camera and evidence:** in the fresh case, speak the original promise and confirm it. Ask “Camera kholo, mere paas paper agreement hai.” Grant camera only if you choose. Capture and review both pages of the two-page sample, check order, OCR and evidence. If an image is unclear, retake it or use the V1 PDF upload and record that as upload fallback, not camera success. Compare actual findings; V1 should show the INR 3000 fee against the reported zero fee. Preserve uncertainty if insurance evidence was not read clearly.
+4. **H5–H7, camera and evidence:** in the fresh case, speak the original promise and confirm it. Ask “Camera kholo, mere paas paper agreement hai.” Press **Start camera** and grant access in your own browser. Capture and review both pages of the two-page sample, check order, OCR and evidence. If an image is unclear, retake it or use the V1 PDF upload and record that as upload fallback, not camera success. Compare actual findings; V1 should show the INR 3000 fee against the reported zero fee. Preserve uncertainty if insurance evidence was not read clearly.
 5. **H8–H10, evidence and understanding:** ask “Processing fee wala clause dikhao.” Verify the actual page and quotation. When asked the written fee, first answer “Zero rupaye.” Confirm misunderstanding while the discrepancy remains open. Then answer “Document mein teen hazaar rupaye processing fee likhi hai.” Confirm understanding changes without resolving the discrepancy.
 6. **H11–H12, revision and clarification:** say “Agent ne naya agreement diya hai,” confirm that V2 revises the current document, and upload the V2 PDF. Check the actual revision: fee INR 3000→0, insurance remains mandatory, new INR 500 administration fee. Ask “Ab kaunsi problem baaki hai aur agent se kya poochu?” Verify the response uses the actual remaining insurance/admin-fee findings; no message should be sent automatically.
 7. **H13, cleanup:** press **Stop conversation**, close/cancel camera capture, and verify recording/preview stops and browser mic/camera indicators go off. Note any pending or late result that changes the case after stopping.

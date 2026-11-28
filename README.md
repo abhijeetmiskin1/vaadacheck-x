@@ -2,9 +2,9 @@
 
 **Hear it. Understand it. Then agree.**
 
-VaadaCheck X is a local-first prototype for comparing a person's report of a financial promise with written loan terms, source evidence, and an understanding check. The current VoiceGuide 2.1 evaluation candidate is at `http://127.0.0.1:13004`; its frontend source checkpoint is `e0728a1e259644b9c083229285a4c3e98fd4174e`, with a separately versioned API reported in the acceptance report. It preserves the speech engine's raw transcript, flags a possible consequential amount ambiguity for review, and requires explicit confirmation of claim values before comparison. A reported promise is the user's account, not independent proof of what an agent said.
+VaadaCheck X helps a borrower compare reported loan promises with written terms and check what they understood. The current VoiceGuide 2.1 evaluation runs on [port 13005](http://127.0.0.1:13005). Its source and image identities are recorded in the [release audit](verification/sol-audit.md).
 
-This is a prototype, not legal or financial advice. It is designed for one local user and is not suitable for public or multi-user hosting.
+VaadaCheck is a single-user prototype for local evaluation. It does not provide legal or financial advice.
 
 ## Start
 
@@ -19,7 +19,7 @@ Open [http://localhost:3000](http://localhost:3000). The default port binds to l
 ## Try the workflow
 
 1. Start with “Start voice conversation” to hear the selected device-local browser voice, then tap “Tap to respond” to start a microphone turn. You can also type instead. Browser playback events do not prove that a person heard the voice; use the explicit speaker test and confirm audibility yourself.
-2. Review each extracted term. If ASR reports “one lock rupees,” VaadaCheck keeps that raw wording, shows “one lakh rupees” only as a suggestion, and leaves the amount unconfirmed until you resolve or skip it.
+2. Say “that’s all” or “bas itna hi” to review the claims. Confirm the values after inspecting them. If ASR reports “one lock rupees,” VaadaCheck keeps that raw wording, shows “one lakh rupees” only as a suggestion, and leaves the amount unconfirmed until you resolve or skip it.
 3. Use “Take agreement photos” for camera capture after the browser asks for permission, or upload one of the fictional agreements in `fixtures/`. Compare only promises you confirmed.
 4. Inspect the cited page text and extraction method. Scanned pages use local OCR.
 5. Start an understanding check, explain the term, and review the feedback. A correct answer does not clear a document contradiction.
@@ -28,11 +28,11 @@ Open [http://localhost:3000](http://localhost:3000). The default port binds to l
 
 The repository includes fictional agreements at `fixtures/fictional-loan-agreement-v1.pdf`, `fixtures/fictional-loan-agreement-v2.pdf`, and the two-page camera/OCR fixture `fixtures/fictional-camera-agreement-v1.pdf`. The camera fixture is a generated selectable-text PDF for print/display during owner-led physical camera acceptance; it is not evidence of a real camera test.
 
-## RC2 browser screenshot
+## Current candidate
 
-The screenshot below was captured from the isolated RC2 browser after uploading the fictional V1 and V2 agreements. It shows the fee resolution, unchanged mandatory insurance, and new INR 500 administration fee with page evidence.
+The browser screenshot shows the revised fictional agreement, the processing fee resolution, and the remaining insurance and administration terms.
 
-![VaadaCheck X RC2 revision findings](submission/screenshots/rc2-agreement-revision.png)
+![VaadaCheck X current agreement revision](submission/screenshots/voiceguide-revision.png)
 
 ## What is implemented
 
@@ -53,7 +53,7 @@ The parser supports a bounded set of English, Hindi, and Hinglish terms; it may 
 
 Browser recording requests microphone access only after the user activates “Tap to respond” or another microphone control. Recorded audio is sent to this app's local API for offline transcription. Browser text-to-speech selects only voices the browser marks as device-local; no browser voice is bundled in the API image.
 
-Human microphone, spoken confirmation/correction, teach-back, physical camera capture, media indicator cleanup, final-build English audibility, full keyboard and screen-reader acceptance remain pending. The UI, transcription, timeout, and upload fallbacks do not substitute for these owner checks. See [the current release closure report](verification/final-release-closure.md) before making claims about acceptance or distribution.
+Human microphone, spoken confirmation and correction, spoken teach-back, physical camera capture, audible output and screen-reader acceptance still need an owner session. See the [owner acceptance sheet](verification/final-human-acceptance.md) and the [release audit](verification/sol-audit.md) for the verified checks and distribution gates.
 
 The API has no account authentication or multi-user isolation. Compose binds the web port to loopback by default; do not expose it to a LAN or public network. Temporary case data exists in process memory until deletion, four hours of inactivity, or API restart. Saved cases and uploaded document blobs are stored in the local named volume until deleted. Core verification does not call a cloud AI provider. The API image is built without the test runner or pip installer; use the separate `test` build target for backend checks.
 
@@ -63,6 +63,7 @@ The API has no account authentication or multi-user isolation. Compose binds the
 docker build --target test -t vaadacheck-x-api-tests:local backend
 docker run --rm --mount type=bind,src="$PWD/fixtures",dst=/fixtures,readonly -e VAADACHECK_DB_PATH=/tmp/vaadacheck-tests.sqlite3 vaadacheck-x-api-tests:local
 cd frontend && npm ci && npm run build
+node --experimental-strip-types --test tests/*.test.mjs
 ```
 
-See [verification/acceptance-report.md](verification/acceptance-report.md) for the actual candidate results and remaining manual gates.
+The [release audit](verification/sol-audit.md) records the tested runtime and sample sizes.

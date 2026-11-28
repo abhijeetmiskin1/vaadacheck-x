@@ -21,8 +21,8 @@ slides = [
     ("The gap starts in conversation", "A borrower may hear that a fee is waived or insurance is optional, then receive a dense agreement in English.", "The important question is whether written terms match the borrower's account and understanding.", ["Verbal assurance", "Complex written terms", "Unnoticed difference"], "02 / The problem"),
     ("Compare all three", "VaadaCheck connects the promise, the document, and the borrower's understanding.", "The borrower speaks or types. The prototype extracts selected loan terms, cites document evidence, and checks understanding.", ["What you were told", "What the PDF says", "What you understand"], "03 / The solution"),
     ("A short, evidence-led flow", "Tell us, upload the agreement, compare, then explain a term.", "Findings show the reported value, the extracted document value, and the source page. Missing evidence stays visible.", ["Promise: fee is zero", "V1: INR 3,000", "Finding: differs · page 1"], "04 / How it works"),
-    ("Three ideas in one workflow", "VaadaGraph structures reported promises. ClauseLens extracts page-level PDF text and OCR evidence. ConsentLoop checks an explanation against a finding.", "VaadaDiff compares agreement revisions. VaadaGuard keeps uncertain speech interpretations as suggestions until the borrower reviews them.", ["Claim provenance", "Revision evidence", "Teach-back check"], "05 / Product innovation"),
-    ("VoiceGuide 2.1 · local evaluation", "The candidate has local ASR, typed fallback, a device-local browser speech controller with bounded recovery, document upload/capture controls, financial evidence comparison, and teach-back.", "Six focused speech checks and 63 backend tests pass. Final-candidate Hindi and English test utterances reached browser playback completion with device-local voices; this does not establish human audibility. Mic/camera, keyboard, screen-reader, security, and licensing decisions remain open.", ["Local core", "Text fallback", "Acceptance pending"], "06 / Current build"),
+    ("Three ideas in one workflow", "The app structures reported promises, extracts page evidence from PDFs or scans, and checks the borrower’s explanation against the finding.", "The borrower reviews uncertain speech and confirms values. A revised agreement shows what changed, what still differs, and which terms are new.", ["Claim provenance", "Revision evidence", "Teach-back check"], "05 / Product innovation"),
+    ("VoiceGuide 2.1 · local evaluation", "Read the cited clause, check understanding, then keep a receipt for the current version.", "A browser run compared a two-page fictional scan with confirmed promises. The revised PDF removed the INR 3,000 processing fee, kept mandatory insurance and added an INR 500 administration fee. Browser speech events completed in Hindi and English. Owner testing of audible speech and physical devices is pending.", ["Offline recognition", "Text fallback", "Owner testing pending"], "06 / Current build"),
     ("Start with personal-loan borrowers", "Initial users are people comparing a personal-loan offer with a written agreement, especially when they prefer spoken help.", "The audience focus is a product hypothesis. Market size and partner demand have not been researched or validated for this prototype.", ["Borrowers", "Financial-literacy facilitators", "Consumer-support groups"], "07 / Who it serves"),
     ("Local core, clear limits", "Compose uses local PDF/OCR processing and local Whisper inference. Recorded audio is sent to the local API; core comparison does not call a cloud AI provider.", "Compose binds to loopback by default. Browser voice playback depends on device voices. This prototype has no account authentication and is not suitable for public multi-user hosting.", ["Docker Compose", "No API key", "Manual acceptance pending"], "08 / Dependencies and resilience"),
     ("Pilot carefully. Measure understanding.", "A next step is a supervised usability pilot with fictional or consented documents, testing whether borrowers can locate a changed term and describe it accurately.", "No organization has partnered with this project. Suggested measures: successful term location, correct teach-back, accessibility barriers, and questions referred to a qualified person.", ["Test with users", "Measure comprehension", "Do not replace professional advice"], "09 / Launch and impact"),
@@ -71,13 +71,13 @@ def draw_slide(pdf: canvas.Canvas, index: int, slide: tuple) -> None:
     if index == 5:
         paragraph(pdf, lead, 62, H - 192, 430, "Helvetica-Bold", 16, GREEN, 21)
         paragraph(pdf, body, 62, H - 275, 430, "Helvetica", 12, MUTED, 17)
-        screenshot = Path(__file__).with_name("screenshots") / "rc2-agreement-revision.png"
+        screenshot = Path(__file__).with_name("screenshots") / "voiceguide-ocr-finding.png"
         if screenshot.exists():
-            pdf.drawImage(ImageReader(str(screenshot)), 520, 164, width=360, height=340,
+            pdf.drawImage(ImageReader(str(screenshot)), 520, 175, width=360, height=290,
                           preserveAspectRatio=True, anchor="c", mask="auto")
             pdf.setFillColor(MUTED)
             pdf.setFont("Helvetica", 9)
-            pdf.drawCentredString(700, 151, "Historical RC2 findings screen · not the VoiceGuide 2.1 UI")
+            pdf.drawCentredString(700, 172, "VoiceGuide 2.1 · fictional agreement · browser capture")
     else:
         paragraph(pdf, lead, 62, H - 192, 820, "Helvetica-Bold", 19, GREEN, 25)
         paragraph(pdf, body, 62, H - 291, 820, "Helvetica", 14, MUTED, 20)
@@ -96,7 +96,7 @@ def draw_slide(pdf: canvas.Canvas, index: int, slide: tuple) -> None:
 
     pdf.setFillColor(MUTED)
     pdf.setFont("Helvetica", 9)
-    pdf.drawString(62, 28, "VAADACHECK X  ·  Prototype pitch  ·  28 Nov 2026")
+    pdf.drawString(62, 28, "VAADACHECK X  ·  Prototype pitch  ·  29 Nov 2026")
     pdf.setFillColor(GREEN)
     pdf.setFont("Helvetica-Bold", 9)
     pdf.drawRightString(895, 28, f"{index + 1:02d} / {len(slides):02d}")

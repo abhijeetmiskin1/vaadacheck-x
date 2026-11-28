@@ -1,6 +1,6 @@
 # VaadaCheck X project record
 
-Version: 1.0.0-rc.2 · Status: isolated release candidate; not submission-ready
+Version 1.0.0-rc.3-voiceguide-2.1 · Isolated local evaluation
 
 ## Architecture
 
@@ -38,6 +38,6 @@ Version: 1.0.0-rc.2 · Status: isolated release candidate; not submission-ready
 
 ## Limits and acceptance
 
-See [verification/acceptance-report.md](verification/acceptance-report.md) for
-checks and remaining manual acceptance items. The application is not designed
+See the [current release audit](verification/sol-audit.md) for
+verified checks and remaining owner acceptance. The application is not designed
 for public multi-user hosting and does not provide legal or financial advice.
