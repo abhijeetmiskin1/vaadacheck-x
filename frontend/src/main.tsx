@@ -45,6 +45,8 @@ function App(){
   const [capabilityReport,setCapabilityReport]=useState<CapabilityReport|null>(null); const [capabilityState,setCapabilityState]=useState<'checking'|'ready'|'unavailable'>('checking'); const [ttsAvailable,setTtsAvailable]=useState(false); const [ttsHindiAvailable,setTtsHindiAvailable]=useState(false); const [playbackState,setPlaybackState]=useState<SpeechPhase|'idle'>('idle'); const [deviceVoices,setDeviceVoices]=useState<SpeechSynthesisVoice[]>([]); const [speechLanguage,setSpeechLanguage]=useState<'hi'|'en'>('hi'); const [speechEnabled,setSpeechEnabled]=useState(true); const [guidedSession,setGuidedSession]=useState(false); const [lastSpeechMessage,setLastSpeechMessage]=useState(''); const [speechDetail,setSpeechDetail]=useState(''); const speechController=useRef<SpeechOutputController|null>(null);
   const [listening,setListening]=useState(false); const [voiceStatus,setVoiceStatus]=useState('checking'); const [question,setQuestion]=useState(''); const [answer,setAnswer]=useState(''); const [understanding,setUnderstanding]=useState(''); const [understandingStatus,setUnderstandingStatus]=useState(''); const [receiptMessage,setReceiptMessage]=useState(''); const [checkId,setCheckId]=useState(''); const [selectedFinding,setSelectedFinding]=useState('');
   const [guideInput,setGuideInput]=useState(''); const [guideMessages,setGuideMessages]=useState<{id:number;role:'assistant'|'citizen';text:string}[]>([]); const [guidePaused,setGuidePaused]=useState(false); const [pendingGuideConfirmation,setPendingGuideConfirmation]=useState(false); const [cameraOpen,setCameraOpen]=useState(false); const guideMessageId=useRef(0); const lastGuideMessage=useRef('');
+  const guideLog=useRef<HTMLDivElement>(null);
+  const followGuide=useRef(true);
   const inputRef=useRef<HTMLInputElement>(null); const caseIdRef=useRef(''); const caseSwitchEpoch=useRef(0);
   const recorderRef=useRef<MediaRecorder|null>(null); const audioAcquisition=useRef<AbortController|null>(null); const recordingSession=useRef(new RecordingSession()); const voicePurpose=useRef<'promise'|'answer'|'navigation'|'guide'>('promise');
   const promptCategory=useRef<string>(); const correctionCategory=useRef<string>(); const guideRun=useRef(0); const guideSpeechPaused=useRef(false);
@@ -235,7 +237,15 @@ function App(){
   async function copyReceipt(){try{await navigator.clipboard.writeText(receiptText());setReceiptMessage('Summary copied.');}catch{setReceiptMessage('Copy is unavailable here. Use Download .txt or read the summary aloud.');}}
   function cancelSpeech(){speechController.current?.cancel();}
   function say(text:string,messageId=`message-${guideMessageId.current}`,language=speechLanguage){if(audioAcquisition.current||!text.trim())return;const voice=chooseLocalVoice(deviceVoices,language);if(!window.speechSynthesis||!voice){setPlaybackState('PLAYBACK_FAILED');setSpeechDetail('No device-local voice is available.');setReceiptMessage('No device-local voice is available. The explanation remains available as text.');return;}setLastSpeechMessage(text);setReceiptMessage('');speechController.current?.speak(formatFinancialSpeech(text,language),voice,{caseId:caseIdRef.current,epoch:caseSwitchEpoch.current,conversationRevision:guideMessageId.current,messageId,language,playbackId:`${Date.now()}-${messageId}`});}
-  function addGuideMessage(role:'assistant'|'citizen',text:string,speak=false,language=speechLanguage){const id=++guideMessageId.current;setGuideMessages(old=>[...old,{id,role,text}].slice(-30));if(role==='assistant'){lastGuideMessage.current=text;if(speak&&speechEnabled&&!guideSpeechPaused.current)say(text,`guide-${id}`,language);}}
+  function addGuideMessage(role:'assistant'|'citizen',text:string,speak=false,language=speechLanguage){
+    if(role==='citizen')followGuide.current=true;
+    const id=++guideMessageId.current;
+    setGuideMessages(old=>[...old,{id,role,text}].slice(-30));
+    if(role==='assistant'){
+      lastGuideMessage.current=text;
+      if(speak&&speechEnabled&&!guideSpeechPaused.current)say(text,`guide-${id}`,language);
+    }
+  }
   function reviewPrompt(items:Claim[]){
     const included=items.filter(c=>c.selected!==false);
     if(!included.length){setConfirmation(null);return 'Select at least one reported term to review.';}
@@ -345,6 +355,10 @@ function App(){
   }
 
   useEffect(()=>{if(caseId&&caseIdRef.current===caseId&&!guideMessages.length)addGuideMessage('assistant','Choose “Start voice conversation” to hear a welcome, or type a message below.',false);},[caseId]);
+  useEffect(()=>{
+    const log=guideLog.current;
+    if(log&&followGuide.current)log.scrollTop=log.scrollHeight;
+  },[guideMessages]);
   const statusText:Record<string,string>={MATCHED:'Matches',CONTRADICTED:'Differs',NOT_FOUND:'Not found',AMBIGUOUS:'Needs review',CONDITIONAL:'Conditional'};
   const voiceStage=deriveVoiceStage({claims,promisesConfirmed,document:doc,findings,question,revision:revisionChanges,busy,listening,selectedFinding,pendingConfirmation:pendingGuideConfirmation});
   const selectedSpeechVoice=chooseLocalVoice(deviceVoices,speechLanguage);
@@ -357,7 +371,12 @@ function App(){
     <section className="voiceguide panel" aria-labelledby="voiceguide-title">
       <div className="voiceguide-heading"><div><p className="kicker">Vaada VoiceGuide · {({idle:'ready to begin',promise_review:'review your promises',promise_confirmation:'confirm the promises',document_upload:'add your agreement',ready_to_compare:'ready to compare',comparison_results:'review the comparison',teach_back:'check understanding',revision_review:'review agreement changes',busy:'working'} as Record<string,string>)[voiceStage]}</p><h2 id="voiceguide-title">Let’s check this together</h2><p>Tell me what you were promised. Tap the microphone once for each turn, or type instead.</p></div><div className="voiceguide-privacy">Recording starts only when you tap and sends audio to this app’s local transcription service. Spoken replies use a device-local browser voice when available; otherwise the same answer stays on screen.</div></div>
       <div className="voiceguide-audio-status" role="status" aria-live="polite">{listening?'Recording · tap the microphone again to finish':playbackState==='PLAYBACK_STARTED'?'VaadaCheck is speaking · tap Stop voice playback to interrupt':playbackState==='PLAYBACK_REQUESTED'?'Playback requested · waiting for the device voice':playbackState==='PLAYBACK_FAILED'||playbackState==='PLAYBACK_TIMEOUT'?'Voice playback failed or timed out · read or replay the text reply':playbackState==='PLAYBACK_COMPLETED'?'Playback finished · tell us if you heard it, or continue with text':''}{speechDetail&&<span> · {speechDetail}</span>}</div>
-      <div className="voiceguide-log" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation">
+      <div className="voiceguide-log" ref={guideLog} role="log" tabIndex={0}
+        aria-live="polite" aria-relevant="additions" aria-label="Conversation"
+        onScroll={event=>{
+          const log=event.currentTarget;
+          followGuide.current=log.scrollHeight-log.scrollTop-log.clientHeight<48;
+        }}>
         {guideMessages.map(message=><div key={message.id} className={`guide-message ${message.role}`}><span>{message.role==='assistant'?'VaadaCheck':'You'}</span><p>{message.text}</p></div>)}
       </div>
       <form className="guide-composer" onSubmit={e=>{e.preventDefault();void handleGuideTurn(guideInput);}}><input value={guideInput} onChange={e=>setGuideInput(e.target.value)} aria-label="Say or type a message to Vaada VoiceGuide" placeholder="Tell me what you were promised…" disabled={!!busy||listening}/><button className={`mic-small ${listening&&voicePurpose.current==='guide'?'recording':''}`} type="button" aria-label={listening&&voicePurpose.current==='guide'?'Stop recording':'Speak to Vaada VoiceGuide'} aria-pressed={listening&&voicePurpose.current==='guide'} onClick={()=>listening&&voicePurpose.current==='guide'?recorderRef.current?.stop():void capture('guide')} disabled={!!busy}><Mic size={18}/></button><button className="primary" type="submit" disabled={!guideInput.trim()||!!busy||listening}>Send</button></form>
