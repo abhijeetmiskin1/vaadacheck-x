@@ -27,6 +27,7 @@ PROFILES = {
     "baseline": {"beam_size": 1, "vad_filter": True, "hotwords": BASELINE_HOTWORDS},
     "plain": {"beam_size": 3, "vad_filter": True},
     "hindi": {"beam_size": 3, "vad_filter": True, "language": "hi"},
+    "reference-language": {"beam_size": 3, "vad_filter": True},
 }
 
 
@@ -55,11 +56,14 @@ def word_errors(reference, hypothesis):
 def measure(model, audio_path, case, profile):
     start = time.perf_counter()
     samples = _decode_recording(audio_path.read_bytes())
-    options = PROFILES[profile]
+    decoded_at = time.perf_counter()
+    options = dict(PROFILES[profile])
+    if profile == "reference-language" and case["language"] in ("en", "hi"):
+        options["language"] = case["language"]
     segments, info = model.transcribe(samples, condition_on_previous_text=False, **options)
     segments = list(segments)
     text = " ".join(segment.text.strip() for segment in segments).strip()
-    elapsed = round((time.perf_counter() - start) * 1000, 1)
+    inferred_at = time.perf_counter()
     reasons = []
     if not text:
         reasons.append("no_clear_speech")
@@ -72,7 +76,12 @@ def measure(model, audio_path, case, profile):
     if any(segment.compression_ratio > MAX_SEGMENT_COMPRESSION_RATIO for segment in segments):
         reasons.append("repetitive_segment")
     claims = [
-        {key: item.get(key) for key in ("category", "value", "unit", "negated", "conditions", "ambiguity_indicators")}
+        {
+            **{key: item.get(key) for key in ("category", "value", "unit", "negated", "conditions",
+                                            "ambiguity_indicators", "confirmed", "speech_ambiguity")},
+            "condition": item["source_reference"].get("condition"),
+            "collection_method": item["source_reference"].get("collection_method"),
+        }
         for item in extract_promises(text, transcript_source="asr")
         if item["category"] != "reported_promise"
     ] if text else []
@@ -85,8 +94,12 @@ def measure(model, audio_path, case, profile):
     return {
         "id": case["id"], "profile": profile,
         "requested_language": options.get("language", "auto"), "detected_language": info.language,
+        "language_source": "configured" if "language" in options else "detected",
         "language_probability": round(info.language_probability, 3),
-        "seconds": round(len(samples) / 16000, 3), "milliseconds": elapsed,
+        "seconds": round(len(samples) / 16000, 3),
+        "decode_milliseconds": round((decoded_at - start) * 1000, 1),
+        "inference_milliseconds": round((inferred_at - decoded_at) * 1000, 1),
+        "milliseconds": round((inferred_at - start) * 1000, 1),
         "raw": text, "normalized": normalize_transcript(text),
         "word_error_counts": word_errors(case["text"], text),
         "claims": claims, "exact_financial_reference": matches, "asr_uncertainty_reasons": reasons,

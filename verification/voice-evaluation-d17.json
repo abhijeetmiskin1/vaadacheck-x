@@ -1,0 +1,26 @@
+{
+  "description": "Twenty fictional scenarios for the existing H1–H13 owner session and a separate controlled speech replay. Human notes can cite the same IDs with natural paraphrases.",
+  "synthetic_audio": {"method":"macOS say", "rate_words_per_minute":150, "format":"mono signed 16-bit PCM WAV at 16000 Hz"},
+  "cases": [
+    {"id":"S01", "topic":"One-lakh principal", "language":"hi", "voice":"Lekha", "text":"एजेंट ने कहा मुझे एक लाख रुपये का ऋण मिलेगा।", "terms":{"principal":"100000"}, "intent":"promise"},
+    {"id":"S02", "topic":"Sanctioned amount", "language":"hi-Latn", "voice":"Rishi", "text":"Mera sanctioned amount dedh lakh rupaye hoga.", "terms":{"sanctioned_amount":"150000"}, "intent":"promise"},
+    {"id":"S03", "topic":"Zero processing fee", "language":"hi-Latn", "voice":"Lekha", "text":"एजेंट ने कहा processing fee बिल्कुल zero है।", "terms":{"processing_fee":"0"}, "intent":"promise"},
+    {"id":"S04", "topic":"Three-thousand processing fee", "language":"hi", "voice":"Lekha", "text":"प्रोसेसिंग शुल्क तीन हज़ार रुपये है।", "terms":{"processing_fee":"3000"}, "intent":"promise"},
+    {"id":"S05", "topic":"Optional insurance", "language":"hi-Latn", "voice":"Rishi", "text":"Agent ne bola insurance optional hai.", "terms":{"insurance":"optional"}, "intent":"promise"},
+    {"id":"S06", "topic":"Insurance not compulsory", "language":"hi", "voice":"Lekha", "text":"बीमा लेना अनिवार्य नहीं है, एजेंट ने बताया।", "terms":{"insurance":"not_required"}, "negated":["insurance"], "intent":"promise"},
+    {"id":"S07", "topic":"Mandatory insurance", "language":"en", "voice":"Samantha", "text":"The agent told me the insurance is mandatory. It is not optional.", "terms":{"insurance":"required"}, "intent":"promise"},
+    {"id":"S08", "topic":"Spoken Hindi percentage", "language":"hi", "voice":"Lekha", "text":"ब्याज दर साढ़े बारह प्रतिशत है।", "terms":{"interest_rate":"12.5"}, "intent":"promise"},
+    {"id":"S09", "topic":"Spoken English percentage", "language":"en", "voice":"Rishi", "text":"The interest rate on my loan is twelve point five percent.", "terms":{"interest_rate":"12.5"}, "intent":"promise"},
+    {"id":"S10", "topic":"Principal correction", "language":"hi-Latn", "voice":"Rishi", "text":"Nahi, loan amount ek lakh nahi, dedh lakh rupaye hai.", "terms":{"principal":"150000"}, "context":"review", "existing":{"principal":"100000"}, "intent":"correction", "action_category":"principal"},
+    {"id":"S11", "topic":"Processing fee correction", "language":"hi-Latn", "voice":"Lekha", "text":"नहीं, processing fee zero नहीं, पाँच सौ रुपये है।", "terms":{"processing_fee":"500"}, "context":"review", "existing":{"processing_fee":"0"}, "intent":"correction", "action_category":"processing_fee"},
+    {"id":"S12", "topic":"Conditional waiver", "language":"hi-Latn", "voice":"Rishi", "text":"Agent ne bola processing fee sirf eligible customers ke liye waive hogi.", "terms":{"processing_fee":"0"}, "conditional":["processing_fee"], "condition_evidence":{"processing_fee":["eligible","पात्र","योग्य"]}, "intent":"promise"},
+    {"id":"S13", "topic":"Deduction with no amount stated", "language":"hi", "voice":"Lekha", "text":"प्रोसेसिंग शुल्क लोन की राशि से कटेगा।", "terms":{}, "collection":{"processing_fee":"deducted_from_disbursement"}, "intent":"promise"},
+    {"id":"S14", "topic":"Camera request", "language":"hi-Latn", "voice":"Rishi", "text":"Camera kholo, mere paas agreement ki paper copy hai.", "terms":{}, "context":"confirmed", "intent":"choose_camera"},
+    {"id":"S15", "topic":"Evidence navigation", "language":"hi-Latn", "voice":"Lekha", "text":"Processing fee वाला clause दिखाओ।", "terms":{}, "context":"findings", "intent":"navigate_term", "action_category":"processing_fee"},
+    {"id":"S16", "topic":"Explain in Hindi", "language":"hi", "voice":"Lekha", "text":"कृपया आसान हिंदी में समझाओ।", "terms":{}, "context":"findings", "intent":"explain", "reply_language":"hi"},
+    {"id":"S17", "topic":"Teach-back distinguishes promise from document", "language":"hi-Latn", "voice":"Lekha", "text":"एजेंट ने zero बोला था, पर agreement में तीन हज़ार रुपये processing fee लिखी है।", "terms":{}, "context":"teach_back", "intent":"teach_back_answer", "understanding":{"status":"UNDERSTOOD", "parsed_value":"3000"}},
+    {"id":"S18", "topic":"Revised agreement", "language":"hi-Latn", "voice":"Rishi", "text":"Agent ne naya agreement diya hai, dono compare karo.", "terms":{}, "context":"findings", "intent":"revision"},
+    {"id":"S19", "topic":"Clarification", "language":"en", "voice":"Samantha", "text":"What should I ask the agent about the processing fee?", "terms":{}, "context":"findings", "intent":"clarify"},
+    {"id":"S20", "topic":"Finish reporting and request summary", "language":"hi-Latn", "voice":"Rishi", "text":"Bas itna hi, ab summary batao.", "terms":{}, "context":"review", "intent":"finish_report"}
+  ]
+}

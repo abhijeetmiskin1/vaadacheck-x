@@ -1,41 +1,47 @@
 # VoiceGuide final human acceptance session
 
-**Candidate:** [Open VaadaCheck X](http://127.0.0.1:13005/) · VoiceGuide `1.0.0-rc.3-voiceguide-2.1` · web `75773ee` · API `cbf48a5`.
+For this session, use [VaadaCheck X on port 13016](http://127.0.0.1:13016/),
+web `ca5769b` and API `16197ab`. Use your browser with localhost available and
+external internet disconnected for the offline portion. Record the port, API/web
+builds, browser/OS, date, and whether localhost stayed usable. Use temporary
+fictional cases, grant microphone and camera access yourself, and share notes
+or displayed transcripts only. [Isolated startup instructions](voice-optimization.md#owner-session-and-remaining-release-gates)
 
-**State:** Owner session invited. Hindi and English have reached browser playback completion during controlled checks. Actual hearing and live interaction are pending.
+Controlled checks recorded browser playback completion for Hindi and English.
+Record what you personally hear and what the microphone transcribes separately.
+The previous offline build on port 13015 and earlier candidate on port 13005
+remain available if you need to compare a result. Label the build used for each
+attempt. [Offline edition setup](offline-edition.md)
 
-**Use:** One owner-led session with fictional material only. Do not share raw audio or real agreements.
+## Natural speech and result capture
 
-**Offline edition:** Use [port 13015](http://127.0.0.1:13015/) via the
-[offline startup guide](offline-edition.md). Open it from your own browser,
-then disconnect external internet yourself while keeping localhost available.
-Use the same H1–H13 steps and record whether the entire session stayed usable.
-An installed Hindi voice can read replies even when a separate Hindi recording
-needs transcript review. Record the exact words heard and the actual transcript
-separately. Fallback typing or uploading a PDF is useful and should be recorded
-as the path you used.
+Run H1–H13 in your own words. Use natural Hindi and Hinglish, with one complete
+English microphone promise as a control. [Speech sample IDs and reference outcomes](voice-evaluation-d17.json)
 
-## Directive 16 voice probe
-
-For the improved build, open [port 13016](http://127.0.0.1:13016/) using
-[the isolated startup instructions](voice-optimization.md). Record the port and
-build used. Run H1–H13 there, then repeat the short speech checks below in both
-Hindi and Hinglish using your own natural phrasing. Use a temporary case for these
-checks and a fresh case for the V1 evidence and fee comparison. Try one complete
-English promise through the mic as a control. A typed retry can establish whether
-interpretation works after you correct the transcript.
+Use the checks below to cover terms that may not occur in the main walkthrough.
+Try variants in temporary cases and use a fresh case for the V1 evidence and fee
+comparison. If someone else volunteers, use a separate speaker alias and record
+their results only with their consent.
 
 | Check | Try saying | Record |
 | --- | --- | --- |
 | Incremental claims | Report a one-lakh loan, then report the ₹3,000 processing fee as a separate turn. | Raw and corrected transcript, both proposed categories and values, and when confirmation was required. |
 | Fee correction | Say “प्रोसेसिंग फ़ीस तीन हज़ार नहीं, पाँच सौ है” or “Processing fee teen hazaar nahi, paanch sau hai.” | Raw transcript, whether the current fee became ₹500, and which revision was proposed. |
-| Insurance obligation | Try “बीमा अनिवार्य नहीं है” and “Insurance optional hai” in separate cases. | Raw transcript and the actual `not_required` or `optional` label for each. |
+| Insurance obligation | Try “बीमा अनिवार्य नहीं है,” “Insurance optional hai,” and “Insurance mandatory hai, optional nahi” in separate cases. | Raw transcript and the actual obligation shown for each. |
 | Interest rate | Say “ब्याज दर साढ़े बारह प्रतिशत है” or “Interest rate saade baarah percent hai.” | Raw transcript, proposed 12.5% interest versus any principal or rupee value, and any review request. |
+| Conditions and timing | Report a fee waiver for eligible customers and, in another turn, a fee deducted from the loan amount. | Which condition or deduction timing was preserved, and whether a rupee amount was proposed when you supplied none. |
 
-For each spoken H2–H12 step, record the language, exact transcript shown, actual
-result or selected action, and any retry. For H1, include what you personally
-heard. For H6, record whether you physically captured both pages. Return the
-completed table or notes using fictional transcripts.
+For each spoken turn, copy the row below. `Expected` means the financial terms
+and action you intended. `Observed` means the proposed values and action the app
+showed. Record whether it asked for transcript review or financial confirmation
+and whether any claim, revision or case changed before you confirmed. Keep typed
+retries or another recording as separate attempts under the same sample ID.
+Estimate the time from stopping the recording to the visible result if you can.
+The UI does not show model inference time.
+
+| Sample or H-step | Speaker alias, language, input path | Words spoken | Exact displayed transcript | Expected terms and action | Observed terms and action | Transcript review, explicit confirmation, state change | Stop-to-result time |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| | | | | | | | |
 
 ## Materials and verified fixture values
 
@@ -46,7 +52,7 @@ completed table or notes using fictional transcripts.
 
 ## One-session sequence
 
-1. **H1, speaker:** choose Hindi, press **Start voice conversation**, then **Test speaker** and **Replay** as needed. Record selected voice/locale, playback status and whether you actually heard it. Repeat in English if available. Browser completion is not a hearing confirmation.
+1. **H1, speaker:** choose Hindi, press **Start voice conversation**, then **Test speaker** and **Replay** as needed. Record selected voice/locale, playback status and what you actually heard. In the walkthrough, also listen for evidence-backed rupee values, a lakh expression, any fractional rupee amount or percentage the fixture provides, and whether replies stay in the selected language. Repeat in English if available.
 2. **H2–H3, promise and confirmation:** press **Tap to respond**, grant mic only if you choose, and say: “Mere agent ne bola ek lakh ka loan milega, processing fee zero hai aur insurance optional hai.” Review the transcript and proposed values (INR 100000, INR 0, optional). When you have finished reporting, say “Bas itna hi.” Wait for the review, then say “Haan, bilkul sahi hai” through the mic and verify the current claims become confirmed.
 3. **H4, correction:** say “Nahi, loan amount ek lakh nahi, dedh lakh hai.” Verify only principal changes to INR 150000, the fee and insurance stay unchanged, and the correction remains reviewable. Then clear that temporary case and use a fresh case for the V1 comparison, so the principal matches the fixture.
 4. **H5–H7, camera and evidence:** in the fresh case, speak the original promise and confirm it. Ask “Camera kholo, mere paas paper agreement hai.” Press **Start camera** and grant access in your own browser. Capture both pages, retake one, and review their order before selecting **Use these pages**. Check the OCR and cited evidence. If capture is unavailable, upload V1 and record the upload path. Listen for the read-back of the INR 3,000 fee against the reported zero fee. Record any uncertainty in the insurance evidence.
@@ -54,7 +60,7 @@ completed table or notes using fictional transcripts.
 6. **H11–H12, revision and clarification:** say “Agent ne naya agreement diya hai,” confirm that V2 revises the current document, and upload the V2 PDF. Check the actual revision: fee INR 3000→0, insurance remains mandatory, new INR 500 administration fee. Ask “Ab kaunsi problem baaki hai aur agent se kya poochu?” Verify the response uses the actual remaining insurance/admin-fee findings; no message should be sent automatically.
 7. **H13, cleanup:** press **Stop conversation**, close/cancel camera capture, and verify recording/preview stops and browser mic/camera indicators go off. Note any pending or late result that changes the case after stopping.
 
-If mic or camera is denied/unavailable, record the displayed recovery and continue with typing or PDF upload. That verifies fallback behavior only; it does not pass live mic or physical-camera acceptance. Do not accept permission for another device or site.
+If mic or camera is denied or unavailable, record the displayed recovery and continue with typing or PDF upload. Record the fallback path and mark the corresponding live check pending.
 
 ## Record results (owner completes)
 
@@ -75,4 +81,4 @@ If mic or camera is denied/unavailable, record the displayed recovery and contin
 | H12 remaining-issue clarification | EXTERNAL_PREREQUISITE | |
 | H13 mic/camera/speech cleanup | EXTERNAL_PREREQUISITE | Browser permission indicators and any late result |
 
-Do not convert an expected result into a pass. Keep human audibility, device acceptance and upload fallback distinct in the final report.
+Record the actual outcome for each check. After the live run, the owner can record the fictional H1–H13 walkthrough for the submission, showing the path used and any speech review that remained necessary.
