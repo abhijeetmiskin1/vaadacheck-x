@@ -76,3 +76,70 @@ The installed ARM64 pypdfium2 5.15.0 wheel matched all 35 checked-in license fil
 ## Owner acceptance and submission
 
 Use [the owner session](final-human-acceptance.md) for audibility, microphone, spoken confirmation and correction, spoken teach-back, physical camera, indicators and cleanup. Include a screen-reader pass on the presentation device. The public [competition dashboard](https://hackos.scaler.com/wispr/dashboard.html) was accessible. The authenticated participant instructions were unavailable in the current browser session, so the earlier deadline and exact submission requirements are historical evidence. The project has no configured Git remote. Publication, a real video and submission need owner authorization and the outstanding decisions above.
+
+## Directive 13 final release review · 29 November 2026
+
+**Release decision: continue fictional loopback evaluation. Hold production promotion and external distribution.** Port 13005 still serves frontend `75773ee` and backend `cbf48a5` with the image IDs above. Both containers retain read-only roots, zero effective Linux capabilities and `NoNewPrivs=1`. The web worker is UID 101 and the API is UID 0. The API has internal port 8000 and the named SQLite data volume. The running evaluation was kept available for the owner session.
+
+### Final checks and one source change
+
+- **Keyboard and accessibility.** On 13005 in isolated Chrome, sequential Tab, Enter, Space and typing completed the essential journey. Start and Stop playback, term review and confirmation, camera-panel dismissal and restored focus, both file chooser activations, evidence focus on page 1, both teach-back results, revision, and receipt download all worked. The automation supplied only fictional files after keyboard activation of the file chooser. The accessibility tree exposed named controls, headings and live status. Both V1 pages used OCR; the typed clarification and 1,141-byte receipt included the remaining terms. The run made zero media requests and incurred zero page errors. VoiceOver and physical-device acceptance remain external.
+- **Input boundaries.** A disposable copy of the deployed API rejected unsupported document and audio types (415), a 12 MiB + 1 byte document and 101-page PDF (413), ordinary malformed PDF and PNG files (400), and a 61-second synthetic WAV (422). A missing case-owned document was rejected (404), and a stale revision was rejected (409). An untrusted filename remained a display string. Original fictional file bytes were preserved. Obsolete recording and case cleanup evidence remains scoped to controlled browser checks.
+- **Privacy repair.** ONNX Runtime 1.32.0 initialized telemetry on first ASR in a network-isolated probe. With writable cache it created a device identifier, telemetry database and session file. With the deployed-style read-only root it reported using an in-memory telemetry identifier. These observations establish initialization only. API source commit `45581abe462e4d770f40f8b587d69f2454ee4478` disables that initialization using `ORT_DISABLE_TELEMETRY=1` before the process starts. [Microsoft ONNX Runtime privacy settings](https://github.com/microsoft/onnxruntime/blob/main/docs/Privacy.md)
+- **Staged image check.** Built the committed Dockerfile with `docker build --target runtime --build-arg VAADACHECK_SOURCE_COMMIT=<commit> -t vaadacheck-dir13-api:telemetry-off backend`. Validated Compose from a clean `git archive` with no `.env`. A disposable Compose project ran the current web image and this API image with an internal network, no host port, and tmpfs data. The UI and health endpoint loaded. Local cold WebM ASR returned the expected fictional fee in 1,167 ms, scanned-PDF OCR returned the same amount in 254 ms, and writable `/tmp` stayed empty. The staged Linux ARM64 API image is `sha256:3139aab72836a8c32f4c0e59fec85ecb4644b84ad66dbb7709e8a5c08e63c4f2`. This opt-out is staged in source and verified in isolation. The API on 13005 still uses the earlier image. Startup reused dependency layers, and x86-64 execution remains unverified. The earlier 90 backend and 14 frontend results apply to their unchanged application code; this change received targeted runtime verification.
+- **Deck.** Rendered all nine pages from the committed PDF and extracted selectable text from each. PDFium recovered one image on slide 6, matching the current OCR screenshot pixel for pixel at 356 × 309. There is no human recording or measured video duration. The existing script remains 170 seconds.
+
+### Package fixes and hardening disposition
+
+The existing RC2 SARIF and SBOM are historical evidence. Codex Security Deep Scan remains `BLOCKED_EXTERNAL_PERMISSION_PROFILE`; no restricted worker or replacement scan was run. The deployed API is Debian 13.8 Trixie ARM64. A signed index refresh in an isolated container, including Trixie backports, found the installed versions are the latest available from the compatible channels checked.
+
+| Finding | Live package and Debian disposition |
+| --- | --- |
+| [CVE-2026-86140](https://security-tracker.debian.org/tracker/CVE-2026-86140) | `libxml2 2.12.7+dfsg+really2.9.14-2.1+deb13u3` is affected. Debian fixes forky/sid at `2.15.4+dfsg-1`. Trixie has no fix. |
+| [CVE-2026-117610](https://security-tracker.debian.org/tracker/CVE-2026-117610) | `libexpat1 2.9.0-1~deb13u1` is affected. Debian records a fix starting at `2.10.0-1`, outside the applicable Trixie channel. |
+| [CVE-2026-118370](https://security-tracker.debian.org/tracker/CVE-2026-118370) | Same installed Expat and Trixie status. Debian records a fix starting at `2.10.0-1`. |
+| [CVE-2026-137992](https://security-tracker.debian.org/tracker/CVE-2026-137992) | Same installed Expat. Debian lists it open through forky/sid. |
+
+The current explicit Trixie Python base tag resolves to the same image index used in the build. Package removal simulation includes Tesseract because its dependencies reach libxml2 through libarchive and Expat through fontconfig. The app gives Tesseract rendered or converted images. The paths from inputs into the affected library functions are still unverified. The prior binding-only libxml2 result concerns a component absent from the image. No library remediation was applied.
+
+A disposable fresh-volume pilot passed SQLite save and reopen, OCR and synthetic ASR as UID 65532, with 2 GiB memory, four CPUs, 128 PIDs and 128 MiB temporary storage. A measured 629,477,376-byte peak in the deployed cgroup is one workload observation. Rootless operation is a practical option for a fresh data mount. Migrating the root-owned existing volume and setting limits for production still need recovery and larger workload verification.
+
+### Exact binaries and licensing
+
+| Component or route | Established facts and release action |
+| --- | --- |
+| PyAV and its native libraries | The published PyAV 18.1.1 ARM64 wheel SHA-256 is `86564224ad0029241181db8721093b8858d914ac0218cbe61c5575a172c4d80b`. All 256 recorded files were verified against the deployed installation, including 29 bundled shared libraries. The wheel contains PyAV's BSD notice. It has no signed build provenance. [PyPI wheel](https://pypi.org/project/av/18.1.1/#av-18.1.1-cp311-abi3-manylinux_2_28_aarch64.whl) |
+| FFmpeg and codec authorization | Installed FFmpeg 8.1.3 reports LGPL v3 or later and includes x264 and x265 write-only encoders. PyAV's tagged vendor recipe pins x264 at `b35605ace3ddf7c1a5d67a2eb553f034aef41d55` and x265 4.3. The vendor patch reclassifies their build flags, explaining the library's reported license even with both enabled. That patch supplies neither codec authorization nor an exact downstream notice and corresponding-source bundle. Review these with counsel before binary distribution. [Vendor patch](https://github.com/PyAV-Org/pyav-ffmpeg/blob/8.1.3-1/patches/ffmpeg.patch) · [Vendor source recipe](https://github.com/PyAV-Org/pyav-ffmpeg/blob/8.1.3-1/scripts/pkg.py) · [FFmpeg distribution guidance](https://ffmpeg.org/legal.html) |
+| Audio alternatives | Keep the proven wheel for isolated evaluation. If binary distribution is needed, a candidate route is PyAV 18.1.1 linked to stock FFmpeg 8.x with neither encoder and with the required decode and resample support. Preserve exact build sources, flags and notices, then retest WebM, Ogg, WAV, MP4/AAC, MP3 and raw AAC. This build was evaluated but not produced. Debian Trixie's FFmpeg 7.1.5 does not meet the 8.x requirement. Passing PCM or NumPy alone would leave both the app's decoder and faster-whisper's eager PyAV import in place. [PyAV source requirements](https://pypi.org/project/av/18.1.1/) · [Debian FFmpeg package](https://packages.debian.org/trixie/ffmpeg) |
+| PDFium | Installed pypdfium2 5.15.0 uses PDFium 159.0.8146.0. All 87 recorded wheel files and all 35 checked-in notice files were verified. Preserve the wrapper and bundled native notices in any image and recheck against its architecture. [pypdfium2 upstream](https://github.com/pypdfium2-team/pypdfium2) |
+| OCR, inference and model | Tesseract 5.5.0 and English/Hindi trained data carry distribution notices in the image. The four faster-whisper model files match immutable revision `d90ca5f`, whose model card declares MIT. The image has the payload and lacks a model-specific license file. The image notice bundle also needs the exact rights-holder model notice and the [CTranslate2 4.9.1 license](https://github.com/OpenNMT/CTranslate2/blob/v4.9.1/LICENSE). Review the other native and base-image components before distributing a container. [Pinned model card](https://huggingface.co/Systran/faster-whisper-tiny/blob/d90ca5fe260221311c53c58e660288d3deb8d356/README.md) |
+| Historical PyMuPDF | Older Git commits declare and import PyMuPDF. The legacy production image contains 1.25.1. The 13005 API does not contain it. No PyMuPDF wheel or binary was found in tracked history. Review the historical build's applicable obligations before publishing the history or an old image. The repository MIT license covers original project code. [PyMuPDF licensing](https://pymupdf.readthedocs.io/en/latest/about.html#license-and-copyright) |
+
+### Publication decisions
+
+| Scope | Decision and next condition |
+| --- | --- |
+| Isolated local evaluation | Available on loopback with fictional examples. Use the existing owner session. |
+| Local production promotion | Hold for owner acceptance, explicit residual security decision, and a tested volume and rollback plan. |
+| Public current-source checkout | Prefer this scope for review. Include original code, Docker recipes, lockfiles, fixtures, current screenshots and applicable notices. It still causes judges to fetch dependencies, so approve the exact license and risk scope and confirm the competition accepts that source layout. |
+| Public full Git history | Hold. History carries machine-local author and committer identifiers and historical PyMuPDF build instructions. Review both before authorizing this scope. |
+| Public prebuilt container | Hold for the codec terms, corresponding-source and notice bundle, and security decision on the exact image. |
+| Public hosted service | Hold. Current storage and API are designed for one local evaluator and have no public user isolation. |
+
+The committed-tree hygiene review checked 120 file paths and 110 text files and found no match for the selected credential shapes. The historical closure Markdown and an older raw SARIF contain local-path or machine-identity strings. The proposed public tree excludes those internal artifacts, local caches, raw recordings and databases. The history review found no tracked file named as a private credential, local DB, model payload, recording, or PyMuPDF binary. These are narrow review results. There is no configured Git remote or explicit Git user name/email setting. Future commits can use an owner-supplied repository-local public identity. The full historical identities require an independent choice.
+
+The public competition dashboard was reachable and shows a Round 2 template mentioning a Docker codebase, walkthrough, deck and live link. The authenticated participant brief was unavailable for this pass. The previously recorded Nov 30 at 11:59 PM cutoff and exact live-link and video rules still need participant confirmation. The draft uses **Everyday access for all**. Repository and video URLs stay blank until there are authorized, reviewed artifacts. [Competition dashboard](https://hackos.scaler.com/wispr/dashboard.html) · [Submission draft](../submission/metadata-draft.md)
+
+### Final acceptance gates
+
+| Gate | Current state |
+| --- | --- |
+| 01–02 | Candidate provenance and existing product corrections verified. |
+| 03–09, 11–13 | Owner invited. Human speech, microphone, correction, camera and spoken evidence, teach-back and revision remain external. |
+| 10, 14–16 | OCR and typed clarification passed. Controlled media cleanup and targeted current regressions passed. Actual hardware cleanup remains external. |
+| 17–19 | Package findings and supported updates reviewed. Telemetry mitigation tested in isolation. No supported package remedy was found. Engineering scope is limited to local evaluation; no residual production risk was accepted. |
+| 20–23 | Exact dependency inventory, metadata and current source hygiene reviewed. Distribution and historical scope decisions remain pending. |
+| 24–25, 27–28 | Genuine demonstration, measured duration, public GitHub and YouTube are pending. |
+| 26, 29 | Nine-page deck verified. Draft submission fields prepared; the external URLs and current authenticated rules are pending. |
+
+The next owner actions are to complete the [existing acceptance sheet](final-human-acceptance.md) and record a genuine fictional-case walkthrough; confirm the current participant brief; and approve the intended source scope, Git identity and legal/security decisions before publication.

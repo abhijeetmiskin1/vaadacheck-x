@@ -1,8 +1,8 @@
 # VoiceGuide final human acceptance session
 
-**Candidate:** `http://127.0.0.1:13005`
+**Candidate:** [Open VaadaCheck X](http://127.0.0.1:13005/) · VoiceGuide `1.0.0-rc.3-voiceguide-2.1` · web `75773ee` · API `cbf48a5`.
 
-**State:** `EXTERNAL_PREREQUISITE`. The upgraded candidate has controlled browser evidence. A person still needs to complete this session.
+**State:** Owner session invited. Hindi and English have reached browser playback completion during controlled checks. Actual hearing and live interaction are pending.
 
 **Use:** One owner-led session with fictional material only. Do not share raw audio or real agreements.
 
@@ -10,6 +10,7 @@
 
 - Two-page camera sample: [fictional-camera-agreement-v1.pdf](../fixtures/fictional-camera-agreement-v1.pdf). PDFium confirms two pages: page 1 contains principal INR 100000, 12% interest, and processing fee INR 3000; page 2 says credit life insurance is mandatory. This only prepares paper/display material; it is not camera acceptance.
 - Upload revision sample: [fictional-loan-agreement-v2.pdf](../fixtures/fictional-loan-agreement-v2.pdf). It has principal INR 100000, processing fee INR 0, a new INR 500 administration fee, and mandatory insurance.
+- Camera fallback: [fictional-loan-agreement-v1.pdf](../fixtures/fictional-loan-agreement-v1.pdf). Use the **Choose agreement file** control and record which path you used.
 - Candidate starts with a temporary case. The owner grants permissions directly in their own browser. Do not save personal documents or use real borrower information.
 
 ## One-session sequence
@@ -17,7 +18,7 @@
 1. **H1, speaker:** choose Hindi, press **Start voice conversation**, then **Test speaker** and **Replay** as needed. Record selected voice/locale, playback status and whether you actually heard it. Repeat in English if available. Browser completion is not a hearing confirmation.
 2. **H2–H3, promise and confirmation:** press **Tap to respond**, grant mic only if you choose, and say: “Mere agent ne bola ek lakh ka loan milega, processing fee zero hai aur insurance optional hai.” Review the transcript and proposed values (INR 100000, INR 0, optional). When you have finished reporting, say “Bas itna hi.” Wait for the review, then say “Haan, bilkul sahi hai” through the mic and verify the current claims become confirmed.
 3. **H4, correction:** say “Nahi, loan amount ek lakh nahi, dedh lakh hai.” Verify only principal changes to INR 150000, the fee and insurance stay unchanged, and the correction remains reviewable. Then clear that temporary case and use a fresh case for the V1 comparison, so the principal matches the fixture.
-4. **H5–H7, camera and evidence:** in the fresh case, speak the original promise and confirm it. Ask “Camera kholo, mere paas paper agreement hai.” Press **Start camera** and grant access in your own browser. Capture and review both pages of the two-page sample, check order, OCR and evidence. If an image is unclear, retake it or use the V1 PDF upload and record that as upload fallback, not camera success. Compare actual findings; V1 should show the INR 3000 fee against the reported zero fee. Preserve uncertainty if insurance evidence was not read clearly.
+4. **H5–H7, camera and evidence:** in the fresh case, speak the original promise and confirm it. Ask “Camera kholo, mere paas paper agreement hai.” Press **Start camera** and grant access in your own browser. Capture both pages, retake one, and review their order before selecting **Use these pages**. Check the OCR and cited evidence. If capture is unavailable, upload V1 and record the upload path. Listen for the read-back of the INR 3,000 fee against the reported zero fee. Record any uncertainty in the insurance evidence.
 5. **H8–H10, evidence and understanding:** ask “Processing fee wala clause dikhao.” Verify the actual page and quotation. When asked the written fee, first answer “Zero rupaye.” Confirm misunderstanding while the discrepancy remains open. Then answer “Document mein teen hazaar rupaye processing fee likhi hai.” Confirm understanding changes without resolving the discrepancy.
 6. **H11–H12, revision and clarification:** say “Agent ne naya agreement diya hai,” confirm that V2 revises the current document, and upload the V2 PDF. Check the actual revision: fee INR 3000→0, insurance remains mandatory, new INR 500 administration fee. Ask “Ab kaunsi problem baaki hai aur agent se kya poochu?” Verify the response uses the actual remaining insurance/admin-fee findings; no message should be sent automatically.
 7. **H13, cleanup:** press **Stop conversation**, close/cancel camera capture, and verify recording/preview stops and browser mic/camera indicators go off. Note any pending or late result that changes the case after stopping.
@@ -28,7 +29,8 @@ If mic or camera is denied/unavailable, record the displayed recovery and contin
 
 | Test | Status | Actual result / issue |
 | --- | --- | --- |
-| H1 Hindi/English audible output | EXTERNAL_PREREQUISITE | |
+| H1 Hindi audible output | EXTERNAL_PREREQUISITE | Browser/OS, selected voice, playback event, what you heard and any recovery |
+| H1 English audible output | EXTERNAL_PREREQUISITE | Browser/OS, selected voice, playback event, what you heard and any recovery |
 | H2 transcript and normalized claims | EXTERNAL_PREREQUISITE | |
 | H3 spoken confirmation | EXTERNAL_PREREQUISITE | |
 | H4 isolated correction/history | EXTERNAL_PREREQUISITE | |
@@ -38,8 +40,8 @@ If mic or camera is denied/unavailable, record the displayed recovery and contin
 | H8 page-linked evidence navigation | EXTERNAL_PREREQUISITE | |
 | H9 wrong teach-back | EXTERNAL_PREREQUISITE | |
 | H10 correct teach-back, discrepancy still open | EXTERNAL_PREREQUISITE | |
-| H11 actual V1→V2 revision | EXTERNAL_PREREQUISITE | |
+| H11 actual V1→V2 revision and readback | EXTERNAL_PREREQUISITE | |
 | H12 remaining-issue clarification | EXTERNAL_PREREQUISITE | |
-| H13 mic/camera/speech cleanup | EXTERNAL_PREREQUISITE | |
+| H13 mic/camera/speech cleanup | EXTERNAL_PREREQUISITE | Browser permission indicators and any late result |
 
 Do not convert an expected result into a pass. Keep human audibility, device acceptance and upload fallback distinct in the final report.

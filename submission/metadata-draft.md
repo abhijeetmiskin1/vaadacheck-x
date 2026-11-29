@@ -8,11 +8,11 @@ Prepared from the current README, local candidate, current fictional-case screen
 - **Tagline:** Hear it. Understand it. Then agree.
 - **Short description:** A voice-first, local prototype that helps borrowers compare a reported loan promise with written terms and check what they understood.
 - **Repository description:** Voice-first local prototype for comparing reported loan promises with agreement terms, page evidence, and a teach-back check.
-- **Track:** Everyday access for all (recommended). Confirm the exact label in the participant dashboard.
+- **Track:** Everyday access for all. Confirm the exact label in the participant dashboard.
 - **Repository URL:** Not created or published. Add the real public repository URL only after Git identity, history, security, and licensing decisions.
 - **Live product URL:** No public deployment. The current candidate is local-only at `http://127.0.0.1:13005`; do not submit this as a public demo URL.
 - **Video URL:** Not recorded or published.
-- **Pitch deck:** `submission/vaadacheck-x-pitch-deck.pdf` (nine pages; use after target-device review).
+- **Pitch deck:** [VaadaCheck X pitch deck](vaadacheck-x-pitch-deck.pdf). All nine pages rendered with selectable text. Slide 6 embeds the actual candidate screenshot.
 
 ## YouTube draft
 
@@ -29,4 +29,4 @@ Prepared from the current README, local candidate, current fictional-case screen
 
 ## Field and rules confirmation
 
-The previously reviewed authenticated [Build for Bharat dashboard](https://hackos.scaler.com/wispr/dashboard.html) shows the Round 2 brief: build one working voice-first prototype for India, with one core flow working end to end, and choose one theme. It lists: (1) public GitHub code that starts without secret keys; (2) public or unlisted YouTube demo, at most three minutes, showing the product working; (3) a PDF deck covering the problem, users, dependencies, and launch plan; and (4) an optional live link that earns a small bonus if it works. It says one submission per team, only once, by **30 Nov 2026, 11:59 pm**. The latest public view did not expose the authenticated submission instructions. Recheck the requirements in the participant account before submitting. The exact theme selection remains for the owner.
+The previously reviewed authenticated [Build for Bharat dashboard](https://hackos.scaler.com/wispr/dashboard.html) listed one entry per team, public GitHub code that starts without keys, a public or unlisted YouTube video of at most three minutes, a PDF deck, and an optional live link. That review recorded **30 Nov 2026 at 11:59 pm**. The current public view shows a Round 2 template and does not establish the participant deadline or whether the live link is optional. Confirm those details in the participant account before submission. See the [release review](../verification/sol-audit.md) for the outstanding distribution decisions.
