@@ -1,5 +1,118 @@
 # VaadaCheck X — final release closure
 
+## Directive 20 product experience checkpoint
+
+November 30, 2026. The [separate local preview](http://127.0.0.1:61921/) uses API
+`500ed9d` and web `9a07760`. The [competition candidate](http://127.0.0.1:63361/)
+still uses API `4f5427a` and web `d7bec35`. The product preview has its own Docker
+project, data volume and OS-assigned loopback port. Its two containers keep the
+isolated bridge, read-only roots, dropped capabilities, no-new-privileges, local
+telemetry settings, and zero published ports. An API container egress control
+returned network unreachable. The browser route control blocked an external
+fetch and observed no application requests to outside origins. Host networking
+and installed speech daemons were outside the application-origin check.
+The older port 13015 and 13016 loopback relays were restored against their
+existing containers. Ports 13005, 13015, 13016, 52872 and 63361 returned HTTP 200.
+
+### Web and financial correctness
+
+- **Complete, controlled evidence.** Chromium stopped recording after a pause,
+  delivered an English transcript, proposed ₹1,00,000 principal, ₹0 fee, and
+  optional insurance, and started a device-local reply. Replay and stop worked.
+  The unclear Hindi/Hinglish audio fixture became editable text without a claim
+  update. Confirmation was explicit and separate from transcription.
+- **Complete, controlled evidence.** Two camera fixture pages passed denial
+  recovery, preview, retake, ordering, OCR, and track cleanup. Evidence focused
+  the cited page. The V1 ₹3,000 fee remained disputed after both teach-back
+  answers. V2 resolved it to ₹0, retained the mandatory insurance dispute and
+  displayed the new ₹500 administration fee. Clarification and a 1,141-byte
+  receipt used these findings. A saved case reopened with its revision, and
+  cancellation and acceptance of deletion both behaved as requested.
+- **Complete, focused verification.** The updated layouts passed at 320, 390,
+  768, 1280 and 1440 px. Checks covered Hindi wrapping, keyboard skip and evidence
+  focus, visible microphone focus, control names, live-region semantics, reduced
+  motion and a 64–104 px primary mic. Desktop dark mode was captured. The
+  targeted backend run passed 61 tests and the frontend run passed 22. The authoritative Python
+  run passed all six cases against the [shared financial fixture](../fixtures/financial-parity-v1.json).
+- **Partial, human verification pending.** Media inputs were controlled and
+  local TTS evidence came from browser playback events. Physical microphone,
+  camera and audible playback still require the existing H1–H13 owner sheet.
+  Hindi/Hinglish recognition remains limited. Screen-reader announcements were
+  inspected through accessibility semantics. A live assistive-technology pass
+  is outstanding. [Owner worksheet](final-human-acceptance.md)
+
+### Android milestone
+
+**Paused at the owner's request.** Source checkpoint `9e4ac9e`. The saved debug
+APK is 11,370,339 bytes with SHA-256
+`194619cb5554c31c9ddea7f8ffd57dfae4d113473684b17455b499ba370490b1`.
+
+A native Compose debug APK installed and launched on an isolated ARM64 Android
+34 emulator with airplane mode enabled, Wi-Fi off, and no default network. The
+APK declares camera and microphone permissions and uses app-private SQLite and
+document copies. The APK has no application Internet permission. Five Kotlin
+tests exercised the shared financial fixture using human-reviewed terms and
+numeric teach-back. Android requires the reader to enter the value, source
+page, and quotation. The desktop Python parser and PDF/OCR runtime remain
+authoritative. [Build and installation steps](../android/README.md)
+
+Before the pause, `emulator-5586` verified permission-denied recovery,
+two CameraX captures with retake and reorder, and zero active camera clients
+after leaving capture. The file picker showed both fictional PDFs and imported
+the original into private storage. Three cold launches took 2,315, 1,487, and
+1,450 ms. Foreground resume wait times were 171, 248, and 34 ms. A launch
+snapshot measured 66,300 KiB PSS and 155,456 KiB RSS.
+
+Resume at the imported V1 PDF's page-linked terms in the isolated emulator.
+Finish the on-emulator financial walkthrough, V2 and receipt export, then verify
+saved-case reopening and cleanup. Confirm the availability of the saved emulator
+state when returning. The app setup and case were left in place when work paused.
+
+Android can request an installed on-device speech provider and choose installed
+device-local voices. Offline recognition output and audible playback remain
+unverified. Whisper, native PDF text extraction, OCR, and free-form financial
+interpretation are deferred for Android.
+
+### Performance
+
+The only backend optimization is a case-scoped digest check before extraction.
+Exact duplicate uploads reuse existing output. Older copies receive the existing
+409 without OCR. New files use the same extraction and comparison paths. Both
+runs used identical fixtures, the same provisioned API base, fresh isolated data
+and networking disabled. The table gives the median and maximum for repeated
+measurements and lists single cold samples separately.
+
+| Operation | n per run | Before median / max | After median / max |
+| --- | ---: | ---: | ---: |
+| Repeat active two-page scanned PDF | 5 | 579.70 / 963.75 ms | 4.24 / 15.59 ms |
+| Replay older one-page scanned PDF | 5 | 335.76 / 399.18 ms | 1.16 / 2.41 ms |
+| New native PDF | 5 | 1.46 / 19.54 ms | 1.71 / 9.70 ms |
+| New scanned PDF, one page | 5 | 291.79 / 455.56 ms | 346.26 / 722.57 ms |
+| New scanned PDF, two pages | 5 | 698.88 / 891.64 ms | 766.53 / 1,171.55 ms |
+| Verify financial terms | 5 | 5.86 / 6.91 ms | 4.01 / 4.65 ms |
+| Revision term parsing and comparison | 5 | 4.51 / 28.89 ms | 7.33 / 32.06 ms |
+| First API process ready | 1 | 709.17 ms | 822.64 ms |
+| New API process with warm filesystem | 3 | 606.61 / 794.87 ms | 771.18 / 824.63 ms |
+| Tiny model initialization | 1 | 741.56 ms | 556.49 ms |
+| Warm Tiny inference | 5 | 484.95 / 518.13 ms | 394.33 / 696.48 ms |
+
+New-document evidence, revision classification, and the tested English transcript
+matched across runs. Timing changes outside the duplicate path are observations
+from small samples. Peak API-container memory was 422.5 → 432.0 MB. Idle CPU was
+0.248% → 0.254% of one logical CPU over two seconds. Web JS and CSS totaled
+273,186 → 281,566 bytes, or 84,867 → 86,502 bytes compressed. API images were
+994,516,178 → 994,634,184 bytes and web images were 31,127,740 → 31,137,561 bytes.
+
+### Distribution gates
+
+The four inherited Debian package findings, PyAV/FFmpeg distribution obligations,
+and managed Deep Scan `BLOCKED_EXTERNAL_PERMISSION_PROFILE` remain open. The
+Android milestone requires its own dependency distribution review. Evaluation
+builds are private. The existing competition package remains the fallback.
+Public release, Play Store distribution, YouTube upload, and contest submission
+were deferred. Human demonstration footage and owner publication authorization
+remain separate from the controlled verification.
+
 ## Directive 18 final offline evaluation
 
 November 29, 2026. **VERIFIED** [Final isolated candidate](http://127.0.0.1:63361/),

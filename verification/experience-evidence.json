@@ -1,0 +1,651 @@
+{
+  "web": {
+    "responsiveHome": {
+      "320": {
+        "document": 320,
+        "micWidth": 64,
+        "micHeight": 64,
+        "focus": "solid",
+        "liveStatus": true,
+        "liveLog": true
+      },
+      "390": {
+        "document": 390,
+        "micWidth": 64,
+        "micHeight": 64,
+        "focus": "solid",
+        "liveStatus": true,
+        "liveLog": true
+      },
+      "768": {
+        "document": 768,
+        "micWidth": 75,
+        "micHeight": 75,
+        "focus": "solid",
+        "liveStatus": true,
+        "liveLog": true
+      },
+      "1280": {
+        "document": 1280,
+        "micWidth": 104,
+        "micHeight": 104,
+        "focus": "solid",
+        "liveStatus": true,
+        "liveLog": true
+      },
+      "1440": {
+        "document": 1440,
+        "micWidth": 104,
+        "micHeight": 104,
+        "focus": "solid",
+        "liveStatus": true,
+        "liveLog": true
+      }
+    },
+    "reducedMotion": "1e-05s",
+    "speech": {
+      "transcript": "My agent said my loan amount is 100,000 rupees, the processing fee is zero, insurance is optional.",
+      "claims": [
+        {
+          "category": "principal",
+          "value": "100000",
+          "unit": "INR"
+        },
+        {
+          "category": "processing_fee",
+          "value": "0",
+          "unit": "INR"
+        },
+        {
+          "category": "insurance",
+          "value": "optional",
+          "unit": "condition"
+        }
+      ],
+      "autoStopped": true,
+      "clipEndToProposalMs": 2703
+    },
+    "localPlayback": {
+      "localVoiceStarted": true,
+      "replayStarted": true,
+      "stopSelected": true
+    },
+    "uncertain": {
+      "transcript": "اجنٹ نے باتائیا کی پروسے سنک فیس تین ہزار روپے ہیں",
+      "reasons": [
+        "language_unclear",
+        "unsupported_language"
+      ],
+      "sentToClaims": false
+    },
+    "camera": {
+      "controlledDenial": true,
+      "trackedStreamsReleased": true,
+      "pages": [
+        {
+          "number": 1,
+          "method": "ocr",
+          "quality": 0.955
+        },
+        {
+          "number": 2,
+          "method": "ocr",
+          "quality": 0.956
+        }
+      ]
+    },
+    "workflow": {
+      "v1": {
+        "principal": {
+          "status": "MATCHED",
+          "document_value": "100000",
+          "page": 1
+        },
+        "processing_fee": {
+          "status": "CONTRADICTED",
+          "document_value": "3000",
+          "page": 1
+        },
+        "insurance": {
+          "status": "CONTRADICTED",
+          "document_value": "required",
+          "page": 2
+        }
+      },
+      "v2": {
+        "principal": {
+          "status": "MATCHED",
+          "document_value": "100000",
+          "page": 1
+        },
+        "processing_fee": {
+          "status": "MATCHED",
+          "document_value": "0",
+          "page": 1
+        },
+        "insurance": {
+          "status": "CONTRADICTED",
+          "document_value": "required",
+          "page": 1
+        },
+        "administration_fee": {
+          "status": "ADDITIONAL_TERM",
+          "document_value": "500",
+          "page": 1
+        }
+      },
+      "teachBack": [
+        "MISUNDERSTOOD",
+        "UNDERSTOOD"
+      ],
+      "revision": {
+        "principal": {
+          "category": "UNCHANGED",
+          "current_conflicted_with_promise": false
+        },
+        "processing_fee": {
+          "category": "RESOLVED",
+          "current_conflicted_with_promise": false
+        },
+        "insurance": {
+          "category": "UNCHANGED",
+          "current_conflicted_with_promise": true
+        },
+        "administration_fee": {
+          "category": "NEW_ADDITIONAL_TERM",
+          "current_conflicted_with_promise": null
+        }
+      },
+      "clarification": "Please clarify the Insurance term in writing before I agree. Please clarify the Administration fee term in writing before I agree.",
+      "receiptBytes": 1141,
+      "responsiveResults": {
+        "320": 320,
+        "390": 390,
+        "768": 768,
+        "1280": 1280,
+        "1440": 1440
+      }
+    },
+    "persistence": {
+      "reopened": true,
+      "retainedRevision": true,
+      "deleteCancellationWorked": true,
+      "deleted": true
+    },
+    "network": {
+      "blockedNegativeControl": true,
+      "externalPageRequests": [],
+      "pageErrors": []
+    }
+  },
+  "performance": {
+    "backend_before": {
+      "health_build_id": "sha256:c2457dfb8ed5c6abfe1706ec09c32f48badf517c6297b79e53390c5fc691e811",
+      "health_source_commit": "4f5427a8da2ad06f6630c7c89abb45d819564004",
+      "idle_percent_of_one_logical_cpu_2s": 0.2478,
+      "transcripts_match": true,
+      "english_fictional_transcript": "My agent said my loan amount is 100,000 rupees, the processing fee is zero, insurance is optional.",
+      "semantic_evidence": {
+        "native_pdf_upload": "d7be40304f4761dcbdee26e4d70d9c437457446a3cbae1575cea7d3636426303",
+        "single_page_ocr_upload": "7afed3f4d34ed3a2b9834743eaf557f7405fe4c5e1b345aa05e3030dcbe01ab5",
+        "two_page_ocr_upload": "aa718948edd3201e95d0edad2d593e142607a03123d7b956f7516b38dc975187",
+        "verification_statuses": {
+          "processing_fee": "CONTRADICTED"
+        },
+        "revision_categories": {
+          "administration_fee": "NEW_ADDITIONAL_TERM",
+          "insurance": "UNCHANGED",
+          "interest_rate": "UNCHANGED",
+          "principal": "UNCHANGED",
+          "processing_fee": "RESOLVED"
+        }
+      },
+      "audio_duration_seconds": 7.3815,
+      "fixture_sha256": {
+        "native": "1614b519967b0543c350c0957ee2cc00696cd1485318e98d8e98c61e269bda03",
+        "one_page": "4fd9bf4f148d81b13f23439549df627280f3eb472fb4a84d32670c9016b371a0",
+        "two_pages": "1d85c0129ab67f71577d72aef8b1fcf426ec74ffcaa758a82dae060230d36935",
+        "revised": "d3c9d8ad47e94786624138ae4ff9f8ec36a9bca24aed5dafd266bbcb91f3841e",
+        "audio": "5744097494a622c9b5d1532d2d78e6db6f9a2bde3273a012b907edb0395c5f8c"
+      },
+      "peak_cgroup_memory_bytes": 422494208,
+      "latency": {
+        "startup_first_process_cold": {
+          "n": 1,
+          "median_ms": 709.17,
+          "max_ms": 709.17,
+          "samples_ms": [
+            709.17
+          ]
+        },
+        "startup_warm_filesystem_new_process": {
+          "n": 3,
+          "median_ms": 606.61,
+          "max_ms": 794.87,
+          "samples_ms": [
+            794.87,
+            606.61,
+            552.3
+          ]
+        },
+        "speech_turn_post_capture_cold": {
+          "n": 1,
+          "median_ms": 1034.16,
+          "max_ms": 1034.16,
+          "samples_ms": [
+            1034.16
+          ]
+        },
+        "speech_turn_post_capture_warm": {
+          "n": 5,
+          "median_ms": 379.29,
+          "max_ms": 459.04,
+          "samples_ms": [
+            379.29,
+            367.37,
+            372.84,
+            391.5,
+            459.04
+          ]
+        },
+        "native_pdf_upload": {
+          "n": 5,
+          "median_ms": 1.46,
+          "max_ms": 19.54,
+          "samples_ms": [
+            19.54,
+            1.38,
+            1.1,
+            2.05,
+            1.46
+          ]
+        },
+        "single_page_ocr_upload": {
+          "n": 5,
+          "median_ms": 291.79,
+          "max_ms": 455.56,
+          "samples_ms": [
+            455.56,
+            243.36,
+            412.88,
+            291.79,
+            265.92
+          ]
+        },
+        "two_page_ocr_upload": {
+          "n": 5,
+          "median_ms": 698.88,
+          "max_ms": 891.64,
+          "samples_ms": [
+            698.88,
+            593.73,
+            787.35,
+            891.64,
+            605.66
+          ]
+        },
+        "active_ocr_duplicate_no_parent": {
+          "n": 5,
+          "median_ms": 579.7,
+          "max_ms": 963.75,
+          "samples_ms": [
+            579.7,
+            559.12,
+            910.85,
+            963.75,
+            557.24
+          ]
+        },
+        "older_ocr_replay": {
+          "n": 5,
+          "median_ms": 335.76,
+          "max_ms": 399.18,
+          "samples_ms": [
+            248.53,
+            399.18,
+            390.23,
+            335.76,
+            242.19
+          ]
+        },
+        "financial_verification": {
+          "n": 5,
+          "median_ms": 5.86,
+          "max_ms": 6.91,
+          "samples_ms": [
+            6.15,
+            5.04,
+            6.91,
+            5.86,
+            3.17
+          ]
+        },
+        "native_revision_upload_and_comparison": {
+          "n": 5,
+          "median_ms": 7.19,
+          "max_ms": 8.9,
+          "samples_ms": [
+            7.19,
+            8.9,
+            8.71,
+            7.19,
+            6.63
+          ]
+        },
+        "asr_model_initialization_cold": {
+          "n": 1,
+          "median_ms": 741.56,
+          "max_ms": 741.56,
+          "samples_ms": [
+            741.56
+          ]
+        },
+        "asr_inference_first_after_model_load": {
+          "n": 1,
+          "median_ms": 592.24,
+          "max_ms": 592.24,
+          "samples_ms": [
+            592.24
+          ]
+        },
+        "asr_inference_warm": {
+          "n": 5,
+          "median_ms": 484.95,
+          "max_ms": 518.13,
+          "samples_ms": [
+            484.95,
+            510.0,
+            478.46,
+            473.01,
+            518.13
+          ]
+        },
+        "revision_terms_and_comparison_only": {
+          "n": 5,
+          "median_ms": 4.51,
+          "max_ms": 28.89,
+          "samples_ms": [
+            28.89,
+            4.51,
+            4.66,
+            4.45,
+            4.47
+          ]
+        }
+      }
+    },
+    "backend_after": {
+      "health_build_id": "sha256:c2457dfb8ed5c6abfe1706ec09c32f48badf517c6297b79e53390c5fc691e811",
+      "health_source_commit": "4f5427a8da2ad06f6630c7c89abb45d819564004",
+      "idle_percent_of_one_logical_cpu_2s": 0.2536,
+      "transcripts_match": true,
+      "english_fictional_transcript": "My agent said my loan amount is 100,000 rupees, the processing fee is zero, insurance is optional.",
+      "semantic_evidence": {
+        "native_pdf_upload": "d7be40304f4761dcbdee26e4d70d9c437457446a3cbae1575cea7d3636426303",
+        "single_page_ocr_upload": "7afed3f4d34ed3a2b9834743eaf557f7405fe4c5e1b345aa05e3030dcbe01ab5",
+        "two_page_ocr_upload": "aa718948edd3201e95d0edad2d593e142607a03123d7b956f7516b38dc975187",
+        "verification_statuses": {
+          "processing_fee": "CONTRADICTED"
+        },
+        "revision_categories": {
+          "administration_fee": "NEW_ADDITIONAL_TERM",
+          "insurance": "UNCHANGED",
+          "interest_rate": "UNCHANGED",
+          "principal": "UNCHANGED",
+          "processing_fee": "RESOLVED"
+        }
+      },
+      "audio_duration_seconds": 7.3815,
+      "fixture_sha256": {
+        "native": "1614b519967b0543c350c0957ee2cc00696cd1485318e98d8e98c61e269bda03",
+        "one_page": "4fd9bf4f148d81b13f23439549df627280f3eb472fb4a84d32670c9016b371a0",
+        "two_pages": "1d85c0129ab67f71577d72aef8b1fcf426ec74ffcaa758a82dae060230d36935",
+        "revised": "d3c9d8ad47e94786624138ae4ff9f8ec36a9bca24aed5dafd266bbcb91f3841e",
+        "audio": "5744097494a622c9b5d1532d2d78e6db6f9a2bde3273a012b907edb0395c5f8c"
+      },
+      "peak_cgroup_memory_bytes": 432017408,
+      "latency": {
+        "startup_first_process_cold": {
+          "n": 1,
+          "median_ms": 822.64,
+          "max_ms": 822.64,
+          "samples_ms": [
+            822.64
+          ]
+        },
+        "startup_warm_filesystem_new_process": {
+          "n": 3,
+          "median_ms": 771.18,
+          "max_ms": 824.63,
+          "samples_ms": [
+            824.63,
+            771.18,
+            683.68
+          ]
+        },
+        "speech_turn_post_capture_cold": {
+          "n": 1,
+          "median_ms": 1420.48,
+          "max_ms": 1420.48,
+          "samples_ms": [
+            1420.48
+          ]
+        },
+        "speech_turn_post_capture_warm": {
+          "n": 5,
+          "median_ms": 552.9,
+          "max_ms": 618.52,
+          "samples_ms": [
+            618.52,
+            587.37,
+            477.02,
+            552.9,
+            446.28
+          ]
+        },
+        "native_pdf_upload": {
+          "n": 5,
+          "median_ms": 1.71,
+          "max_ms": 9.7,
+          "samples_ms": [
+            9.7,
+            1.27,
+            1.71,
+            1.97,
+            1.45
+          ]
+        },
+        "single_page_ocr_upload": {
+          "n": 5,
+          "median_ms": 346.26,
+          "max_ms": 722.57,
+          "samples_ms": [
+            371.86,
+            256.52,
+            722.57,
+            346.26,
+            310.47
+          ]
+        },
+        "two_page_ocr_upload": {
+          "n": 5,
+          "median_ms": 766.53,
+          "max_ms": 1171.55,
+          "samples_ms": [
+            584.33,
+            875.88,
+            1171.55,
+            766.53,
+            633.14
+          ]
+        },
+        "active_ocr_duplicate_no_parent": {
+          "n": 5,
+          "median_ms": 4.24,
+          "max_ms": 15.59,
+          "samples_ms": [
+            1.0,
+            15.59,
+            4.88,
+            4.24,
+            1.27
+          ]
+        },
+        "older_ocr_replay": {
+          "n": 5,
+          "median_ms": 1.16,
+          "max_ms": 2.41,
+          "samples_ms": [
+            0.92,
+            2.41,
+            1.16,
+            2.15,
+            0.74
+          ]
+        },
+        "financial_verification": {
+          "n": 5,
+          "median_ms": 4.01,
+          "max_ms": 4.65,
+          "samples_ms": [
+            4.65,
+            4.36,
+            4.01,
+            3.3,
+            3.06
+          ]
+        },
+        "native_revision_upload_and_comparison": {
+          "n": 5,
+          "median_ms": 7.7,
+          "max_ms": 8.56,
+          "samples_ms": [
+            7.27,
+            8.56,
+            7.95,
+            7.7,
+            7.05
+          ]
+        },
+        "asr_model_initialization_cold": {
+          "n": 1,
+          "median_ms": 556.49,
+          "max_ms": 556.49,
+          "samples_ms": [
+            556.49
+          ]
+        },
+        "asr_inference_first_after_model_load": {
+          "n": 1,
+          "median_ms": 547.58,
+          "max_ms": 547.58,
+          "samples_ms": [
+            547.58
+          ]
+        },
+        "asr_inference_warm": {
+          "n": 5,
+          "median_ms": 394.33,
+          "max_ms": 696.48,
+          "samples_ms": [
+            391.98,
+            394.33,
+            383.32,
+            531.51,
+            696.48
+          ]
+        },
+        "revision_terms_and_comparison_only": {
+          "n": 5,
+          "median_ms": 7.33,
+          "max_ms": 32.06,
+          "samples_ms": [
+            32.06,
+            5.86,
+            7.33,
+            8.85,
+            7.09
+          ]
+        }
+      }
+    },
+    "browser_before": {
+      "browser": "158.0.8127.37",
+      "audio_sha256": "5744097494a622c9b5d1532d2d78e6db6f9a2bde3273a012b907edb0395c5f8c",
+      "browser_background_requests_blocked_by_proxy": 32,
+      "page_external_requests_blocked": 0,
+      "warm_navigation_to_ready": {
+        "n": 5,
+        "median_ms": 113.71,
+        "max_ms": 165.98
+      },
+      "warm_tts_request_to_start": {
+        "n": 5,
+        "median_ms": 2.2,
+        "max_ms": 2.9
+      },
+      "warm_clip_end_to_spoken_reply": {
+        "n": 5,
+        "median_ms": 1906.6,
+        "max_ms": 1968.3
+      },
+      "samples": [
+        {
+          "temperature": "first_turn",
+          "navigation_to_ready_ms": 407.85,
+          "tts_request_to_start_ms": 25.5,
+          "clip_end_to_spoken_reply_ms": 2641.1,
+          "local": true,
+          "language": "en-IN",
+          "track": "ended"
+        },
+        {
+          "temperature": "warm_turn",
+          "navigation_to_ready_ms": 165.98,
+          "tts_request_to_start_ms": 2.9,
+          "clip_end_to_spoken_reply_ms": 1968.3,
+          "local": true,
+          "language": "en-IN",
+          "track": "ended"
+        },
+        {
+          "temperature": "warm_turn",
+          "navigation_to_ready_ms": 133.1,
+          "tts_request_to_start_ms": 1.6,
+          "clip_end_to_spoken_reply_ms": 1906.6,
+          "local": true,
+          "language": "en-IN",
+          "track": "ended"
+        },
+        {
+          "temperature": "warm_turn",
+          "navigation_to_ready_ms": 112.44,
+          "tts_request_to_start_ms": 1.7,
+          "clip_end_to_spoken_reply_ms": 1879.6,
+          "local": true,
+          "language": "en-IN",
+          "track": "ended"
+        },
+        {
+          "temperature": "warm_turn",
+          "navigation_to_ready_ms": 112.09,
+          "tts_request_to_start_ms": 2.2,
+          "clip_end_to_spoken_reply_ms": 1928,
+          "local": true,
+          "language": "en-IN",
+          "track": "ended"
+        },
+        {
+          "temperature": "warm_turn",
+          "navigation_to_ready_ms": 113.71,
+          "tts_request_to_start_ms": 2.3,
+          "clip_end_to_spoken_reply_ms": 1894.7,
+          "local": true,
+          "language": "en-IN",
+          "track": "ended"
+        }
+      ]
+    },
+    "browser_after": null
+  }
+}
