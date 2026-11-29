@@ -16,6 +16,15 @@ docker compose up --build
 
 Open [http://localhost:3000](http://localhost:3000). The default port binds to loopback. No API key or existing `.env` file is required. The API image includes the pinned CPU Whisper model and Tesseract OCR; the first clean build downloads the speech model and may take several minutes. Stop containers with `Ctrl+C` or `docker compose stop`. Saved case data remains in the named SQLite volume. Do not remove the volume unless you intend to permanently erase saved cases and documents.
 
+## Run offline after provisioning
+
+Use the [offline setup and verification guide](verification/offline-edition.md)
+to provision the Docker images, start the isolated containers without building
+or pulling, and connect your browser through the local relay on port 13015.
+Python 3 on the host runs the relay using the local Docker CLI. Choose an
+installed Hindi or English voice for spoken replies. Text remains available
+when your device has no matching local voice.
+
 ## Try the workflow
 
 1. Start with “Start voice conversation” to hear the selected device-local browser voice, then tap “Tap to respond” to start a microphone turn. You can also type instead. Browser playback events do not prove that a person heard the voice; use the explicit speaker test and confirm audibility yourself.

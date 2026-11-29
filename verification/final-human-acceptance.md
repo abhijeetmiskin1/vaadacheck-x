@@ -6,6 +6,15 @@
 
 **Use:** One owner-led session with fictional material only. Do not share raw audio or real agreements.
 
+**Offline edition:** Use [port 13015](http://127.0.0.1:13015/) via the
+[offline startup guide](offline-edition.md). Open it from your own browser,
+then disconnect external internet yourself while keeping localhost available.
+Use the same H1–H13 steps and record whether the entire session stayed usable.
+An installed Hindi voice can read replies even when a separate Hindi recording
+needs transcript review. Record the exact words heard and the actual transcript
+separately. Fallback typing or uploading a PDF is useful and should be recorded
+as the path you used.
+
 ## Materials and verified fixture values
 
 - Two-page camera sample: [fictional-camera-agreement-v1.pdf](../fixtures/fictional-camera-agreement-v1.pdf). PDFium confirms two pages: page 1 contains principal INR 100000, 12% interest, and processing fee INR 3000; page 2 says credit life insurance is mandatory. This only prepares paper/display material; it is not camera acceptance.
