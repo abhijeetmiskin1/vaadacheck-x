@@ -8,28 +8,35 @@ import os
 import re
 import asyncio
 import subprocess
+import sys
 import time
 import uuid
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pypdfium2 as pdfium
 import pytesseract
 from anyio import CapacityLimiter, to_thread
 from PIL import Image
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi import Form
-from pydantic import BaseModel, Field
+from fastapi import Form, Query
+from pydantic import BaseModel, ConfigDict, Field
 from fastapi.responses import Response
 from persistence import (CaseRecord, ClauseEvidence as StoredEvidence, DocumentVersion,
                          FinancialClaim, RevisionEvent, SQLiteStore,
                          UnderstandingCheck as StoredUnderstanding, VerificationFinding as StoredFinding)
 from consent_loop import (EvaluationResult, FindingContext, UnderstandingStatus,
-                          create_check, evaluate_answer)
+                          create_check, evaluate_answer, evaluate_deduction_answer)
 from financial_intelligence import (CHARGE_CONCEPTS, Concept, detect_speech_ambiguities,
                                     interpret_financial_text)
+from financial_consequences import analyze_costs
+from cost_document_terms import calculation_terms, explicitly_paid_separately
+from evidence_lifecycle import (install_lifecycle, persist_temporary_lifecycle,
+                                remove_temporary_lifecycle_for_agreement, serialize_lifecycle_case)
+from portable_evidence import DEFAULT_SECTIONS, Section, build_evidence_package
 from revision import (ClauseEvidence as RevisionEvidence, DocumentTerm,
                       ReportedClaim, RevisionCategory, compare_revisions, compare_term_to_claim)
 from voice import model_status, transcribe_audio
@@ -104,6 +111,7 @@ class UnderstandingStartInput(BaseModel):
     case_id: str
     finding_id: str
     language: str = "hi-IN"
+    question_type: Literal["amount", "deduction"] = "amount"
 
 
 class UnderstandingAnswerInput(BaseModel):
@@ -168,6 +176,7 @@ temporary_checks: dict[str, dict[str, Any]] = {}
 temporary_evidence: dict[str, dict[str, StoredEvidence]] = {}
 
 
+@serialize_lifecycle_case
 def _remove_temporary_case(case_id: str) -> None:
     temporary_cases.pop(case_id, None)
     for document_id in [key for key, value in temporary_documents.items() if value["case_id"] == case_id]:
@@ -228,7 +237,8 @@ def _find_document(case_id: str, document_id: str) -> dict[str, Any] | None:
     return {"id": model.document_id, "case_id": case_id, "name": model.filename,
             "sha256": model.sha256, "pages": pages, "text": "\n".join(page.get("text", "") for page in pages),
             "version": model.version_number, "family_id": model.document_family_id,
-            "parent_document_id": model.parent_document_id, "source_document_type": model.source_document_type}
+            "parent_document_id": model.parent_document_id, "source_document_type": model.source_document_type,
+            "uploaded_at": model.uploaded_at}
 
 
 def _case_for_document(document_id: str) -> str | None:
@@ -321,6 +331,7 @@ def get_case(case_id: str) -> dict[str, Any]:
 
 
 @app.delete("/api/cases/{case_id}")
+@serialize_lifecycle_case
 def delete_case(case_id: str) -> dict[str, bool]:
     if case_id in temporary_cases:
         _remove_temporary_case(case_id)
@@ -329,6 +340,7 @@ def delete_case(case_id: str) -> dict[str, bool]:
 
 
 @app.post("/api/cases/{case_id}/save")
+@serialize_lifecycle_case
 def save_case(case_id: str) -> dict[str, Any]:
     state = temporary_cases.get(case_id)
     if state is None:
@@ -346,8 +358,10 @@ def save_case(case_id: str) -> dict[str, Any]:
                 filename=document["name"], page_count=len(document["pages"]),
                 version_number=document.get("version", 1), document_family_id=document.get("family_id", str(uuid.uuid4())),
                 parent_document_id=document.get("parent_document_id"), source_document_type=document.get("source_document_type", "loan_agreement"),
+                uploaded_at=document.get("uploaded_at", saved.created_at),
                 extracted_text=json.dumps(document["pages"], ensure_ascii=False))
             store.save_document(model, document.get("content"))
+        persist_temporary_lifecycle(store, case_id, state)
         for document_evidence in temporary_evidence.get(case_id, {}).values():
             for evidence in document_evidence.values():
                 store.save_evidence(evidence)
@@ -893,6 +907,8 @@ async def transcribe(file: UploadFile = File(...)) -> dict[str, Any]:
 async def upload_document(file: UploadFile = File(...), case_id: str | None = Form(None),
                          parent_document_id: str | None = Form(None),
                          source_document_type: str = Form("loan_agreement")) -> dict[str, Any]:
+    if source_document_type != "loan_agreement":
+        raise HTTPException(422, "Use the supporting document upload for this document type.")
     if file.content_type not in ALLOWED_TYPES:
         raise HTTPException(415, "Upload a PDF, JPEG, or PNG document.")
     data = await file.read(MAX_UPLOAD + 1)
@@ -940,7 +956,7 @@ async def upload_document(file: UploadFile = File(...), case_id: str | None = Fo
     record = {"id": doc_id, "case_id": case_id, "name": (file.filename or "agreement.pdf")[:120],
               "sha256": digest, "pages": pages, "text": text, "version": version, "family_id": family_id,
               "parent_document_id": parent_document_id, "source_document_type": source_document_type,
-              "content_type": file.content_type,
+              "content_type": file.content_type, "uploaded_at": datetime.now(timezone.utc),
               "content": data}
     if case_id in temporary_cases:
         temporary_documents[doc_id] = record
@@ -949,6 +965,7 @@ async def upload_document(file: UploadFile = File(...), case_id: str | None = Fo
         model = DocumentVersion(document_id=doc_id, case_id=case_id, document_family_id=family_id,
             version_number=version, sha256=digest, filename=record["name"], page_count=len(pages),
             parent_document_id=parent_document_id, source_document_type=source_document_type,
+            uploaded_at=record["uploaded_at"],
             extracted_text=json.dumps(pages, ensure_ascii=False))
         try:
             store.save_document(model, data)
@@ -999,6 +1016,11 @@ def _document_terms(doc: dict[str, Any]) -> list[DocumentTerm]:
         Concept.TAX: "tax", Concept.REFUND: "refund", Concept.SECURITY_DEPOSIT: "security_deposit",
         Concept.COLLATERAL: "collateral", Concept.GUARANTOR: "guarantor",
     }
+    qualified = re.compile(
+        r"\b(?:approximate(?:ly)?|estimated?|illustrative|representative|example|up to|at least|at most|between|"
+        r"range of|projected|may|might|indicative|subject to|about|around)\b|\d\s*(?:%|rupees)?\s+or\s+(?:INR\s*)?\d",
+        re.I,
+    )
     gathered: dict[str, list[DocumentTerm]] = {}
     for page in doc["pages"]:
         for line in page["text"].splitlines():
@@ -1011,6 +1033,8 @@ def _document_terms(doc: dict[str, Any]) -> list[DocumentTerm]:
                 value: Decimal | str | None = mention.value
                 unit = mention.unit or ("INR" if mention.concept in CHARGE_CONCEPTS else None)
                 condition = mention.condition
+                if not condition and key in {"net_disbursement", "disbursed_amount", "apr"} and qualified.search(line):
+                    condition = "The source qualifies this figure. Check the final amount and its applicability."
                 if mention.concept == Concept.INSURANCE_OBLIGATION:
                     obligation_values = {"mandatory": "required", "optional": "optional", "absent": "absent"}
                     value = obligation_values.get(mention.base_obligation)
@@ -1024,8 +1048,11 @@ def _document_terms(doc: dict[str, Any]) -> list[DocumentTerm]:
                 evidence = RevisionEvidence(document_id=doc["id"], document_hash=doc["sha256"],
                     page=page["page"], text=line.strip(), method=page.get("method", "pdf_text"))
                 confidence = max(0.0, min(1.0, float(page.get("quality", 1.0))))
+                collection = mention.collection_method
+                if mention.concept in CHARGE_CONCEPTS and not condition and explicitly_paid_separately(line.strip()):
+                    collection = "paid_separately"
                 gathered.setdefault(key, []).append(DocumentTerm(key=key, value=value, unit=unit,
-                    condition=condition, timing=mention.timing, collection_method=mention.collection_method,
+                    condition=condition, timing=mention.timing, collection_method=collection,
                     confidence=confidence, evidence=evidence))
     output = []
     for key, terms in gathered.items():
@@ -1240,9 +1267,27 @@ def start_understanding_check(payload: UnderstandingStartInput) -> dict[str, Any
     check = create_check(context, check_id=str(uuid.uuid4()), language=payload.language)
     if not finding.document_id:
         raise HTTPException(422, "This finding has no linked document version.")
+    if payload.question_type == "deduction":
+        if context.category not in {item.value for item in CHARGE_CONCEPTS}:
+            raise HTTPException(422, "A deduction question needs a charge finding.")
+        document = _find_document(payload.case_id, finding.document_id)
+        term = next((item for item in _document_terms(document) if item.key == context.category), None) if document else None
+        expected = "cannot_tell"
+        if term and term.evidence and term.confidence >= 0.75 and not term.condition and term.unit == "INR":
+            if term.value == Decimal(0) and term.timing not in {"not_upfront", "refunded_after_repayment"}:
+                expected = "no"
+            elif term.value is not None and term.collection_method == "deducted_from_disbursement":
+                expected = "yes"
+            elif term.collection_method == "paid_separately" or term.timing == "financed_in_loan":
+                expected = "no"
+        question = ("क्या लिखित शर्त बताती है कि यह शुल्क मिलने वाली रकम से कटेगा? हाँ, नहीं या पता नहीं चलता।"
+                    if payload.language.startswith("hi") else
+                    "Will this fee be deducted from the amount credited according to the agreement? Answer yes, no, or cannot tell.")
+        check = check.model_copy(update={"expected_value": expected, "question": question})
     stored = StoredUnderstanding(check_id=check.check_id, case_id=payload.case_id,
         finding_id=finding.finding_id, document_id=finding.document_id,
         asked_question=check.question, expected_understanding=check.expected_value or "",
+        question_type=payload.question_type,
         evaluation_result=UnderstandingStatus.NOT_CHECKED.value)
     if payload.case_id in temporary_cases:
         temporary_cases[payload.case_id]["checks"].append(stored)
@@ -1275,7 +1320,10 @@ def answer_understanding_check(payload: UnderstandingAnswerInput) -> dict[str, A
             finding, {claim.claim_id: claim for claim in _claims_for_case(payload.case_id)}):
         raise HTTPException(409, "The finding changed. Start a new understanding check.")
     context = _finding_context(payload.case_id, finding)
-    result = evaluate_answer(context, payload.answer, check_id=check.check_id)
+    if check.question_type == "deduction":
+        result = evaluate_deduction_answer(check.check_id, check.finding_id, check.expected_understanding, payload.answer)
+    else:
+        result = evaluate_answer(context, payload.answer, check_id=check.check_id)
     updated = check.model_copy(update={"actual_user_response": payload.answer,
         "response_transcript": payload.answer, "evaluation_result": result.status.value,
         "explanation": result.explanation, "invalidated": False})
@@ -1295,6 +1343,7 @@ def answer_understanding_check(payload: UnderstandingAnswerInput) -> dict[str, A
 
 
 @app.delete("/api/documents/{document_id}")
+@serialize_lifecycle_case
 def delete_document(document_id: str, case_id: str) -> dict[str, bool]:
     if case_id in temporary_cases:
         record = temporary_documents.get(document_id)
@@ -1303,6 +1352,7 @@ def delete_document(document_id: str, case_id: str) -> dict[str, bool]:
         existed = temporary_documents.pop(document_id, None) is not None
         temporary_evidence.get(case_id, {}).pop(document_id, None)
         entry = temporary_cases[case_id]
+        remove_temporary_lifecycle_for_agreement(entry, document_id)
         entry["findings"] = [item for item in entry["findings"] if item.document_id != document_id]
         entry["checks"] = [item for item in entry["checks"] if item.document_id != document_id]
         entry["revisions"] = [item for item in entry["revisions"]
@@ -1346,4 +1396,55 @@ def get_document_file(document_id: str, case_id: str) -> Response:
     return Response(content=content, media_type=media_type,
                     headers={"Content-Disposition": "inline", "X-Content-Type-Options": "nosniff",
                              "Cache-Control": "no-store"})
+
+
+class ScenarioInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    processing_fee: str | None = Field(default=None, max_length=22)
+    collection: Literal["deducted_from_disbursement", "paid_separately", "financed_in_loan", "not_upfront"] | None = None
+    insurance: Literal["optional", "required"] | None = None
+
+
+def _case_costs(case_id: str, scenario: dict[str, str] | None = None) -> dict[str, Any]:
+    case = _get_case(case_id)
+    if not case:
+        raise HTTPException(404, "Case not found.")
+    document = _find_document(case_id, case.active_document_id) if case.active_document_id else None
+    try:
+        costs = analyze_costs(calculation_terms(document, _document_terms(document)) if document else [], scenario)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {**costs, "agreement": ({"id": document["id"], "name": document["name"],
+        "version": document["version"], "sha256": document["sha256"]} if document else None)}
+
+
+@app.get("/api/cases/{case_id}/costs")
+def get_costs(case_id: str) -> dict[str, Any]:
+    return _case_costs(case_id)
+
+
+@app.post("/api/cases/{case_id}/scenarios")
+def calculate_scenario(case_id: str, payload: ScenarioInput) -> dict[str, Any]:
+    changes = payload.model_dump(exclude_none=True)
+    if not changes:
+        raise HTTPException(422, "Enter a hypothetical fee, fee collection method or insurance condition.")
+    return _case_costs(case_id, changes)
+
+
+lifecycle_snapshot = install_lifecycle(app, sys.modules[__name__])
+
+
+@app.get("/api/cases/{case_id}/evidence-package")
+@serialize_lifecycle_case
+def export_case_evidence(case_id: str, include: list[Section] | None = Query(default=None)) -> Response:
+    sections = include or DEFAULT_SECTIONS
+    snapshot = get_case(case_id)
+    lifecycle = lifecycle_snapshot(case_id) if {"documents", "findings", "clarifications"}.intersection(sections) else {}
+    costs = get_costs(case_id) if "costs" in sections else {}
+    payload, digest = build_evidence_package(sections, snapshot, lifecycle, costs, APP_VERSION)
+    return Response(content=payload, media_type="application/json", headers={
+        "Content-Disposition": 'attachment; filename="vaadacheck-evidence.json"',
+        "X-Vaada-Evidence-SHA256": digest, "Cache-Control": "no-store",
+    })
 

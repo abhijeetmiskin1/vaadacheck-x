@@ -10,7 +10,7 @@ ARG VAADACHECK_APP_VERSION=1.0.0-rc.3-voiceguide-2.1
 ARG VAADACHECK_SOURCE_COMMIT=unknown
 ENV VAADACHECK_APP_VERSION=${VAADACHECK_APP_VERSION} VAADACHECK_SOURCE_COMMIT=${VAADACHECK_SOURCE_COMMIT}
 LABEL org.opencontainers.image.version=${VAADACHECK_APP_VERSION} org.opencontainers.image.revision=${VAADACHECK_SOURCE_COMMIT}
-COPY main.py voice.py persistence.py revision.py consent_loop.py financial_intelligence.py .
+COPY main.py voice.py persistence.py revision.py consent_loop.py financial_intelligence.py financial_consequences.py cost_document_terms.py evidence_lifecycle.py portable_evidence.py .
 RUN python -c "from voice import MODEL_PATH, verify_model_assets; verify_model_assets(MODEL_PATH)"
 RUN python -c "import hashlib,pathlib; root=pathlib.Path('/app'); files=sorted([p for p in root.iterdir() if p.is_file() and p.name not in {'BUILD_ID'}]); h=hashlib.sha256(); [h.update(p.name.encode()+b'\\0'+p.read_bytes()) for p in files]; pathlib.Path('/app/BUILD_ID').write_text('sha256:'+h.hexdigest()+'\\n')"
 

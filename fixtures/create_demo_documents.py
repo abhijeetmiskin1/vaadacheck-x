@@ -130,9 +130,6 @@ VERSIONS = {
     ],
 }
 
-for filename, lines in VERSIONS.items():
-    (ROOT / filename).write_bytes(make_pdf(lines))
-
 CAMERA_PAGES = [
     [
         "FICTIONAL CAMERA ACCEPTANCE — NOT A REAL OFFER",
@@ -151,4 +148,50 @@ CAMERA_PAGES = [
         "No real lender, borrower, or financial offer is represented.",
     ],
 ]
-(ROOT / "fictional-camera-agreement-v1.pdf").write_bytes(make_multi_page_pdf(CAMERA_PAGES))
+
+LIFECYCLE_DOCUMENTS = {
+    "fictional-lifecycle-agreement-v1.pdf": [
+        "FICTIONAL DEMONSTRATION DOCUMENT",
+        "SAMPLE LOAN AGREEMENT | Version 1",
+        "Loan principal: INR 100000.",
+        "Processing fee: INR 3000.",
+        "Credit life insurance is mandatory.",
+    ],
+    "fictional-lifecycle-agreement-v2.pdf": [
+        "FICTIONAL DEMONSTRATION DOCUMENT",
+        "SAMPLE LOAN AGREEMENT | Version 2",
+        "Loan principal: INR 100000.",
+        "Processing fee: INR 0.",
+        "Administration fee: INR 500, paid separately upfront.",
+        "Credit life insurance is mandatory.",
+        "Net disbursement: INR 100000.",
+    ],
+    "fictional-lifecycle-disclosure.pdf": [
+        "FICTIONAL DEMONSTRATION DOCUMENT",
+        "SAMPLE KEY FACTS STATEMENT",
+        "Loan principal: INR 100000.",
+        "Processing fee: INR 0.",
+        "Credit life insurance is optional.",
+    ],
+    "fictional-lifecycle-disbursement.pdf": [
+        "FICTIONAL DEMONSTRATION DOCUMENT",
+        "SAMPLE DISBURSEMENT RECEIPT",
+        "Net disbursement: INR 97000.",
+    ],
+    "fictional-lifecycle-amortization.pdf": [
+        "FICTIONAL DEMONSTRATION DOCUMENT",
+        "SAMPLE FINANCIAL SCHEDULE",
+        "Gross disbursement before deductions: INR 100000.",
+        "Total of all disbursement deductions: INR 3000.",
+        "Principal used to calculate installments: INR 100000.",
+        "Nominal annual interest rate: 12%.",
+        "Repayment duration: 12 months.",
+        "Repayment schedule: fixed-rate, equal monthly reducing balance; starts month 1; no grace or balloon.",
+    ],
+}
+
+
+if __name__ == "__main__":
+    for filename, lines in (VERSIONS | LIFECYCLE_DOCUMENTS).items():
+        (ROOT / filename).write_bytes(make_pdf(lines))
+    (ROOT / "fictional-camera-agreement-v1.pdf").write_bytes(make_multi_page_pdf(CAMERA_PAGES))

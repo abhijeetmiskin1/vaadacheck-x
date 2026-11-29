@@ -1,8 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowDown, ArrowUpRight, AudioLines, Camera, Check, ChevronDown, ChevronRight, CircleAlert, Clipboard, Download, FileText, Info, Mic, Send, ShieldCheck, Square, Trash2, Upload, Volume2 } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, AudioLines, Calculator, Camera, Check, ChevronDown, ChevronRight, CircleAlert, Clipboard, Download, FileText, History, Info, Mic, Send, ShieldCheck, Square, Trash2, Upload, Volume2 } from 'lucide-react';
 import './style.css';
 import DocumentCapture from './DocumentCapture';
+import { CostPanel, LifecyclePanel } from './CaseRecords';
+import { EvidencePackage } from './EvidencePackage';
+import { describeCosts, describeLifecycle } from './caseDetails';
+import { useCaseDetails } from './useCaseDetails';
 import { deriveVoiceStage, guideVoice, requestedReplyLanguage, type VoiceGuideContext } from './voiceguide';
 import { chooseLocalVoice, localVoices, SpeechOutputController, type SpeechPhase } from './speechController';
 import { formatFinancialSpeech } from './financialSpeech';
@@ -18,6 +22,9 @@ type CapabilityReport={app_version?:string;verification_engine_version?:string;s
 const API='';
 const labels:Record<string,string>={principal:'Loan amount',processing_fee:'Processing fee',administration_fee:'Administration fee',insurance:'Insurance',interest_rate:'Interest rate',reported_promise:'Reported promise'};
 const amountFormat=new Intl.NumberFormat('en-IN');
+const chargeFindingCategories=new Set(['processing_fee','documentation_fee','administration_fee','platform_fee','service_charge',
+  'insurance_premium','late_payment_charge','foreclosure_charge','prepayment_charge','penalty','tax','security_deposit']);
+const deductionCheckStatuses=new Set(['CONTRADICTED','AMBIGUOUS','CONDITIONAL','ADDITIONAL_TERM']);
 
 function displayTerm(value:string|null|undefined,unit:string|null|undefined,fallback='No clear value'){
   if(value==null)return fallback;
@@ -62,6 +69,15 @@ function App(){
   const guideLog=useRef<HTMLDivElement>(null);
   const followGuide=useRef(true);
   const inputRef=useRef<HTMLInputElement>(null); const caseIdRef=useRef(''); const caseSwitchEpoch=useRef(0);
+  const {costs,lifecycle,scenario,supporting,clarification,resetVersion,resetDetails,loadCosts,loadLifecycle,runScenario,attachSupporting,changeClarification}=useCaseDetails(caseIdRef,caseSwitchEpoch);
+  const detailScopeReady=!!caseId&&caseIdRef.current===caseId;
+  const detailCaseEpoch=caseSwitchEpoch.current;
+  useEffect(()=>{
+    if(!detailScopeReady)return;
+    if(doc?.id)void loadCosts(caseId);
+    void loadLifecycle(caseId);
+  },[detailScopeReady,caseId,doc?.id,loadCosts,loadLifecycle]);
+
   const recorderRef=useRef<MediaRecorder|null>(null); const audioAcquisition=useRef<AbortController|null>(null); const recordingSession=useRef(new RecordingSession()); const voicePurpose=useRef<'promise'|'answer'|'navigation'|'guide'>('promise');
   const promptCategory=useRef<string>(); const correctionCategory=useRef<string>(); const guideRun=useRef(0); const guideSpeechPaused=useRef(false);
   const pendingConfirmation=useRef<string|null>(null);
@@ -184,7 +200,7 @@ function App(){
       if(current()){setBusy('');setError('Microphone recording could not start. You can type your words instead.');}
     }
   }
-  async function upload(file?:File):Promise<boolean>{if(!file||!caseId||caseIdRef.current!==caseId||busy||listening)return false;const requestCaseId=caseId, epoch=caseSwitchEpoch.current;const parentDocumentId=doc?.id;setBusy('Reading your agreement');setError('');try{const form=new FormData();form.append('file',file);form.append('case_id',requestCaseId);if(parentDocumentId)form.append('parent_document_id',parentDocumentId);const r=await fetch(`${API}/api/documents`,{method:'POST',body:form});const d=await r.json();if(!r.ok)throw new Error(d.detail||'Document could not be read.');if((caseIdRef.current!==requestCaseId||caseSwitchEpoch.current!==epoch))return false;if(d.duplicate&&d.id===parentDocumentId){addGuideMessage('assistant','This file is identical to the current agreement. Your findings and understanding check are still available.');return true;}setDoc(d);setSelectedEvidencePage(null);setSelectedFinding('');setFindings([]);setUnderstanding('');setUnderstandingStatus('');setAnswer('');const changes=d.revision?.changes||[];setRevisionChanges(changes);setRevisionSummary(changes.length?describeRevision(changes):'');setQuestion('');setCheckId('');if(changes.length)setUnderstanding('A new version was compared with the previous agreement. Review the changed terms before continuing.');addGuideMessage('assistant',changes.length?`The new document was read. ${describeRevision(changes)}`:`The document was read: ${d.name}, ${d.pages.length} ${d.pages.length===1?'page':'pages'}.`,!promisesConfirmed);if(promisesConfirmed)await verifyDocument(d.id,requestCaseId);return true;}catch(e){if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch){setError(String(e));addGuideMessage('assistant','I could not read that document. Your current case remains available; try another file or capture again.');}return false;}finally{if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch){setBusy('');if(inputRef.current)inputRef.current.value='';}} }
+  async function upload(file?:File):Promise<boolean>{if(!file||!caseId||caseIdRef.current!==caseId||busy||listening)return false;const requestCaseId=caseId, epoch=caseSwitchEpoch.current;const parentDocumentId=doc?.id;setBusy('Reading your agreement');setError('');try{const form=new FormData();form.append('file',file);form.append('case_id',requestCaseId);if(parentDocumentId)form.append('parent_document_id',parentDocumentId);const r=await fetch(`${API}/api/documents`,{method:'POST',body:form});const d=await r.json();if(!r.ok)throw new Error(d.detail||'Document could not be read.');if((caseIdRef.current!==requestCaseId||caseSwitchEpoch.current!==epoch))return false;if(d.duplicate&&d.id===parentDocumentId){addGuideMessage('assistant','This file is identical to the current agreement. Your findings and understanding check are still available.');return true;}resetDetails();setDoc(d);setSelectedEvidencePage(null);setSelectedFinding('');setFindings([]);setUnderstanding('');setUnderstandingStatus('');setAnswer('');const changes=d.revision?.changes||[];setRevisionChanges(changes);setRevisionSummary(changes.length?describeRevision(changes):'');setQuestion('');setCheckId('');if(changes.length)setUnderstanding('A new version was compared with the previous agreement. Review the changed terms before continuing.');addGuideMessage('assistant',changes.length?`The new document was read. ${describeRevision(changes)}`:`The document was read: ${d.name}, ${d.pages.length} ${d.pages.length===1?'page':'pages'}.`,!promisesConfirmed);if(promisesConfirmed)await verifyDocument(d.id,requestCaseId);return true;}catch(e){if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch){setError(String(e));addGuideMessage('assistant','I could not read that document. Your current case remains available; try another file or capture again.');}return false;}finally{if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch){setBusy('');if(inputRef.current)inputRef.current.value='';}} }
   async function verifyDocument(documentId:string,requestCaseId:string):Promise<boolean>{if(!documentId||!claims.length||!promisesConfirmed||caseIdRef.current!==requestCaseId)return false;const epoch=caseSwitchEpoch.current;setBusy('Comparing promises with evidence');setError('');try{const r=await fetch(`${API}/api/verify`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case_id:requestCaseId,document_id:documentId,promises:claims})});const d=await r.json();if(!r.ok)throw new Error(d.detail||'Could not compare these terms.');if((caseIdRef.current!==requestCaseId||caseSwitchEpoch.current!==epoch))return false;setFindings(d.findings);const all=d.findings as Finding[];const relevant=all.filter(f=>f.status!=='MATCHED');const summary=(relevant.length?relevant:all).slice(0,2).map(f=>describeFinding(f,speechLanguage)).join(' ');addGuideMessage('assistant',summary||(speechLanguage==='hi'?'तुलना में कोई निष्कर्ष नहीं मिला।':'The comparison returned no findings.'),true);return true;}catch(e){if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch){setError(String(e));addGuideMessage('assistant','The document was read, but verification did not complete. Please try the compare action again.');}return false;}finally{if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch)setBusy('');}}
   async function verify(){if(!doc||!claims.length||!promisesConfirmed)return;await verifyDocument(doc.id,caseId);}
   function updateClaim(id:string,value:string){setClaims(old=>old.map(c=>c.id===id?{...c,value,confirmed:false,ambiguity_indicators:value.trim()?[]:c.ambiguity_indicators,candidate_interpretation:value.trim()?undefined:c.candidate_interpretation}:c));setConfirmation(null);setPromisesConfirmed(false);setFindings([]);setUnderstanding('');setUnderstandingStatus('');setQuestion('');setCheckId('');}
@@ -192,6 +208,7 @@ function App(){
   async function confirmPromises():Promise<boolean>{const selected=claims.filter(c=>c.selected!==false);if(!caseId||caseIdRef.current!==caseId||!selected.length){setError('Select at least one reported promise to confirm.');return false;}if(selected.some(c=>c.ambiguity_indicators?.length)){setError('Review and correct every unclear financial value before confirming.');return false;}const requestCaseId=caseId, epoch=caseSwitchEpoch.current;setBusy('Saving your confirmed promises');setError('');try{const updated=await fetch(`${API}/api/claims`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({case_id:requestCaseId,claims:selected.map(c=>({claim_id:c.id,normalized_value:c.value,expected_revision:c.revision||1}))})});const updatedBody=await updated.json();if(!updated.ok)throw new Error(updatedBody.detail||'Could not save the corrected values.');if((caseIdRef.current!==requestCaseId||caseSwitchEpoch.current!==epoch))return false;const currentClaims=(updatedBody.claims||[]).map((c:Record<string,any>)=>({id:c.claim_id,revision:c.revision_number}));const returnedRevisionMap=Object.fromEntries(currentClaims.map((c:{id:string;revision:number})=>[c.id,c.revision]));const revisionMap=Object.fromEntries(claims.map(c=>[c.id,returnedRevisionMap[c.id]||c.revision||1]));const confirmation=await fetch(`${API}/api/claims/confirm`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case_id:requestCaseId,claim_ids:selected.map(c=>c.id),claim_revisions:revisionMap})});const confirmationBody=await confirmation.json();if(!confirmation.ok)throw new Error(confirmationBody.detail||'Could not confirm the extracted promises.');if((caseIdRef.current!==requestCaseId||caseSwitchEpoch.current!==epoch))return false;const confirmedIds=new Set(selected.map(c=>c.id));setPromisesConfirmed(true);setConfirmation(null);setClaims(old=>old.map(c=>({...c,confirmed:confirmedIds.has(c.id),revision:revisionMap[c.id]||c.revision})));return true;}catch(e){if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch)setError(String(e));return false;}finally{if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch)setBusy('');}}
   async function saveCurrentCase(){if(!caseId||caseIdRef.current!==caseId)return;const epoch=caseSwitchEpoch.current;try{const r=await fetch(`${API}/api/cases/${caseId}/save`,{method:'POST'});if(!r.ok)throw new Error('The case could not be saved locally.');if(epoch!==caseSwitchEpoch.current)return;setCaseSaved(true);await refreshSavedCases();}catch(e){setError(String(e));}}
   function resetGuide(){
+    resetDetails();
     ++guideRun.current;guideSpeechPaused.current=false;promptCategory.current=undefined;correctionCategory.current=undefined;
     cancelSpeech();cancelRecording();setCameraOpen(false);setGuideMessages([]);setGuideInput('');setConfirmation(null);setTranscriptNeedsReview(false);
     setLastSpeechMessage('');lastGuideMessage.current='';setSpeechDetail('');setReceiptMessage('');setGuidedSession(false);setGuidePaused(false);
@@ -247,11 +264,11 @@ function App(){
       const r=await fetch(`${API}/api/documents/${doc.id}?case_id=${encodeURIComponent(caseId)}`,{method:'DELETE'});
       if(epoch!==caseSwitchEpoch.current)return;
       if(!r.ok)throw new Error('Could not remove the agreement.');
-      setDoc(null);setSelectedEvidencePage(null);setSelectedFinding('');setFindings([]);setRevisionChanges([]);setRevisionSummary('');setUnderstanding('');setUnderstandingStatus('');setQuestion('');setCheckId('');setAnswer('');
+      resetDetails();setDoc(null);setSelectedEvidencePage(null);setSelectedFinding('');setFindings([]);setRevisionChanges([]);setRevisionSummary('');setUnderstanding('');setUnderstandingStatus('');setQuestion('');setCheckId('');setAnswer('');
     }catch(e){if(epoch===caseSwitchEpoch.current)setError(String(e));}
     finally{if(epoch===caseSwitchEpoch.current)setBusy('');}
   }
-  async function ask(findingId=selectedFinding){const unresolved=findings.filter(f=>['CONTRADICTED','AMBIGUOUS','CONDITIONAL','ADDITIONAL_TERM','NOT_FOUND'].includes(f.status));const item=unresolved.find(f=>f.finding_id===findingId)||unresolved[0];if(!item){setError('There is no unresolved finding to check yet.');return false;}const requestCaseId=caseId,epoch=caseSwitchEpoch.current;setBusy('Preparing an understanding check');setError('');try{const r=await fetch(`${API}/api/understanding/start`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case_id:requestCaseId,finding_id:item.finding_id,language:speechLanguage==='hi'?'hi-IN':'en'})});const d=await r.json();if(!r.ok)throw new Error(d.detail||'Could not start the understanding check.');if((caseIdRef.current!==requestCaseId||caseSwitchEpoch.current!==epoch))return;setSelectedFinding(item.finding_id);setCheckId(d.check_id);setQuestion(d.question);addGuideMessage('assistant',d.question,true);setUnderstanding('');setUnderstandingStatus('');setAnswer('');return true;}catch(e){if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch)setError(String(e));return false;}finally{if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch)setBusy('');}}
+  async function ask(findingId=selectedFinding,questionType?:'deduction'){const unresolved=findings.filter(f=>['CONTRADICTED','AMBIGUOUS','CONDITIONAL','ADDITIONAL_TERM','NOT_FOUND'].includes(f.status));const item=unresolved.find(f=>f.finding_id===findingId)||unresolved[0];if(!item){setError('There is no unresolved finding to check yet.');return false;}const requestCaseId=caseId,epoch=caseSwitchEpoch.current;setBusy('Preparing an understanding check');setError('');try{const r=await fetch(`${API}/api/understanding/start`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case_id:requestCaseId,finding_id:item.finding_id,language:speechLanguage==='hi'?'hi-IN':'en',question_type:questionType})});const d=await r.json();if(!r.ok)throw new Error(d.detail||'Could not start the understanding check.');if((caseIdRef.current!==requestCaseId||caseSwitchEpoch.current!==epoch))return;setSelectedFinding(item.finding_id);setCheckId(d.check_id);setQuestion(d.question);addGuideMessage('assistant',d.question,true);setUnderstanding('');setUnderstandingStatus('');setAnswer('');return true;}catch(e){if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch)setError(String(e));return false;}finally{if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch)setBusy('');}}
   async function assess(text=answer){setAnswer(text);if(!checkId)return;const requestCaseId=caseId,epoch=caseSwitchEpoch.current;const requestCheckId=checkId;setBusy('Checking your explanation');setError('');try{const r=await fetch(`${API}/api/understanding/answer`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case_id:requestCaseId,check_id:requestCheckId,answer:text})});const d=await r.json();if(!r.ok)throw new Error(d.detail||'Could not evaluate your explanation.');if((caseIdRef.current!==requestCaseId||caseSwitchEpoch.current!==epoch))return;const labels:Record<string,string>={UNDERSTOOD:'Understanding checked',MISUNDERSTOOD:'Needs another explanation',UNCERTAIN:'Answer unclear',DECLINED_TO_ANSWER:'No answer provided',NOT_CHECKED:'Not checked',INVALIDATED_BY_REVISION:'Check needs to be repeated'};const statusLabel=labels[d.status]||'Understanding check complete';setUnderstandingStatus(statusLabel);const explanation=`${statusLabel}. ${d.explanation}${d.finding_resolved===false?' The written agreement finding remains open; understanding does not resolve that discrepancy.':''}`;setUnderstanding(explanation);addGuideMessage('assistant',explanation,true);}catch(e){if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch)setError(String(e));}finally{if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch)setBusy('');}}
   function navigateToFinding(text:string){const normalized=text.toLowerCase();const keywords:Record<string,string[]>={processing_fee:['processing fee','fee','charge','फीस','शुल्क'],insurance:['insurance','बीमा'],interest_rate:['interest','rate','ब्याज'],principal:['loan amount','principal','loan','लोन','राशि']};let target=findings.find(item=>keywords[item.category]?.some(word=>normalized.includes(word)));if(!target&&/(next|अगला|आगे)/i.test(text)){target=findings.find(item=>item.status!=='MATCHED')||findings[0];}if(!target){say('Please name a term, such as processing fee or insurance.');return;}const element=document.querySelector(`[data-finding-id="${target.finding_id}"]`);element?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});if(target.evidence)jumpToEvidence(target.evidence.page);say(`${labels[target.category]||target.category}. ${target.explanation}${target.evidence?` Page ${target.evidence.page} says: ${target.evidence.text}`:''} The page text is highlighted below. Open the original document if you need to inspect its layout.`);}
   function describeRevision(changes:RevisionChange[]){const resolved=changes.filter(c=>c.category==='RESOLVED').map(c=>labels[c.key]||c.key);const remaining=changes.filter(c=>c.current_conflicted_with_promise).map(c=>labels[c.key]||c.key);const additional=changes.filter(c=>c.category==='NEW_ADDITIONAL_TERM').map(c=>labels[c.key]||c.key.replace(/_/g,' '));const parts=[];if(resolved.length)parts.push(`${resolved.join(' and ')} ${resolved.length===1?'discrepancy has':'discrepancies have'} been resolved.`);if(remaining.length)parts.push(`${remaining.join(' and ')} ${remaining.length===1?'still differs':'still differ'} from what you reported.`);if(additional.length)parts.push(`A new term appears: ${additional.join(', ')}.`);return parts.join(' ')||'The compared written terms are unchanged.';}
@@ -265,7 +282,37 @@ function App(){
       evidence?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});
     });
   }
-  function originalDocumentUrl(page:number){return doc?`${API}/api/documents/${encodeURIComponent(doc.id)}/file?case_id=${encodeURIComponent(caseId)}#page=${page}`:'#';}
+  function originalDocumentUrl(page:number){return caseAgreementUrl(doc?.id,page)??'#';}
+  function caseAgreementUrl(documentId?:string|null,page?:number){
+    if(!documentId||!detailScopeReady)return undefined;
+    const url=`${API}/api/documents/${encodeURIComponent(documentId)}/file?case_id=${encodeURIComponent(caseId)}`;
+    return page?`${url}#page=${page}`:url;
+  }
+  function supportingDocumentUrl(documentId:string,page?:number){
+    const url=`${API}/api/cases/${encodeURIComponent(caseId)}/supporting-documents/${encodeURIComponent(documentId)}/file`;
+    return page?`${url}#page=${page}`:url;
+  }
+  function clarificationExportUrl(id:string){
+    return `${API}/api/cases/${encodeURIComponent(caseId)}/clarifications/${encodeURIComponent(id)}/export`;
+  }
+  async function startClarification(issueId:string){
+    if(lifecycle.data?.clarifications?.some(record=>record.issue_id===issueId)||await changeClarification(caseId,{issue_id:issueId}))
+      showCaseRecord('clarification-requests','documents-timeline-title');
+  }
+  function showCaseRecord(id:string,fallbackId=id){
+    const caseEpoch=caseSwitchEpoch.current;
+    const session=guideRun.current;
+    requestAnimationFrame(()=>{
+      if(caseIdRef.current!==caseId||caseSwitchEpoch.current!==caseEpoch||guideRun.current!==session)return;
+      const target=document.getElementById(id)||document.getElementById(fallbackId);
+      if(target instanceof HTMLDetailsElement){
+        target.open=true;
+        target.querySelector('summary')?.focus();
+      }else{
+        target?.focus();
+      }
+    });
+  }
   function downloadReceipt(){const blob=new Blob([receiptText()],{type:'text/plain;charset=utf-8'});const url=URL.createObjectURL(blob);const anchor=document.createElement('a');anchor.href=url;anchor.download=`vaadacheck-receipt-${caseId.slice(0,8)||'case'}.txt`;anchor.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);setReceiptMessage('Text receipt downloaded.');}
   function receiptText(){const lines:string[]=[];if(claims.length)lines.push(`What you reported: ${claims.map(c=>`${labels[c.category]||c.category}, ${c.value??'value needs review'} ${c.unit==='INR'?'rupees':c.unit==='percent'?'percent':''}`.trim()).join('; ')}.`);if(doc)lines.push(`Document reviewed: ${doc.name}.`);if(findings.length){lines.push('Comparison results:');for(const f of findings){lines.push(`${labels[f.category]||f.category}: ${statusText[f.status]||f.status}. ${f.explanation}${f.evidence?` Page ${f.evidence.page} says: ${f.evidence.text}`:''}`);}}else if(doc&&claims.length)lines.push('The comparison has not been run for the current document.');if(revisionChanges.length)lines.push(`Agreement revision: ${revisionSummary}`);if(understandingStatus)lines.push(`Understanding check: ${understandingStatus}. ${understanding}`);const questions=findings.filter(f=>['CONTRADICTED','AMBIGUOUS','CONDITIONAL','NOT_FOUND'].includes(f.status)).map(f=>labels[f.category]||f.category);const newTerms=revisionChanges.filter(c=>c.category==='NEW_ADDITIONAL_TERM').map(c=>labels[c.key]||c.key.replace(/_/g,' '));if(questions.length)lines.push(`Before agreeing, ask for written clarification about ${questions.join(', ')}.`);if(newTerms.length)lines.push(`Ask the lender whether the new ${newTerms.join(', ')} term is mandatory and how it changes the amount paid to you.`);return lines.join('\n');}
   async function copyReceipt(){try{await navigator.clipboard.writeText(receiptText());setReceiptMessage('Summary copied.');}catch{setReceiptMessage('Copy is unavailable here. Use Download .txt or read the summary aloud.');}}
@@ -300,7 +347,8 @@ function App(){
     const context:VoiceGuideContext={claims,promisesConfirmed,document:doc,findings,question,revision:revisionChanges,busy,listening,selectedFinding,promptedCategory:promptCategory.current,pendingConfirmation:pendingConfirmation.current!==null};
     const result=guideVoice(text,context);
     const action=result.action;
-    const replyLanguage=result.intent==='explain'?requestedReplyLanguage(text)||speechLanguage:speechLanguage;
+    const changesReplyLanguage=['explain','costs','scenario','lifecycle','supporting_document'].includes(result.intent);
+    const replyLanguage=changesReplyLanguage?requestedReplyLanguage(text)||speechLanguage:speechLanguage;
     if(replyLanguage!==speechLanguage)setSpeechLanguage(replyLanguage);
     let response=result.response;
     promptCategory.current=undefined;
@@ -355,6 +403,32 @@ function App(){
           }
         }
       }
+    }
+    else if(action.type==='review_costs'){
+      const data=doc?(costs.data&&!costs.error?costs.data:await loadCosts(caseId)):null;
+      if(!current())return;
+      const target=action.topic?`cost-${action.topic}`:'costs-title';
+      showCaseRecord(target,'costs-title');
+      response=data?describeCosts(data,action.topic,replyLanguage)
+        :doc?(replyLanguage==='hi'?'लागत का प्रमाण अभी नहीं खुल सका। फिर से कोशिश करें।':'The cost evidence could not be loaded. Try again in Costs and consequences.')
+        :(replyLanguage==='hi'?'लागत देखने के लिए पहले लिखित समझौता जोड़ें।':'Add the written agreement to check its costs.');
+    }
+    else if(action.type==='open_cost_scenario'){
+      showCaseRecord('cost-scenario','costs-title');
+      response=doc?(replyLanguage==='hi'?'जिन धारणाओं को जाँचना है, उन्हें चुनें। फिर परिदृश्य की गणना करें।':'Choose the assumptions you want to test, then select Calculate scenario.')
+        :(replyLanguage==='hi'?'परिदृश्य जाँचने के लिए पहले समझौता जोड़ें।':'Add an agreement before testing a scenario.');
+    }
+    else if(action.type==='review_document_lifecycle'){
+      const data=lifecycle.data&&!lifecycle.error?lifecycle.data:await loadLifecycle(caseId);
+      if(!current())return;
+      showCaseRecord('documents-timeline-title');
+      response=data?describeLifecycle(data,replyLanguage)
+        :(replyLanguage==='hi'?'समयरेखा अभी नहीं खुल सकी। फिर से कोशिश करें।':'The document timeline could not be loaded. Try again in Documents and timeline.');
+    }
+    else if(action.type==='offer_supporting_document'){
+      showCaseRecord('add-supporting-document','documents-timeline-title');
+      response=doc?(replyLanguage==='hi'?'दस्तावेज़ का प्रकार और समझौते से उसका संबंध चुनें। फिर फ़ाइल चुनकर पुष्टि करें।':'Choose the document type and its relationship to the agreement. Then choose the file and confirm.')
+        :(replyLanguage==='hi'?'सहायक दस्तावेज़ जोड़ने के लिए पहले समझौता जोड़ें।':'Add an agreement to attach a supporting document.');
     }
     else if(result.intent==='choose_upload')response='Tap “Choose agreement file” to upload it to this case.';
     else if(result.intent==='choose_camera'){
@@ -580,10 +654,12 @@ function App(){
       </div>
     </section>
     {cameraOpen&&<DocumentCapture onCancel={()=>setCameraOpen(false)} onComplete={file=>{setCameraOpen(false);void upload(file);}} onSpeak={text=>addGuideMessage('assistant',text,true)}/>}
-    <nav className="path" aria-label="Verification steps">
+    <nav className="path" aria-label="Case sections">
       <a className="path-step" href="#promised" aria-current={step==='promised'?'step':undefined}><span className="path-icon"><AudioLines size={17} aria-hidden="true"/></span><span>What was promised</span><ArrowUpRight size={15} aria-hidden="true"/></a>
       <a className="path-step" href="#written" aria-current={step==='written'?'step':undefined}><span className="path-icon"><FileText size={17} aria-hidden="true"/></span><span>What is written</span><ArrowUpRight size={15} aria-hidden="true"/></a>
       <a className="path-step" href="#understanding" aria-current={step==='understanding'?'step':undefined}><span className="path-icon"><Check size={17} aria-hidden="true"/></span><span>What is understood</span><ArrowUpRight size={15} aria-hidden="true"/></a>
+      <a className="path-step path-record" href="#costs"><span className="path-icon"><Calculator size={17} aria-hidden="true"/></span><span>Costs and consequences</span><ArrowUpRight size={15} aria-hidden="true"/></a>
+      <a className="path-step path-record" href="#documents-timeline"><span className="path-icon"><History size={17} aria-hidden="true"/></span><span>Documents and timeline</span><ArrowUpRight size={15} aria-hidden="true"/></a>
     </nav>
     <section className="workspace" id="workflow" tabIndex={-1} aria-label="Verification workflow">
       <div className="column">
@@ -605,6 +681,16 @@ function App(){
         {doc&&<article className="panel preview-panel"><div className="section-title"><div><h2>Document text</h2><p className="helper">Extracted text from the current agreement</p></div><span className="page-tag">{doc.pages.length} {doc.pages.length===1?'page':'pages'}</span></div><div className="document-text">{doc.pages.map(page=><div className={`doc-page ${selectedEvidencePage===page.page?'selected-evidence-page':''}`} id={`document-page-${page.page}`} tabIndex={-1} key={page.page}><span>Page {page.page} · {page.method==='ocr'?`local OCR · ${Math.round((page.quality||0)*100)}% confidence`:page.method==='unreadable'?'unreadable':'PDF text'}</span><p>{page.text||'No readable text. Retake this page in a clearer copy of the agreement.'}</p></div>)}</div></article>}
       </div>
     </section>
+    <CostPanel key={`costs-${resetVersion}`} agreement={detailScopeReady?doc:null} costs={costs} scenario={scenario} disabled={!!busy||listening||!detailScopeReady}
+      agreementLink={caseAgreementUrl} reload={()=>void loadCosts(caseId)} runScenario={input=>void runScenario(caseId,input)}/>
+    <LifecyclePanel key={`lifecycle-${resetVersion}`} agreement={detailScopeReady?doc:null} lifecycle={lifecycle}
+      supporting={supporting} clarification={clarification} disabled={!!busy||listening||!detailScopeReady}
+      agreementLink={caseAgreementUrl} supportingLink={supportingDocumentUrl} reload={()=>void loadLifecycle(caseId)}
+      attach={input=>doc&&detailScopeReady?attachSupporting(caseId,doc.id,input):Promise.resolve(false)}
+      seedClarification={issueId=>void startClarification(issueId)}
+      changeClarification={(id,event)=>changeClarification(caseId,event,id)} clarificationExport={clarificationExportUrl}>
+      {detailScopeReady&&<EvidencePackage caseId={caseId} isCurrent={()=>caseIdRef.current===caseId&&caseSwitchEpoch.current===detailCaseEpoch}/>}
+    </LifecyclePanel>
     {revisionChanges.length>0&&<section className="revision-panel panel" aria-labelledby="revision-title">
       <div className="section-title"><div><p className="kicker">Agreement history</p><h2 id="revision-title">Changes in this version</h2></div><button className="quiet-button" onClick={()=>say(revisionSummary)}><Volume2 size={16}/> Listen to summary</button></div>
       <p className="helper">{revisionSummary}</p>
@@ -646,9 +732,17 @@ function App(){
               <button className="text-button" type="button" onClick={()=>say(describeFinding(f,speechLanguage))} disabled={!selectedSpeechVoice||listening}>Listen to explanation</button>
               <button className="text-button" type="button" aria-pressed={selectedFinding===f.finding_id} onClick={()=>setSelectedFinding(f.finding_id)}>{selectedFinding===f.finding_id?'Selected for follow-up':'Select this finding for follow-up'}</button>
               {canCheck&&<button className="text-button" type="button" disabled={!!busy||listening} onClick={async()=>{if(await ask(f.finding_id))requestAnimationFrame(()=>document.getElementById('understanding-answer')?.focus());}}>Check my understanding</button>}
+              {chargeFindingCategories.has(f.category)&&deductionCheckStatuses.has(f.status)&&<button className="text-button" type="button" disabled={!!busy||listening} onClick={async()=>{
+                if(await ask(f.finding_id,'deduction'))requestAnimationFrame(()=>document.getElementById('understanding-answer')?.focus());
+              }}>Check how this fee is collected</button>}
               {canCheck&&claim&&<button className="text-button" type="button" onClick={()=>document.getElementById(`claim-value-${claim.id}`)?.focus()}>Correct reported value</button>}
             </div>
-            {canCheck&&<details className="finding-clarification"><summary>Question for the lender <ChevronDown size={15} aria-hidden="true"/></summary><p>Please clarify the {label.toLowerCase()} term in writing before I agree.</p></details>}
+            {canCheck&&<details className="finding-clarification"><summary>Question for the lender <ChevronDown size={15} aria-hidden="true"/></summary>
+              <p>Please clarify the {label.toLowerCase()} term in writing before I agree.</p>
+              <button className="text-button" type="button" disabled={!!busy||listening||clarification.pending} onClick={()=>void startClarification(f.finding_id)}>
+                {lifecycle.data?.clarifications?.some(record=>record.issue_id===f.finding_id)?'View clarification request':'Draft a clarification question'}
+              </button>
+            </details>}
           </div>
         </article>;
       })}</div>

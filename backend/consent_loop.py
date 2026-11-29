@@ -60,6 +60,25 @@ class EvaluationResult(BaseModel):
     finding_resolved: Literal[False] = False
 
 
+def evaluate_deduction_answer(check_id: str, finding_id: str, expected: str, answer: str) -> EvaluationResult:
+    normalized = " ".join(answer.casefold().strip(" .!?।").split())
+    choices = {
+        "yes": {"yes", "हाँ", "हां", "haan"},
+        "no": {"no", "नहीं", "नही", "nahi", "nahin"},
+        "cannot_tell": {"cannot tell", "can't tell", "not clear", "पता नहीं चलता", "स्पष्ट नहीं है"},
+    }
+    actual = next((key for key, alternatives in choices.items() if normalized in alternatives), None)
+    status = (UnderstandingStatus.UNCERTAIN if actual is None else
+              UnderstandingStatus.UNDERSTOOD if actual == expected else UnderstandingStatus.MISUNDERSTOOD)
+    reason = {
+        "yes": "The written clause specifies a deduction from the amount credited.",
+        "no": "The written clause states a different collection method or a zero charge.",
+        "cannot_tell": "The available clause leaves the collection mechanism unclear or conditional.",
+    }
+    return EvaluationResult(check_id=check_id, finding_id=finding_id, status=status, actual_value=actual,
+        expected_value=expected, explanation=reason[expected], needs_clarification=status != UnderstandingStatus.UNDERSTOOD)
+
+
 NUMBER_WORDS: dict[str, Decimal] = {
     "zero": Decimal(0), "shunya": Decimal(0), "शून्य": Decimal(0),
     "ek": Decimal(1), "one": Decimal(1), "एक": Decimal(1),

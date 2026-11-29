@@ -69,7 +69,7 @@ test('an explicit affirmation with a paper follow-up only confirms a review', ()
 test('follow-up questions select a fee, request net evidence or summarize changes', () => {
   assert.equal(guideVoice('Ye fee kya hai?',compared).intent,'clarify');
   assert.equal(guideVoice('Ye fee kya hai?', {...compared,selectedFinding:'f2'}).action.category,'administration_fee');
-  assert.equal(guideVoice('Mujhe actual kitna milega?',compared).action.category,'net_disbursement');
+  assert.deepEqual(guideVoice('Mujhe actual kitna milega?',compared).action,{type:'review_costs',topic:'net_disbursement'});
   assert.equal(guideVoice('Ab kya badla?', compared).intent, 'revision');
   assert.deepEqual(guideVoice('Pehle kitna tha?', {...compared,selectedFinding:'f1'}).action,{
     type:'review_revision',previousOnly:true,category:'processing_fee',
@@ -117,4 +117,23 @@ test('canceling a microphone attempt aborts it and a late finish cannot release 
   assert.equal(session.begin(), null);
   assert.equal(session.finish(next), true);
   assert.equal(session.cancel(), false);
+});
+
+
+test('cost questions choose typed read actions without treating amounts as reported promises', () => {
+  assert.deepEqual(guideVoice('Explain the APR in English', compared).action, { type: 'review_costs', topic: 'apr' });
+  assert.deepEqual(guideVoice('कुल कितना चुकाना होगा?', compared).action, { type: 'review_costs', topic: 'repayment' });
+  assert.deepEqual(guideVoice('Show the fee breakdown', compared).action, { type: 'review_costs', topic: 'charges' });
+  assert.deepEqual(guideVoice('Show costs and consequences', compared).action, { type: 'review_costs' });
+  assert.equal(guideVoice('Agent ne 3000 processing fee bataya tha.', empty).intent, 'promise');
+  assert.equal(guideVoice('The EMI is 9000.', { ...compared, question: 'How much is the EMI?' }).intent, 'teach_back_answer');
+});
+
+test('lifecycle and what-if requests only open review or confirmation controls', () => {
+  assert.deepEqual(guideVoice('Show my document timeline', compared).action, { type: 'review_document_lifecycle' });
+  assert.deepEqual(guideVoice('Upload my sanction letter', compared).action, { type: 'offer_supporting_document' });
+  assert.notEqual(guideVoice('Do not upload the sanction letter', compared).action.type, 'offer_supporting_document');
+  assert.deepEqual(guideVoice('What if the processing fee were 2000?', compared).action, { type: 'open_cost_scenario' });
+  assert.equal(guideVoice('Pause before you show the timeline', compared).intent, 'pause');
+  assert.equal(guideVoice('I confirm', { ...intake, pendingConfirmation: true }).action.type, 'request_confirmation');
 });

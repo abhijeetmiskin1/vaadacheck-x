@@ -113,6 +113,7 @@ class UnderstandingCheck(Record):
     document_id: str
     asked_question: str
     expected_understanding: str
+    question_type: str = "amount"
     actual_user_response: str | None = None
     response_transcript: str | None = None
     evaluation_result: str = "NOT_CHECKED"
