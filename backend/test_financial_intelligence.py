@@ -88,7 +88,8 @@ def test_common_insurance_negation_is_never_inverted(utterance):
     assert (mention.concept, mention.obligation, mention.negated) == (Concept.INSURANCE_OBLIGATION, "optional", True)
 
 
-@pytest.mark.parametrize("utterance", ["Processing fee loan amount se kategi.", "प्रोसेसिंग शुल्क लोन की राशि से कटेगा।"])
+@pytest.mark.parametrize("utterance", ["Processing fee loan amount se kategi.", "प्रोसेसिंग शुल्क लोन की राशि से कटेगा।",
+                                       "Processing charge loan amount se deduct hoga."])
 def test_deduction_context_does_not_invent_a_principal_or_fee_amount(utterance):
     [mention] = interpret_financial_text(utterance)
     assert (mention.concept, mention.value, mention.collection_method) == (
@@ -99,7 +100,8 @@ def test_deduction_context_does_not_invent_a_principal_or_fee_amount(utterance):
 @pytest.mark.parametrize(
     "utterance",
     ["Processing fee teen hazaar nahi hai.", "Processing fee not zero.",
-     "Processing fee won't be deducted from the loan amount.", "प्रोसेसिंग शुल्क लोन की राशि से नहीं कटेगा।"],
+     "Processing fee won't be deducted from the loan amount.", "प्रोसेसिंग शुल्क लोन की राशि से नहीं कटेगा।",
+     "Processing fee will not be waived.", "प्रोसेसिंग शुल्क माफ नहीं होगा।"],
 )
 def test_rejected_values_and_collection_do_not_create_a_fee(utterance):
     [mention] = interpret_financial_text(utterance)
@@ -191,6 +193,7 @@ def test_insurance_negation_and_conditional_eligibility_are_preserved():
     ("Processing fee waived subject to successful salary-account verification.", "subject to"),
     ("अगर भुगतान समय पर हो जाए तो प्रोसेसिंग शुल्क माफ होगा।", "अगर भुगतान समय पर"),
     ("Agar repayment time par ho, processing fee is waived.", "Agar repayment time par"),
+    ("Agent ne bola processing fee sirf eligible customers ke liye waive hogi.", "sirf eligible"),
 ])
 def test_conditional_waiver_is_not_treated_as_unconditional(text, condition):
     mention = next(m for m in interpret_financial_text(

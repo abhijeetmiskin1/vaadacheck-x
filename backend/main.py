@@ -468,33 +468,29 @@ def extract_promises(transcript: str, transcript_source: str = "typed") -> list[
         found.append(claim)
     ambiguities = detect_speech_ambiguities(transcript) if transcript_source == "asr" else []
     for ambiguity in ambiguities:
-        principal = next((claim for claim in found
-                          if claim["category"] in {"principal", "sanctioned_amount"}), None)
-        if principal is None:
-            principal = _claim("principal", ambiguity.raw_text, None, "INR", 0.1)
-            principal["ambiguity_indicators"] = []
-            found.append(principal)
-        candidates = []
-        if principal.get("value") is not None:
-            candidates.append({"text": str(principal["value"]), "value": str(principal["value"]), "unit": "INR"})
-        if ambiguity.candidate_value is not None:
-            candidates.append({"text": ambiguity.candidate_text,
-                               "value": str(ambiguity.candidate_value), "unit": "INR"})
-        candidate = {"text": ambiguity.candidate_text,
-                     "value": str(ambiguity.candidate_value) if ambiguity.candidate_value is not None else None,
-                     "unit": "INR", "confidence": "contextual_suggestion_not_calibrated"}
-        principal.update({"value": None, "confirmed": False, "certainty": 0.1,
-            "ambiguity_indicators": list(dict.fromkeys([*principal.get("ambiguity_indicators", []),
-                                                          "financial_speech_ambiguous"])),
-            "candidate_interpretation": candidate,
-            "speech_ambiguity": {"kind": ambiguity.kind, "raw_text": ambiguity.raw_text,
-                "reason": ambiguity.reason, "candidates": candidates,
-                "resolution_required": True}})
-        principal.setdefault("source_reference", {}).update({
-            "raw_transcript": transcript, "transcript_source": transcript_source,
-            "speech_ambiguity": principal["speech_ambiguity"],
-            "candidate_interpretation": candidate,
-        })
+        category = category_map.get(ambiguity.concept, "reported_promise")
+        matching = [claim for claim in found if claim["category"] == category]
+        if not matching:
+            matching = [_claim(category, ambiguity.raw_text, None, "INR", 0.1)]
+            found.extend(matching)
+        for claim in matching:
+            candidates = claim.get("speech_ambiguity", {}).get("candidates", []).copy()
+            if (ambiguity.candidate_value is not None and category not in
+                    {"reported_promise", "insurance", "interest_rate", "apr", "repayment_duration"}):
+                proposed = {"text": ambiguity.candidate_text, "value": str(ambiguity.candidate_value), "unit": "INR"}
+                if proposed not in candidates:
+                    candidates.append(proposed)
+            candidate = ({**candidates[0], "confidence": "contextual_suggestion_not_calibrated"}
+                         if len(candidates) == 1 else None)
+            speech_ambiguity = {"kind": ambiguity.kind, "raw_text": ambiguity.raw_text, "reason": ambiguity.reason,
+                                "candidates": candidates, "resolution_required": True}
+            claim.update({"value": None, "confirmed": False, "certainty": 0.1,
+                          "ambiguity_indicators": list(dict.fromkeys([*claim.get("ambiguity_indicators", []),
+                                                                     "financial_speech_ambiguous"])),
+                          "candidate_interpretation": candidate, "speech_ambiguity": speech_ambiguity})
+            claim.setdefault("source_reference", {}).update({"raw_transcript": transcript, "transcript_source": transcript_source,
+                                                             "speech_ambiguity": speech_ambiguity,
+                                                             "candidate_interpretation": candidate})
     by_category: dict[str, dict[str, Any]] = {}
     for claim in found:
         prior = by_category.setdefault(claim["category"], claim)
@@ -722,22 +718,33 @@ def capabilities() -> dict[str, Any]:
 def promises(payload: PromiseInput) -> dict[str, Any]:
     if payload.transcript_source not in {"typed", "asr"}:
         raise HTTPException(422, "transcript_source must be typed or asr.")
-    claims = extract_promises(payload.transcript, payload.transcript_source)
-    raw_transcript = payload.raw_transcript or payload.transcript
-    if payload.raw_transcript is not None:
-        for claim in claims:
-            claim["source_reference"].update({"raw_transcript": raw_transcript,
-                                              "interpreted_transcript": payload.transcript})
     if payload.correction_category and not payload.case_id:
         raise HTTPException(422, "Select a case before correcting a promise.")
+    existing = []
     if payload.case_id:
-        case = _get_case(payload.case_id)
-        if case is None:
+        if _get_case(payload.case_id) is None:
             raise HTTPException(404, "Case not found.")
         existing = _claims_for_case(payload.case_id)
+    by_category = {claim.category: claim for claim in existing}
+    if payload.correction_category and payload.correction_category not in by_category:
+        raise HTTPException(422, "This claim is not part of the current case.")
+
+    interpreted = payload.transcript
+    if payload.correction_category == "principal":
+        interpreted = re.sub(r"^(\s*(?:(?:nahi|nahin|no|नहीं)[\s,]+)?)(?:amount\b|राशि(?=\s))",
+                             r"\1loan amount", interpreted, count=1, flags=re.I)
+    claims = extract_promises(interpreted, payload.transcript_source)
+    raw_transcript = payload.raw_transcript or payload.transcript
+    if payload.raw_transcript is not None or interpreted != payload.transcript:
+        for claim in claims:
+            claim["source_reference"].update({"raw_transcript": raw_transcript,
+                                              "interpreted_transcript": interpreted})
+    if payload.case_id:
+        ambiguous = [claim for claim in claims if claim.get("speech_ambiguity")]
+        if ambiguous and (any(claim["category"] == "reported_promise" for claim in ambiguous)
+                          or any(claim["category"] in by_category for claim in claims)):
+            raise HTTPException(422, "A spoken amount was unclear. Repeat that amount or edit the transcript before updating this case.")
         if payload.correction_category:
-            if not any(claim.category == payload.correction_category for claim in existing):
-                raise HTTPException(422, "This claim is not part of the current case.")
             claims = [claim for claim in claims if claim["category"] == payload.correction_category]
             if len(claims) != 1 or claims[0]["value"] is None or claims[0].get("speech_ambiguity"):
                 raise HTTPException(422, "Please give one clear replacement value for the selected promise.")
@@ -746,7 +753,6 @@ def promises(payload: PromiseInput) -> dict[str, Any]:
             claims = [claim for claim in claims if claim["category"] != "reported_promise"]
             if not claims:
                 raise HTTPException(422, "I could not identify which promise to correct. Please name the term and its new value.")
-        by_category = {claim.category: claim for claim in existing}
         for claim in claims:
             previous = by_category.get(claim["category"])
             if previous:
@@ -802,7 +808,7 @@ def update_claim_values(payload: ClaimUpdateInput) -> dict[str, Any]:
             indicators = list(current.ambiguity_indicators)
             source_reference = {**current.source_reference, "revisions": history}
             if "financial_speech_ambiguous" in indicators:
-                candidate = current.source_reference.get("candidate_interpretation", {})
+                candidate = current.source_reference.get("candidate_interpretation") or {}
                 indicators = [indicator for indicator in indicators if indicator != "financial_speech_ambiguous"]
                 source_reference["speech_resolution"] = {
                     "status": ("citizen_confirmed_candidate"

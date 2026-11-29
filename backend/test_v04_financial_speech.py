@@ -40,6 +40,36 @@ def test_legitimate_lock_in_does_not_create_a_principal_or_lakh_candidate():
     assert not any(claim["category"] == "principal" for claim in claims)
 
 
+def test_unclear_fee_amount_never_revises_confirmed_values_or_invents_principal(monkeypatch):
+    utterance = "The processing fee is one lock rupees."
+    parsed = main.extract_promises(utterance, transcript_source="asr")
+    assert [(c["category"], c["value"]) for c in parsed] == [("processing_fee", None)]
+    assert [c["value"] for c in parsed[0]["speech_ambiguity"]["candidates"]] == ["100000"]
+    case_id, state = _temporary_case(monkeypatch)
+    saved = main.promises(main.PromiseInput(
+        case_id=case_id, transcript="Loan amount INR 150000 and processing fee INR 3000."
+    ))["claims"]
+    revisions = {c["id"]: c["revision"] for c in saved}
+    main.confirm_claims(main.ClaimConfirmInput(case_id=case_id, claim_ids=list(revisions), claim_revisions=revisions))
+    before = state["claims"].copy()
+    with pytest.raises(HTTPException) as error:
+        main.promises(main.PromiseInput(case_id=case_id, transcript=utterance, transcript_source="asr"))
+    assert error.value.status_code == 422
+    assert state["claims"] == before
+
+
+def test_amount_shorthand_requires_the_existing_principal_target(monkeypatch):
+    case_id, state = _temporary_case(monkeypatch)
+    main.promises(main.PromiseInput(case_id=case_id, transcript="Loan amount INR 100000 and processing fee INR 3000."))
+    raw = "Nahi, amount ek lakh nahi, dedh lakh hai."
+    result = main.promises(main.PromiseInput(case_id=case_id, transcript=raw, correction_category="principal"))
+    corrected, = result["claims"]
+    assert corrected["category"] == "principal" and Decimal(corrected["value"]) == Decimal("150000")
+    assert not corrected["confirmed"] and corrected["revision"] == 2
+    assert corrected["source_reference"]["raw_transcript"] == raw
+    assert next(c for c in state["claims"].values() if c.category == "processing_fee").revision_number == 1
+
+
 def test_decimal_interest_rate_is_not_truncated_to_its_fractional_digit():
     rate = next(item for item in interpret_financial_text("Interest rate is 12.5% per year")
                 if item.concept.value == "interest_rate")

@@ -149,10 +149,11 @@ const TERM_ALIASES: Record<string, readonly string[]> = {
   insurance: ['insurance', 'बीमा'],
   interest_rate: ['interest rate', 'interest', 'ब्याज दर', 'ब्याज'],
 };
-const FINISH = /(?:[,;.!?]?[\s]+(?:aur |and |और )?|^)(?:bas itna hi|बस इतना ही|that[’']?s all|that is all|nothing else|aur kuch nahi|और कुछ नहीं|no more|done)[.!?\s]*$/iu;
+const FINISH = /(?:[,;.!?]?[\s]+(?:aur |and |और )?|^)(?:bas itna hi|बस इतना ही|that[’']?s all|that is all|nothing else|aur kuch nahi|और कुछ नहीं|no more|done)(?:[,।.!?\s]+(?:ab summary batao|अब सारांश बताओ|summari[sz]e my promises))?[.!?।\s]*$/iu;
 const AFFIRM = /^(?:yes|yeah|yep|haan|han|हाँ|हां|जी हाँ|जी हां|जी)(?: (?:ji|जी|bilkul|बिल्कुल|that is right|thats right|that is correct|thats correct|correct|sahi hai|सही है|theek hai|ठीक है)){0,3}$|^(?:bilkul sahi hai|बिल्कुल सही है|sahi hai|सही है|theek hai|ठीक है|correct|confirm|i confirm|i confirm these promises|these are correct)$/u;
 const DENY = /^(?:no|nahi|nahin|नहीं|no thats wrong|nahi galat hai|नहीं गलत है|do not confirm|dont confirm|मत करना|पुष्टि मत करो)$/u;
-const VALUE = /\p{N}|\b(?:zero|free|optional|mandatory|required|compulsory|ek|dedh|derh|dhai|do|teen|char|chaar|paanch|one|two|three|five|ten|no|not|nahi|nahin)\b|नहीं|मुफ्त|शून्य|वैकल्पिक|अनिवार्य|ज़रूरी|जरूरी|हज़ार|हजार|लाख|करोड़|(?:^|[^\p{L}\p{M}])(?:एक|दो|तीन|चार|पाँच|पांच|छह|सात|आठ|नौ|दस|ग्यारह|बारह|सौ|साढ़े|डेढ़|ढाई)(?=$|[^\p{L}\p{M}])/iu;
+const NUMERIC_VALUE = /\p{N}|\b(?:zero|ek|dedh|derh|dhai|do|teen|char|chaar|paanch|one|two|three|five|ten|twelve|saade|sade|baarah|barah)\b|शून्य|हज़ार|हजार|लाख|करोड़|(?:^|[^\p{L}\p{M}])(?:एक|दो|तीन|चार|पाँच|पांच|छह|सात|आठ|नौ|दस|ग्यारह|बारह|सौ|साढ़े|डेढ़|ढाई)(?=$|[^\p{L}\p{M}])/iu;
+const TERM_STATUS = /\b(?:free|optional|mandatory|required|compulsory|no|not|nahi|nahin|waive[ds]?|deduct(?:ed)?)\b|नहीं|मुफ्त|वैकल्पिक|अनिवार्य|ज़रूरी|जरूरी|माफ|कटेग[ाी]/iu;
 
 function findCategories(text: string, context: VoiceGuideContext): string[] {
   const known = new Set([...context.claims.map(claim => claim.category), ...context.findings.map(finding => finding.category)]);
@@ -167,7 +168,10 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
   const t = normalize(text);
   const categories = findCategories(t, context);
   const category = categories.length === 1 ? categories[0] : undefined;
-  const correction = has(t, ['correction', 'correct the', 'edit', 'i got it wrong', 'गलत', 'galat', 'सुधार', 'बदलना', 'badlo', 'theek karo']) ||
+  const replacement = /^(.*\S) (?:nahi|nahin|not|नहीं) (?!including |counting |only |refundable |upfront |sirf )(\S.*)$/u.exec(t);
+  const amountCorrection = category && category !== 'insurance' && replacement &&
+    NUMERIC_VALUE.test(replacement[1]) && NUMERIC_VALUE.test(replacement[2]);
+  const correction = amountCorrection || has(t, ['correction', 'correct the', 'edit', 'i got it wrong', 'गलत', 'galat', 'सुधार', 'बदलना', 'badlo', 'theek karo']) ||
     /^(?:no|nahi|nahin|नहीं) .* (?:nahi|nahin|नहीं|instead|rather|actually)/u.test(t);
   const evidenceNoun=has(t,['proof','evidence','clause','page','panna','पन्ना','सबूत']);
   const asksEvidence=has(t,['find','show','दिखाओ','खोजो','dikhao','dikha do'])||evidenceNoun&&(!context.question||text.includes('?'));
@@ -182,7 +186,8 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
   if ((!context.question || context.pendingConfirmation) && DENY.test(t)) return { intent: 'deny', action: { type: 'decline_confirmation' } };
   if (correction && context.claims.length && !asksEvidence) {
     const replacementWords=t.replace(/\b(?:ek|one) (?:minute|second|moment)\b|एक (?:मिनट|सेकंड)/gu,'');
-    const correctedValue = /\p{N}|\b(?:zero|free|optional|mandatory|required|compulsory|ek|dedh|derh|dhai|do|teen|char|chaar|paanch|one|two|three|five|ten)\b|शून्य|वैकल्पिक|अनिवार्य|हज़ार|हजार|लाख|करोड़/iu.test(replacementWords);
+    const correctedValue = NUMERIC_VALUE.test(replacementWords) || has(replacementWords,
+      ['free', 'optional', 'mandatory', 'required', 'compulsory', 'वैकल्पिक', 'अनिवार्य']);
     return { intent: 'correction', action: { type: 'edit_claim', category, transcript: category && correctedValue ? text : undefined } };
   }
   if (has(t, ['pause', 'थोड़ा रुको', 'thoda ruko', 'wait', 'hold on', 'ek minute', 'रुको']))
@@ -192,7 +197,7 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
       /^(?:mere paas (?:agreement paper mein|paper agreement|kagaz par agreement) hai|i have (?:a paper agreement|a paper copy|the agreement on paper)|मेरे पास (?:कागज़ का समझौता|समझौता कागज़ पर) है)$/u.test(normalize(paperTurn[2]))) {
     return { intent: 'affirm', action: { type: 'request_confirmation', paperFollowup: true } };
   }
-  if (has(t, ['clarify', 'कृपया समझाएं', 'समझ नहीं आया', 'samajh nahi', 'what do you mean', 'मतलब', 'what should i ask', 'what to ask', 'ask the agent', 'agent se kya poochu', 'agent se kya puchu', 'agent se kya pooch', 'kya sawal poochu', 'kya sawal puchu', 'kya bolna chahiye']))
+  if (has(t, ['clarify', 'कृपया समझाएं', 'समझ नहीं आया', 'samajh nahi', 'what do you mean', 'मतलब', 'what should i ask', 'what to ask', 'ask the agent', 'agent se kya poochu', 'agent se kya puchu', 'agent se kya pooch', 'agent se kya poochna chahiye', 'एजेंट से क्या पूछना चाहिए', 'kya sawal poochu', 'kya sawal puchu', 'kya bolna chahiye']))
     return { intent: 'clarify', action: { type: 'ask_clarification' } };
   if (!context.question && has(t, ['pehle kitna tha', 'पहले कितना था', 'what was it before', 'previous amount'])) {
     const selected=context.findings.find(finding=>finding.finding_id===context.selectedFinding);
@@ -243,7 +248,8 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
     'fee', 'fees', 'फीस', 'शुल्क', 'emi', 'किस्त',
   ]);
   const reporting = has(reportWords, ['promised', 'told me', 'agent ne', 'bank wale', 'mujhe kaha', 'mujhe bataya', 'bola', 'bataya tha', 'बताया', 'कहा था']);
-  if (!report.includes('?') && (financialTerm && (VALUE.test(reportWords) || reporting) || reporting && VALUE.test(reportWords)))
+  const hasValue = NUMERIC_VALUE.test(reportWords) || TERM_STATUS.test(reportWords);
+  if (!report.includes('?') && (financialTerm && (hasValue || reporting) || reporting && hasValue))
     return { intent: 'promise', action: { type: 'start_promise_capture', transcript: report, finishAfter } };
 
   // An elliptical insurance answer is safe only immediately after a direct insurance question.

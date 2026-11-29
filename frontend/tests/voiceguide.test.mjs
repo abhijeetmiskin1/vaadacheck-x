@@ -30,6 +30,13 @@ test('finishing a report preserves the final financial term and constrained insu
   assert.deepEqual(result.action, { type: 'start_promise_capture', transcript: 'Insurance Optional hai', finishAfter: true });
   assert.notEqual(guideVoice('Optional hai', intake).intent, 'promise');
   assert.equal(guideVoice('Bas itna hi', intake).intent, 'finish_report');
+  assert.equal(guideVoice('Bas itna hi, ab summary batao.', intake).intent, 'finish_report');
+});
+
+test('spoken percentage and deduction wording reach term review', () => {
+  assert.equal(guideVoice('Interest rate saade baarah percent hai.', empty).intent, 'promise');
+  assert.equal(guideVoice('प्रोसेसिंग शुल्क लोन की राशि से कटेगा।', empty).intent, 'promise');
+  assert.equal(guideVoice('Processing charge loan amount se deduct hoga.', empty).intent, 'promise');
 });
 
 test('only a complete affirmation is eligible for a displayed confirmation snapshot', () => {
@@ -46,6 +53,8 @@ test('correction needs a known target and an explicit replacement before offerin
   const corrected = 'Nahi, loan amount ek lakh nahi, dedh lakh hai.';
   assert.deepEqual(guideVoice(corrected, intake).action, { type: 'edit_claim', category: 'principal', transcript: corrected });
   assert.equal(guideVoice('Loan amount aur processing fee galat hai', intake).action.category, undefined);
+  assert.equal(guideVoice('Processing fee zero nahi, paanch sau hai.', intake).action.category, 'processing_fee');
+  assert.equal(guideVoice('Processing fee 3000 not including 500.', intake).intent, 'promise');
 });
 
 test('an explicit affirmation with a paper follow-up only confirms a review', () => {

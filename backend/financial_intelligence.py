@@ -86,6 +86,7 @@ class SpeechAmbiguity:
     candidate_text: str | None = None
     candidate_value: Decimal | None = None
     unit: str = "INR"
+    concept: Concept | None = None
     reason: str = ""
 
 
@@ -434,6 +435,7 @@ _CORRECTION = re.compile(
     r"^\s*(?:(?:nahi|nahin|no|नहीं)[\s,]+)?(?P<old>[\s\S]+?)"
     r"(?:\s+(?:nahi|nahin|not|नहीं)\s*[,;]?\s*|\s*[,;]\s*(?:no\s*[,;]\s*)?(?:it is|it's|actually)\s+)"
     r"(?P<new>[\s\S]+)", re.I)
+_SPEECH_TERM_BREAK = re.compile(rf"{_TERM_BREAK.pattern}|{_CLAUSE_SPLIT.pattern}|[?!]|\.(?=\s|$)", re.I)
 
 
 def _speaker(clause: str, default_speaker: str) -> str:
@@ -477,27 +479,34 @@ def detect_speech_ambiguities(text: str) -> list[SpeechAmbiguity]:
         if not currency:
             continue
         before = text[max(0, match.start() - 48):match.start()]
-        tokens = [m.group(0) for m in token_re.finditer(before)]
+        tokens = list(token_re.finditer(before))
         amount_phrase = None
         amount_value = None
+        span_start = match.start()
         for count in range(min(5, len(tokens)), 0, -1):
-            phrase = " ".join(tokens[-count:])
+            phrase = " ".join(token[0] for token in tokens[-count:])
             value = normalize_number(phrase)
             if value is not None:
                 amount_phrase, amount_value = phrase, value
+                span_start = match.start() - len(before) + tokens[-count].start()
                 break
         candidate_text = f"{amount_phrase} lakh rupees" if amount_phrase else None
         candidate_value = (amount_value * _SCALES["lakh"]
                            if amount_value is not None and amount_value < 1000 else None)
-        span_start = match.start()
-        if amount_phrase:
-            span_start = max(0, match.start() - len(amount_phrase) - 1)
         raw_end = match.end() + currency.end()
+        local = (_SPEECH_TERM_BREAK.split(text[:span_start])[-1] + text[span_start:raw_end]
+                 + _SPEECH_TERM_BREAK.split(text[raw_end:], maxsplit=1)[0])
+        concepts = {concept for concept, start, end, term in detect_concepts(local)
+                    if not _is_referential_term(local, start, end, term)}
+        # Keep the existing unlabeled loan read-back for a clearly reported amount.
+        if not concepts and _speaker(local, "citizen_reported") == "reported_agent":
+            concepts.add(Concept.PRINCIPAL)
         results.append(SpeechAmbiguity(
             kind="currency_lakh_lock_confusion",
             raw_text=text[span_start:raw_end], start=span_start, end=raw_end,
             candidate_text=candidate_text, candidate_value=candidate_value,
             reason="The recognized word 'lock' is unusual beside a currency marker; 'lakh' may be intended.",
+            concept=next(iter(concepts)) if len(concepts) == 1 else None,
         ))
     return results
 
@@ -580,12 +589,17 @@ def _extract_quantity(clause: str, start: int, end: int, concept: Concept, *,
     return None
 
 
+_MIXED_DEDUCTION = r"deduct(?:ed)?\s+(?:hog[ai]|honge)\b"
+_LOCAL_DEDUCTION_ACTION = rf"(?:kateg[ai]|kat\s+ja|कटेग[ाी]|काट[ाी]|{_MIXED_DEDUCTION})"
+
+
 def _is_referential_term(clause: str, start: int, end: int, alias: str) -> bool:
     prefix = clause[max(0, start - 64):start]
     suffix = clause[end:]
     return bool(
         re.search(r"\b(?:recovered|deducted)\s+from\s+(?:the\s+)?$", prefix, re.I)
-        or re.match(r"\s+(?:se|से)\s+(?:(?:nahi|nahin|नहीं)\s+)?(?:kateg[ai]|kat\s+ja|कटेग[ाी]|काट[ाी])", suffix, re.I)
+        or re.match(rf"\s+(?:se|से)\s+(?:(?:nahi|nahin|नहीं)\s+)?"
+                    rf"(?:{_LOCAL_DEDUCTION_ACTION}|deduct\s+(?:nahi|nahin|नहीं)\s+hog[ai])", suffix, re.I)
         or (alias.casefold() in _GENERIC_LOANS and (
             re.search(r"\b(?:interest(?: rate)?|annual(?: percentage)? rate|nominal rate|apr)\s+"
                       r"(?:on|of|for)\s+(?:(?:my|your|our|the|this|that)\s+)?$", prefix, re.I)
@@ -600,12 +614,16 @@ def _is_referential_term(clause: str, start: int, end: int, alias: str) -> bool:
 
 _NEGATED_DEDUCTION = re.compile(
     r"\b(?:not|never|won['’]t)\s+(?:be\s+)?(?:deducted|recovered)|"
-    r"(?:\b(?:nahi|nahin)\b|नहीं)\s+(?:kateg[ai]|kat\s+ja|कटेग[ाी]|काट[ाी])", re.I
+    rf"(?:\b(?:nahi|nahin)\b|नहीं)\s+{_LOCAL_DEDUCTION_ACTION}|"
+    r"\bdeduct\s+(?:nahi|nahin|नहीं)\s+hog[ai]\b", re.I
 )
 _LOCAL_DEDUCTION = re.compile(
     r"(?:loan(?: amount)?|लोन(?: की राशि)?|ऋण(?: की राशि)?)\s+"
-    r"(?:se|से)\s+(?:kateg[ai]|kat\s+ja|कटेग[ाी]|काट[ाी])", re.I
+    rf"(?:se|से)\s+{_LOCAL_DEDUCTION_ACTION}", re.I
 )
+_DENIED_WAIVER = re.compile(r"\b(?:not|never|nahi|nahin)\s+(?:be\s+)?waiv(?:e|ed)\b|"
+                            r"\bwaiv(?:e|ed)\s+(?:nahi|nahin)\b|waiv(?:e|ed)\s+नहीं|"
+                            r"माफ़?\s+नहीं|नहीं\s+माफ", re.I)
 _REJECTED_VALUE_AFTER = re.compile(
     r"^\s*(?:is\s+)?(?:not\b(?!\s+(?:including|counting|only|refundable|upfront)\b)|nahi\b|nahin\b|नहीं)", re.I
 )
@@ -737,13 +755,15 @@ def interpret_financial_text(text: str, default_speaker: str = "citizen_reported
                     obligation, negated = "optional", True
 
             is_charge = concept in CHARGE_CONCEPTS
-            absence = bool(re.search(r"\b(?:no|zero|nil|waived|nahi|nahin|not applicable)\b|(?:नहीं|माफ|शून्य|मुक्त)", contextual, re.I))
+            absence = bool(re.search(
+                r"\b(?:no|zero|nil|waived|waive\s+hog[ai]|nahi|nahin|not applicable)\b|(?:नहीं|माफ|शून्य|मुक्त)",
+                contextual, re.I))
             disclosure_missing = bool(re.search(
                 r"\b(?:not|nothing|never)\s+(?:been\s+)?(?:disclosed|stated|discussed|shared|quoted|mentioned)|"
                 r"\b(?:nahi|nahin)\s+(?:batay[aei]|bol[aei]|kah[aei])\b|नहीं\s+(?:बताया|बताए|कहा)", contextual, re.I))
             upfront_only = timing == "not_upfront"
             if is_charge:
-                if (absence and not disclosure_missing and not upfront_only
+                if (absence and not _DENIED_WAIVER.search(contextual) and not disclosure_missing and not upfront_only
                         and not rejected_amount and not negated_deduction and (value is None or value == 0)):
                     obligation, negated = "absent", True
                     if value is None:

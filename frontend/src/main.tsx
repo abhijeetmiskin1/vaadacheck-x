@@ -284,6 +284,7 @@ function App(){
       setTranscript(text);
       const parsed=await parse(action.transcript,source,target,text);
       if(!current())return;
+      if(!parsed&&source==='asr')setGuideInput(text);
       if(parsed?.some(c=>c.category!=='reported_promise')){
         correctionCategory.current=undefined;
         const combined=mergeClaims(claims,parsed);
@@ -320,6 +321,7 @@ function App(){
             setTranscript(text);
             const updated=await parse(action.transcript,source,action.category,text);if(!current())return;
             if(updated){correctionCategory.current=undefined;response=reviewPrompt(mergeClaims(claims,updated));}
+            else if(source==='asr')setGuideInput(text);
           }
         }
       }
