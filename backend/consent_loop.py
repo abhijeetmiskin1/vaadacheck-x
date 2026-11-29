@@ -213,6 +213,8 @@ def _amount_status(answer: str, expected: Decimal, category: str = "processing_f
             values = [mention.value for mention in mentions if mention.concept == target and mention.value is not None]
             if len({mention.concept for mention in mentions}) > 1 and _AMOUNT_NEGATION.search(clause):
                 return UnderstandingStatus.UNCERTAIN, None
+            rejected.extend(mention.rejected_value for mention in mentions
+                            if mention.concept == target and mention.rejected_value is not None)
         else:
             bare = normalize_number(clause.strip())
             values = [bare] if bare is not None else parse_spoken_amount(

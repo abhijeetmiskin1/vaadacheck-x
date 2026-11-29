@@ -103,10 +103,17 @@ def test_transcript_quality_can_require_review_despite_high_language_confidence(
     segment = SimpleNamespace(text="processing fee", avg_logprob=log_probability,
                               compression_ratio=compression, end=1.0)
     info = SimpleNamespace(language=language, language_probability=0.95)
-    model = SimpleNamespace(transcribe=lambda *args, **kwargs: (iter([segment]), info))
+    def transcribe(_samples, **kwargs):
+        assert kwargs == {"beam_size": 3, "vad_filter": True, "condition_on_previous_text": False}
+        return iter([segment]), info
+
+    model = SimpleNamespace(transcribe=transcribe)
     monkeypatch.setattr(voice, "_decode_recording", lambda _: None)
     monkeypatch.setattr(voice, "_get_model", lambda: model)
-    assert transcribe_audio(b"recording")["uncertain"] is uncertain
+    result = transcribe_audio(b"recording")
+    assert result["uncertain"] is uncertain
+    assert bool(result["uncertainty_reasons"]) is uncertain
+    assert result["requested_language"] == "auto"
 
 
 def test_empty_recording_is_rejected_before_model_load():

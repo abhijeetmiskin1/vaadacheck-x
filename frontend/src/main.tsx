@@ -131,8 +131,11 @@ function App(){
           if(!response.ok)throw new Error(data.detail||'Speech transcription failed.');
           if(!current())return;
           if(data.uncertain){
-            const warning=`Speech recognition is uncertain (${data.language||'language unclear'}). Review the words before using them.`;
-            if(purpose==='guide')setGuideInput(data.transcript);
+            const unsupported=Array.isArray(data.uncertainty_reasons)&&data.uncertainty_reasons.includes('unsupported_language');
+            const warning=unsupported
+              ?'The recorder could not identify the speech as Hindi or English. Review or correct the transcript before using it.'
+              :'Speech recognition is uncertain. Review or correct the transcript before using it.';
+            if(purpose==='guide'||purpose==='navigation')setGuideInput(data.transcript);
             else if(purpose==='answer')setAnswer(data.transcript);
             else if(purpose==='promise')setTranscript(data.transcript);
             setError(warning);return;

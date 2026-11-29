@@ -143,15 +143,16 @@ function has(text: string, alternatives: readonly string[]): boolean {
 }
 
 const TERM_ALIASES: Record<string, readonly string[]> = {
-  principal: ['principal', 'loan amount', 'amount', 'loan ki rakam', 'मूल राशि', 'कर्ज की रकम', 'लोन की रकम'],
-  processing_fee: ['processing fee', 'processing charge', 'processing charges', 'प्रोसेसिंग फीस', 'प्रोसेसिंग शुल्क'],
+  principal: ['principal', 'loan amount', 'amount', 'loan ki rakam', 'मूल राशि', 'कर्ज की रकम', 'लोन की रकम', 'ऋण', 'कर्ज़', 'कर्ज'],
+  processing_fee: ['processing fee', 'processing charge', 'processing charges', 'प्रोसेसिंग फीस', 'प्रोसेसिंग फी', 'प्रोसेसिंग शुल्क'],
+  administration_fee: ['administration fee', 'administration charge', 'administration charges', 'admin fee', 'प्रशासन शुल्क', 'प्रशासनिक शुल्क'],
   insurance: ['insurance', 'बीमा'],
   interest_rate: ['interest rate', 'interest', 'ब्याज दर', 'ब्याज'],
 };
 const FINISH = /(?:[,;.!?]?[\s]+(?:aur |and |और )?|^)(?:bas itna hi|बस इतना ही|that[’']?s all|that is all|nothing else|aur kuch nahi|और कुछ नहीं|no more|done)[.!?\s]*$/iu;
 const AFFIRM = /^(?:yes|yeah|yep|haan|han|हाँ|हां|जी हाँ|जी हां|जी)(?: (?:ji|जी|bilkul|बिल्कुल|that is right|thats right|that is correct|thats correct|correct|sahi hai|सही है|theek hai|ठीक है)){0,3}$|^(?:bilkul sahi hai|बिल्कुल सही है|sahi hai|सही है|theek hai|ठीक है|correct|confirm|i confirm|i confirm these promises|these are correct)$/u;
 const DENY = /^(?:no|nahi|nahin|नहीं|no thats wrong|nahi galat hai|नहीं गलत है|do not confirm|dont confirm|मत करना|पुष्टि मत करो)$/u;
-const VALUE = /\p{N}|\b(?:zero|free|optional|mandatory|required|compulsory|ek|dedh|derh|dhai|do|teen|char|chaar|paanch|one|two|three|five|ten|no|not|nahi|nahin)\b|नहीं|मुफ्त|शून्य|वैकल्पिक|अनिवार्य|ज़रूरी|जरूरी|हज़ार|हजार|लाख|करोड़/iu;
+const VALUE = /\p{N}|\b(?:zero|free|optional|mandatory|required|compulsory|ek|dedh|derh|dhai|do|teen|char|chaar|paanch|one|two|three|five|ten|no|not|nahi|nahin)\b|नहीं|मुफ्त|शून्य|वैकल्पिक|अनिवार्य|ज़रूरी|जरूरी|हज़ार|हजार|लाख|करोड़|(?:^|[^\p{L}\p{M}])(?:एक|दो|तीन|चार|पाँच|पांच|छह|सात|आठ|नौ|दस|ग्यारह|बारह|सौ|साढ़े|डेढ़|ढाई)(?=$|[^\p{L}\p{M}])/iu;
 
 function findCategories(text: string, context: VoiceGuideContext): string[] {
   const known = new Set([...context.claims.map(claim => claim.category), ...context.findings.map(finding => finding.category)]);

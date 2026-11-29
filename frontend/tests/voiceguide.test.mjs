@@ -17,6 +17,14 @@ test('reported financial negation takes precedence over a decline', () => {
   assert.equal(guideVoice('प्रोसेसिंग फीस नहीं लगेगी।', intake).intent, 'promise');
 });
 
+test('native-script fees and Romanized administrative charges can be reviewed', () => {
+  for (const phrase of ['पाँच सौ प्रशासन शुल्क', 'Paanch sau administration charge',
+    'प्रोसेसिंग फी शून्य है', 'साढ़े तेरह प्रतिशत ब्याज']) {
+    assert.equal(guideVoice(phrase, empty).intent, 'promise', phrase);
+  }
+  assert.notEqual(guideVoice('Show the loan amount document', empty).intent, 'promise');
+});
+
 test('finishing a report preserves the final financial term and constrained insurance context', () => {
   const result = guideVoice('Optional hai, aur bas itna hi.', { ...intake, promptedCategory: 'insurance' });
   assert.deepEqual(result.action, { type: 'start_promise_capture', transcript: 'Insurance Optional hai', finishAfter: true });

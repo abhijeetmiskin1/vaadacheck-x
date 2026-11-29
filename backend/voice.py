@@ -27,11 +27,7 @@ WHISPER_SAMPLE_RATE = 16_000
 SUPPORTED_SPEECH_LANGUAGES = ("hi", "en")
 MIN_SEGMENT_LOG_PROBABILITY = -1.0
 MAX_SEGMENT_COMPRESSION_RATIO = 2.4
-FINANCIAL_HOTWORDS = (
-    "lakh, ek lakh, एक लाख, rupees, rupaye, रुपये, hazaar, हजार, "
-    "crore, करोड़, thousand, loan amount, interest rate, APR, EMI, "
-    "processing fee, insurance, disbursement, administration fee, ब्याज, किस्त"
-)
+TRANSCRIPTION_BEAM_SIZE = 3
 _model: Any | None = None
 AssetStamp = tuple[tuple[int, int, int, int, int], ...]
 _ModelKey = tuple[Path, AssetStamp]
@@ -193,8 +189,8 @@ def transcribe_audio(audio: bytes) -> dict[str, Any]:
     model = _get_model()
     try:
         segments, info = model.transcribe(
-            samples, beam_size=1, vad_filter=True,
-            condition_on_previous_text=False, hotwords=FINANCIAL_HOTWORDS,
+            samples, beam_size=TRANSCRIPTION_BEAM_SIZE, vad_filter=True,
+            condition_on_previous_text=False,
         )
         decoded = list(segments)
     except Exception as exc:
@@ -205,17 +201,22 @@ def transcribe_audio(audio: bytes) -> dict[str, Any]:
     confidence = round(float(info.language_probability), 3)
     # Whisper's language score measures the language, not the decoded words.
     # Apply the decoder's own fallback thresholds to its final segments too.
-    uncertain = (
-        confidence < 0.55
-        or info.language not in SUPPORTED_SPEECH_LANGUAGES
-        or any(segment.avg_logprob < MIN_SEGMENT_LOG_PROBABILITY
-               or segment.compression_ratio > MAX_SEGMENT_COMPRESSION_RATIO for segment in decoded)
-    )
+    reasons = []
+    if info.language_probability < 0.55:
+        reasons.append("language_unclear")
+    if info.language not in SUPPORTED_SPEECH_LANGUAGES:
+        reasons.append("unsupported_language")
+    if any(segment.avg_logprob < MIN_SEGMENT_LOG_PROBABILITY for segment in decoded):
+        reasons.append("low_segment_score")
+    if any(segment.compression_ratio > MAX_SEGMENT_COMPRESSION_RATIO for segment in decoded):
+        reasons.append("repetitive_segment")
     return {
         "transcript": transcript,
         "language": info.language,
         "language_probability": confidence,
-        "uncertain": uncertain,
+        "uncertain": bool(reasons),
+        "uncertainty_reasons": reasons,
+        "requested_language": "auto",
         "engine": "faster-whisper-tiny-cpu-int8",
         "offline": True,
         "duration_seconds": round(float(decoded[-1].end), 2) if decoded else 0.0,

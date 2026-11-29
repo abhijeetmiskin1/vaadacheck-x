@@ -1,5 +1,7 @@
 from decimal import Decimal
 
+import pytest
+
 from financial_intelligence import (
     Concept,
     detect_concepts,
@@ -19,6 +21,8 @@ def test_indian_grouping_and_local_numeric_forms_are_exact():
     assert normalize_number("sava lakh") == Decimal("125000")
     assert normalize_number("पौने दो लाख") == Decimal("175000")
     assert normalize_number("do lakh pachaas hazaar") == Decimal("250000")
+    assert normalize_number("डेढ़ लाख रुपये।") == Decimal("150000")
+    assert normalize_number("1,250,000 INR") == Decimal("1250000")
 
 
 def test_unsupported_number_phrases_abstain():
@@ -33,6 +37,74 @@ def test_percentages_and_hindi_fraction_forms_are_exact():
     assert (normalize_percentage("साढ़े बारह प्रतिशत").value, normalize_percentage("साढ़े बारह प्रतिशत").unit) == (Decimal("12.5"), "percent")
     assert (normalize_percentage("paune do percent").value, normalize_percentage("paune do percent").unit) == (Decimal("1.75"), "percent")
     assert normalize_percentage("twelve") is None
+    assert normalize_percentage("twelve point five zero percent").value == Decimal("12.50")
+    assert normalize_percentage("12,5 percent") is None
+    assert normalize_percentage("twelve point twenty five percent") is None
+
+
+@pytest.mark.parametrize(
+    ("utterance", "category", "value", "unit"),
+    [
+        ("डेढ़ लाख का लोन।", Concept.PRINCIPAL, "150000", "INR"),
+        ("डेढ़ लाख का कर्ज़।", Concept.PRINCIPAL, "150000", "INR"),
+        ("मुझे डेढ़ लाख रुपये का ऋण मिलेगा।", Concept.PRINCIPAL, "150000", "INR"),
+        ("Paanch sau administration charge.", Concept.ADMINISTRATION_FEE, "500", "INR"),
+        ("Saade baarah percent interest.", Concept.INTEREST_RATE, "12.5", "percent"),
+        ("साढ़े बारह प्रतिशत ब्याज।", Concept.INTEREST_RATE, "12.5", "percent"),
+        ("Interest rate is twelve point five percent.", Concept.INTEREST_RATE, "12.5", "percent"),
+        ("The interest rate on my loan is 11.5%.", Concept.INTEREST_RATE, "11.5", "percent"),
+        ("The annual percentage rate on the loan is 14 percent.", Concept.APR, "14", "percent"),
+        ("ब्याज दर मेरे ऋण पर साढ़े बारह प्रतिशत है।", Concept.INTEREST_RATE, "12.5", "percent"),
+        ("Processing fee is 2.5 percent.", Concept.PROCESSING_FEE, "2.5", "percent"),
+        ("प्रोसेसिंग फी नहीं लगेगी।", Concept.PROCESSING_FEE, "0", "INR"),
+        ("Agent ne bola processing fee teen hazaar nahi paanch sau hai.", Concept.PROCESSING_FEE, "500", "INR"),
+    ],
+)
+def test_financial_values_survive_script_and_word_order(utterance, category, value, unit):
+    mentions = interpret_financial_text(utterance)
+    assert [(m.concept, m.value, m.unit) for m in mentions] == [(category, Decimal(value), unit)]
+    assert mentions[0].source in utterance
+    assert utterance[mentions[0].start:mentions[0].end] == mentions[0].raw_text
+
+
+def test_unlabeled_amount_and_narrative_kar_do_not_invent_claim_categories():
+    assert not interpret_financial_text("Ek lakh rupaye.")
+    assert not interpret_financial_text("एजेंट ने कहा पचास हजार जमा कर दो।")
+    assert not interpret_financial_text("लोन में छह महीने का लॉक-इन है।")
+    [principal] = interpret_financial_text("My loan amount is 11.5%.")
+    assert principal.concept == Concept.PRINCIPAL
+    assert principal.value is None
+
+
+@pytest.mark.parametrize("utterance", ["बीमा जरूरी नहीं है।", "Bima zaroori nahi hai."])
+def test_common_insurance_negation_is_never_inverted(utterance):
+    [mention] = interpret_financial_text(utterance)
+    assert (mention.concept, mention.obligation, mention.negated) == (Concept.INSURANCE_OBLIGATION, "optional", True)
+
+
+@pytest.mark.parametrize("utterance", ["Processing fee loan amount se kategi.", "प्रोसेसिंग शुल्क लोन की राशि से कटेगा।"])
+def test_deduction_context_does_not_invent_a_principal_or_fee_amount(utterance):
+    [mention] = interpret_financial_text(utterance)
+    assert (mention.concept, mention.value, mention.collection_method) == (
+        Concept.PROCESSING_FEE, None, "deducted_from_disbursement",
+    )
+
+
+@pytest.mark.parametrize(
+    "utterance",
+    ["Processing fee teen hazaar nahi hai.", "Processing fee not zero.",
+     "Processing fee won't be deducted from the loan amount.", "प्रोसेसिंग शुल्क लोन की राशि से नहीं कटेगा।"],
+)
+def test_rejected_values_and_collection_do_not_create_a_fee(utterance):
+    [mention] = interpret_financial_text(utterance)
+    assert (mention.concept, mention.value, mention.collection_method, mention.obligation) == (
+        Concept.PROCESSING_FEE, None, None, "unknown",
+    )
+
+
+def test_not_including_does_not_replace_the_stated_amount():
+    [mention] = interpret_financial_text("Processing fee 3000 not including 500.")
+    assert mention.value == Decimal("3000")
 
 
 def test_durations_convert_to_months_or_days_without_rounding():
