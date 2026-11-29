@@ -1,16 +1,17 @@
 # VoiceGuide final human acceptance session
 
-For this session, use [VaadaCheck X on port 13016](http://127.0.0.1:13016/),
-web `ca5769b` and API `16197ab`. Use your browser with localhost available and
+For this session, use the [final isolated build on port 63361](http://127.0.0.1:63361/),
+web `d7bec35` and API `4f5427a`. Use your browser with localhost available and
 external internet disconnected for the offline portion. Record the port, API/web
 builds, browser/OS, date, and whether localhost stayed usable. Use temporary
 fictional cases, grant microphone and camera access yourself, and share notes
-or displayed transcripts only. [Isolated startup instructions](voice-optimization.md#owner-session-and-remaining-release-gates)
+or displayed transcripts only. A fresh temporary case was opened for the owner.
+The owner was unavailable for live testing on November 29. [Final runtime evidence](final-release-closure.md#directive-18-final-offline-evaluation)
 
 Controlled checks recorded browser playback completion for Hindi and English.
 Record what you personally hear and what the microphone transcribes separately.
-The previous offline build on port 13015 and earlier candidate on port 13005
-remain available if you need to compare a result. Label the build used for each
+The previous offline builds on ports 13016 and 13015 and the earlier candidate on
+port 13005 remain available to compare a result. Label the build used for each
 attempt. [Offline edition setup](offline-edition.md)
 
 ## Natural speech and result capture
@@ -47,7 +48,7 @@ The UI does not show model inference time.
 
 - Two-page camera sample: [fictional-camera-agreement-v1.pdf](../fixtures/fictional-camera-agreement-v1.pdf). PDFium confirms two pages: page 1 contains principal INR 100000, 12% interest, and processing fee INR 3000; page 2 says credit life insurance is mandatory. This only prepares paper/display material; it is not camera acceptance.
 - Upload revision sample: [fictional-loan-agreement-v2.pdf](../fixtures/fictional-loan-agreement-v2.pdf). It has principal INR 100000, processing fee INR 0, a new INR 500 administration fee, and mandatory insurance.
-- Camera fallback: [fictional-loan-agreement-v1.pdf](../fixtures/fictional-loan-agreement-v1.pdf). Use the **Choose agreement file** control and record which path you used.
+- Camera fallback: Use **Choose agreement file** to upload the [two-page fictional OCR fixture](../submission/fictional-ocr-upload-v1.pdf). The final smoke used this exact raster copy. Record PDF upload as the path used.
 - Candidate starts with a temporary case. The owner grants permissions directly in their own browser. Do not save personal documents or use real borrower information.
 
 ## One-session sequence

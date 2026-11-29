@@ -1,5 +1,7 @@
 # RC2 release and submission checklist
 
+The [Directive 18 final handoff](../verification/final-release-closure.md#directive-18-final-offline-evaluation) carries the current candidate, submission artifacts, and decisions. The checklist below records the historical RC2 checkpoint.
+
 ## Verified locally
 
 - [x] Source is on `main`; responsive progress navigation fix committed as `7a867788525c5cfd065c53f4e03e46ec0ce8d6e9`.

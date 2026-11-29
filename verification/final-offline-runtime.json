@@ -1,0 +1,299 @@
+{
+  "local_url": "http://127.0.0.1:63361/",
+  "isolated_project": "vaadacheck-voice17-check",
+  "identity": {
+    "api_source": "4f5427a8da2ad06f6630c7c89abb45d819564004",
+    "api_image": "sha256:942c4459112ee1f0141c37a02c068573b55c7c87b820b0b73071a385bcb54e30",
+    "web_source": "d7bec358299d9082b3c50391fd7625f4b0e2645e",
+    "web_image": "sha256:8f4c7902118dbba0d1eab9e5e3d6c3af4e02bb406934d08d35c23f4b63af0e5f"
+  },
+  "affected_tests": {
+    "backend_passed": 89,
+    "backend_files": [
+      "test_v04_financial_speech.py",
+      "test_financial_intelligence.py",
+      "test_release_financial.py",
+      "test_consent_loop.py"
+    ],
+    "backend_network": "none",
+    "frontend_passed": 12,
+    "frontend_files": [
+      "voiceguide.test.mjs"
+    ]
+  },
+  "startup": {
+    "docker_compose_flags": [
+      "--no-build",
+      "--pull",
+      "never",
+      "--wait",
+      "-d"
+    ],
+    "local_model": {
+      "engine": "faster-whisper",
+      "model": "tiny multilingual",
+      "model_repo": "Systran/faster-whisper-tiny",
+      "model_revision": "d90ca5fe260221311c53c58e660288d3deb8d356",
+      "expected_model_bytes": 78203619,
+      "device": "cpu",
+      "compute_type": "int8",
+      "status": "ready",
+      "offline": true,
+      "model_loaded": true,
+      "languages": [
+        "hi",
+        "en"
+      ],
+      "error": null
+    },
+    "capabilities": {
+      "app_version": "1.0.0-rc.3-voiceguide-2.1",
+      "verification_engine_version": "1.0.0-rc.3-core-rules",
+      "source_commit": "4f5427a8da2ad06f6630c7c89abb45d819564004",
+      "build_id": "sha256:c2457dfb8ed5c6abfe1706ec09c32f48badf517c6297b79e53390c5fc691e811",
+      "pdf_engine": {
+        "name": "pypdfium2",
+        "version": "5.15.0"
+      },
+      "storage": {
+        "ready": true,
+        "mode": "SQLite for saved cases; memory for temporary cases"
+      },
+      "languages": {
+        "promise_modes": [
+          "en",
+          "hi",
+          "hi-Latn"
+        ],
+        "asr": [
+          "hi",
+          "en"
+        ],
+        "ocr": [
+          "eng",
+          "hin"
+        ]
+      },
+      "capabilities": {
+        "pdf_text": {
+          "available": true,
+          "detail": "Local PDF text extraction is available."
+        },
+        "local_ocr": {
+          "available": true,
+          "detail": "English and Hindi OCR initialized locally.",
+          "languages": [
+            "eng",
+            "hin"
+          ]
+        },
+        "local_asr": {
+          "available": true,
+          "detail": "Bundled CPU model; inference initializes on first recording.",
+          "languages": [
+            "hi",
+            "en"
+          ]
+        },
+        "local_tts": {
+          "available": false,
+          "detail": "No local TTS engine is bundled."
+        },
+        "browser_tts": {
+          "available": false,
+          "detail": "Availability depends on the user's browser and device."
+        },
+        "local_llm": {
+          "available": false,
+          "detail": "Optional local model enhancement is not configured."
+        },
+        "cloud_provider": {
+          "available": false,
+          "detail": "Core verification makes no cloud-provider calls."
+        }
+      }
+    }
+  },
+  "isolated_network": {
+    "internal": true,
+    "gateway_mode_ipv4": "isolated",
+    "ipv6": false,
+    "published_container_ports": 0,
+    "listener": "127.0.0.1 only",
+    "container_root_read_only": true,
+    "all_capabilities_dropped": true,
+    "no_new_privileges": true,
+    "test_net_connect_ex": 101,
+    "internal_web_resolved": true,
+    "dns_forwarders": [
+      "127.0.0.1"
+    ],
+    "telemetry_env": {
+      "HF_HUB_OFFLINE": "1",
+      "ORT_DISABLE_TELEMETRY": "1",
+      "HF_HUB_DISABLE_TELEMETRY": "1"
+    }
+  },
+  "controlled_browser": {
+    "playback": {
+      "hi": {
+        "name": "Lekha",
+        "locale": "hi-IN",
+        "local": true,
+        "events": [
+          "requested",
+          "start",
+          "end"
+        ],
+        "text": "नमस्ते। क्या आप मेरी आवाज़ सुन पा रहे हैं?"
+      },
+      "en": {
+        "name": "Rishi",
+        "locale": "en-IN",
+        "local": true,
+        "events": [
+          "requested",
+          "start",
+          "end"
+        ],
+        "text": "Hello. Can you hear my voice?"
+      }
+    },
+    "uncertainControl": {
+      "detectedLanguage": "ur",
+      "reasons": [
+        "unsupported_language"
+      ],
+      "raw": "اجنٹ نے بطائق کی پروسے سنک فیس تین ہزار روپے ہیں",
+      "candidateRequests": 0,
+      "confirmed": false,
+      "totalInteractionMilliseconds": 514
+    },
+    "asr": {
+      "transcript": "My agent said my loan amount is 100,000 rupees, the processing fee is zero, insurance is optional.",
+      "language": "en",
+      "language_probability": 0.839,
+      "uncertain": false,
+      "uncertainty_reasons": [],
+      "requested_language": "auto",
+      "engine": "faster-whisper-tiny-cpu-int8",
+      "offline": true,
+      "duration_seconds": 7
+    },
+    "stopToProposalMilliseconds": 554,
+    "claims": {
+      "Loan amount": "100000",
+      "Processing fee": "0",
+      "Insurance": "optional"
+    },
+    "findingSpeech": {
+      "name": "Rishi",
+      "locale": "en-IN",
+      "local": true,
+      "events": [
+        "requested",
+        "start",
+        "end"
+      ],
+      "text": "Processing fee: The extracted clause differs from the reported promise. Page 1 says: A processing fee of three thousand rupees will be deducted from disbursement."
+    },
+    "workflow": {
+      "ocr": [
+        [
+          1,
+          "ocr",
+          0.957
+        ],
+        [
+          2,
+          "ocr",
+          0.958
+        ]
+      ],
+      "native": [
+        [
+          1,
+          "pdf_text"
+        ]
+      ],
+      "changes": [
+        [
+          "administration_fee",
+          "NEW_ADDITIONAL_TERM"
+        ],
+        [
+          "insurance",
+          "UNCHANGED"
+        ],
+        [
+          "interest_rate",
+          "UNCHANGED"
+        ],
+        [
+          "principal",
+          "UNCHANGED"
+        ],
+        [
+          "processing_fee",
+          "RESOLVED"
+        ]
+      ],
+      "receiptBytes": 1141,
+      "tempCaseDeleted": true,
+      "confirmed": true,
+      "trackEnded": true,
+      "reviewedUnderstanding": [
+        "MISUNDERSTOOD",
+        "UNDERSTOOD"
+      ]
+    },
+    "network": {
+      "originRequests": 18,
+      "externalPageRequests": [],
+      "negativePageControlRejected": true,
+      "blocked_browser_background_requests": 18
+    }
+  },
+  "financial_ambiguity_api": {
+    "httpStatus": 422,
+    "displayedExplanation": "A spoken amount was unclear. Repeat that amount or edit the transcript before updating this case.",
+    "existingClaimsIdentical": true,
+    "mutations": 0,
+    "diagnostic": [
+      [
+        "processing_fee",
+        null,
+        false
+      ]
+    ]
+  },
+  "isolated_restart": {
+    "restartMilliseconds": 1357,
+    "ready": {
+      "status": "ok",
+      "mode": "local_core",
+      "app_version": "1.0.0-rc.3-voiceguide-2.1",
+      "verification_engine_version": "1.0.0-rc.3-core-rules",
+      "source_commit": "4f5427a8da2ad06f6630c7c89abb45d819564004",
+      "build_id": "sha256:c2457dfb8ed5c6abfe1706ec09c32f48badf517c6297b79e53390c5fc691e811",
+      "pdf_engine": "pypdfium2",
+      "pdf_engine_version": "5.15.0",
+      "storage": "ready"
+    },
+    "savedPdfBytes": 1006,
+    "temporaryCaseDiscarded": true,
+    "savedCaseDeleted": true,
+    "asrColdStartReloaded": true,
+    "asr": "My agent said my loan amount is 100,000 rupees, the processing fee is zero, insurance is optional.",
+    "temporaryStorage": []
+  },
+  "isolated_cases_after_probes": {
+    "cases": []
+  },
+  "prior_candidates": {
+    "13005": "cbf48a5a4e1f1381123047c05d0209b997ab23cc",
+    "13015": "c2b6ab84768026d4a3eb79c5edecb6dd71d40b5c",
+    "13016": "16197ab8dbf91f0c5c5ccde1124c0b661f7b8d34"
+  },
+  "human_checks": "EXTERNAL_PREREQUISITE"
+}

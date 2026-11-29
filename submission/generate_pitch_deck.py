@@ -15,6 +15,10 @@ GREEN = Color(0.14, 0.40, 0.32)
 MINT = Color(0.87, 0.93, 0.88)
 MUTED = Color(0.37, 0.43, 0.39)
 WHITE = Color(1, 1, 1)
+CIBIL_SOURCE = (
+    "https://newsroom.transunioncibil.com/women-farmers-and-youth-lead-the-new-to-credit-consumer-"
+    "segment-and-emerge-as-catalysts-of-sustainable-financial-inclusion-in-india/"
+)
 
 slides = [
     ("VaadaCheck X", "Hear it. Understand it. Then agree.", "A voice-first prototype that checks what a borrower reports hearing against readable loan terms.", ["Spoken promise", "Written evidence", "Understand before agreeing"], "01 / A clearer way to agree"),
@@ -22,10 +26,10 @@ slides = [
     ("Compare all three", "VaadaCheck connects the promise, the document, and the borrower's understanding.", "The borrower speaks or types. The prototype extracts selected loan terms, cites document evidence, and checks understanding.", ["What you were told", "What the PDF says", "What you understand"], "03 / The solution"),
     ("A short, evidence-led flow", "Tell us, upload the agreement, compare, then explain a term.", "Findings show the reported value, the extracted document value, and the source page. Missing evidence stays visible.", ["Promise: fee is zero", "V1: INR 3,000", "Finding: differs · page 1"], "04 / How it works"),
     ("Three ideas in one workflow", "The app structures reported promises, extracts page evidence from PDFs or scans, and checks the borrower’s explanation against the finding.", "The borrower reviews uncertain speech and confirms values. A revised agreement shows what changed, what still differs, and which terms are new.", ["Claim provenance", "Revision evidence", "Teach-back check"], "05 / Product innovation"),
-    ("VoiceGuide 2.1 · local evaluation", "Read the cited clause, check understanding, then keep a receipt for the current version.", "A browser run compared a two-page fictional scan with confirmed promises. The revised PDF removed the INR 3,000 processing fee, kept mandatory insurance and added an INR 500 administration fee. Browser speech events completed in Hindi and English. Owner testing of audible speech and physical devices is pending.", ["Offline recognition", "Text fallback", "Owner testing pending"], "06 / Current build"),
-    ("Start with personal-loan borrowers", "Initial users are people comparing a personal-loan offer with a written agreement, especially when they prefer spoken help.", "The audience focus is a product hypothesis. Market size and partner demand have not been researched or validated for this prototype.", ["Borrowers", "Financial-literacy facilitators", "Consumer-support groups"], "07 / Who it serves"),
-    ("Local core, clear limits", "Compose uses local PDF/OCR processing and local Whisper inference. Recorded audio is sent to the local API; core comparison does not call a cloud AI provider.", "Compose binds to loopback by default. Browser voice playback depends on device voices. This prototype has no account authentication and is not suitable for public multi-user hosting.", ["Docker Compose", "No API key", "Manual acceptance pending"], "08 / Dependencies and resilience"),
-    ("Pilot carefully. Measure understanding.", "A next step is a supervised usability pilot with fictional or consented documents, testing whether borrowers can locate a changed term and describe it accurately.", "No organization has partnered with this project. Suggested measures: successful term location, correct teach-back, accessibility barriers, and questions referred to a qualified person.", ["Test with users", "Measure comprehension", "Do not replace professional advice"], "09 / Launch and impact"),
+    ("VoiceGuide 2.1 · local evaluation", "Read the cited clause, check understanding, then keep a receipt for the current version.", "In a controlled browser run, local OCR found the INR 3,000 fee. V2 removed it, kept mandatory insurance and added an INR 500 administration fee. English synthetic speech reached review. Hindi and Hinglish financial speech still need reliable recognition and owner testing.", ["Offline recognition", "Editable transcript", "Live checks pending"], "06 / Current build"),
+    ("Start with personal-loan borrowers", "Initial users are people comparing their first personal-loan offer with a written agreement, especially when they prefer spoken help.", "About 4 million Indians entered formal credit through a personal loan in Jan–Sep 2022, estimated as 13% of 31 million first-time borrowers. The share who could use VaadaCheck and actual pilot demand remain unmeasured.", ["Borrowers", "Financial-literacy facilitators", "Consumer-support groups"], "07 / Who it serves"),
+    ("Local core, clear limits", "Whisper Tiny, PDF extraction and OCR run locally after Docker provisions their assets. Opening the app and checking a case require no provider key.", "Browser playback uses matching device-local voices. If speech is unclear, the borrower can correct the transcript or use text. Page evidence stays available if a device voice is missing. The app is a local single-user prototype.", ["Docker Compose", "No API key", "Text fallback"], "08 / Dependencies and resilience"),
+    ("Pilot carefully. Measure understanding.", "Invite financial-literacy facilitators to recruit participants for a supervised pilot using fictional or consented agreements.", "The pilot would measure whether borrowers can find a changed term and explain it accurately, along with accessibility barriers. Partner outreach and recruitment are pending.", ["Test with users", "Measure comprehension", "Refer advice to a professional"], "09 / Launch and impact"),
 ]
 
 
@@ -77,10 +81,16 @@ def draw_slide(pdf: canvas.Canvas, index: int, slide: tuple) -> None:
                           preserveAspectRatio=True, anchor="c", mask="auto")
             pdf.setFillColor(MUTED)
             pdf.setFont("Helvetica", 9)
-            pdf.drawCentredString(700, 172, "VoiceGuide 2.1 · fictional agreement · browser capture")
+            pdf.drawCentredString(700, 172, "Earlier VoiceGuide 2.1 browser capture · fictional agreement")
     else:
         paragraph(pdf, lead, 62, H - 192, 820, "Helvetica-Bold", 19, GREEN, 25)
         paragraph(pdf, body, 62, H - 291, 820, "Helvetica", 14, MUTED, 20)
+        if index == 6:
+            citation = "Source: TransUnion CIBIL, February 2023."
+            pdf.setFillColor(GREEN)
+            pdf.setFont("Helvetica", 10)
+            pdf.drawString(62, 180, citation)
+            pdf.linkURL(CIBIL_SOURCE, (62, 178, 62 + stringWidth(citation, "Helvetica", 10), 191), relative=0)
 
     pdf.setFillColor(WHITE)
     pdf.roundRect(62, 64, 833, 95, 8, stroke=0, fill=1)

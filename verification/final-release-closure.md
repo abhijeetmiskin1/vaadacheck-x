@@ -1,5 +1,65 @@
 # VaadaCheck X — final release closure
 
+## Directive 18 final offline evaluation
+
+November 29, 2026. **VERIFIED** [Final isolated candidate](http://127.0.0.1:63361/),
+API `4f5427a` and web `d7bec35`. It reuses the reviewed Directive 17 images, with
+automatic multilingual Whisper Tiny as the only configured ASR. The localhost
+port was assigned by the operating system for the owner session. Ports 13005,
+13015, 13016 and their cases remain in place. No application source changed under
+Directive 18. [Image IDs, capabilities, and controlled output](final-offline-runtime.json)
+
+**VERIFIED** 89 affected backend tests with networking disabled and 12 VoiceGuide
+tests passed. One integrated smoke exercised editable uncertain speech with no
+claim requests, English generated speech, explicit confirmation, two-page local
+OCR, evidence playback, teach-back, document revision, clarification and receipt
+download. An ambiguous fee returned HTTP 422 and preserved the confirmed fee and
+principal. The earlier full-suite totals remain Directive 17 evidence.
+
+**VERIFIED** Key-free startup used the provisioned images with `--no-build --pull
+never`. Offline restart preserved a saved PDF byte-for-byte, discarded temporary
+cases, reloaded Tiny and left API temporary storage empty. The app containers
+used an internal isolated bridge, read-only roots, no published ports, no new
+privileges, zero capabilities, and the existing telemetry opt-outs. The browser
+probe observed 18 same-origin page requests, rejected a deliberate external
+control, and blocked 18 browser background requests. Host and installed
+speech-service network activity were outside observation.
+
+**EXTERNAL** The owner was unavailable for live testing. Safari has an open
+temporary case at the final URL. H1–H13, actual Hindi/English audibility, live
+speech, and physical camera capture remain external prerequisites. Synthetic
+recognition and playback events are recorded as controlled evidence. The Hindi
+and Hinglish speech limitation remains material. [Existing H1–H13 owner sheet](final-human-acceptance.md)
+
+**PARTIAL** The local submission package includes the refreshed nine-page PDF,
+170-second English demo script, fictional OCR upload and revised agreement,
+metadata, and private 96-file source preview. The 94-file historical preview is
+preserved. Fresh ARM64 extraction verified the source hashes and key-free
+published-port and offline startup using cached provisioning layers. The signed-in
+competition brief displays November 30, 2026 at 11:59 p.m., a public key-free
+GitHub repository, PDF deck and YouTube video up to 180 seconds. Hosting is
+optional. The finished video and public repository and video URLs are absent,
+so there is no finished duration to report. [Source preview and startup evidence](../submission/source-publication-manifest.md) · [Submission metadata](../submission/metadata-draft.md) · [Demo script](../submission/demo-script.md)
+
+### Distribution decisions
+
+| Scope | Status | Decision |
+| --- | --- | --- |
+| Fictional local evaluation | VERIFIED | Use the isolated candidate and keep financial and media inputs fictional. |
+| Current-source publication | BLOCKED | Approve the exact recipe and third-party notice scope and authorize the destination and public Git identity. |
+| Full-history publication | BLOCKED | Separately assess historical PyMuPDF usage and Git identity exposure before considering this scope. |
+| Prebuilt images or weights | BLOCKED | Resolve PyAV/FFmpeg codec rights, corresponding source, notices and model terms. |
+| Public hosting | DEFERRED | Omit the optional live link. This single-user local build lacks public user isolation. |
+| Production promotion | BLOCKED | Four inherited Debian package findings remain open. Resolve or obtain security-owner review, complete human acceptance and approve a deployment/rollback plan. |
+
+Managed Deep Scan remains `BLOCKED_EXTERNAL_PERMISSION_PROFILE`. No managed
+worker was retried or substituted. No GitHub publication, YouTube upload or entry
+submission occurred. For release, the owner/team must complete the live checks,
+record and time the fictional walkthrough, resolve the applicable source and
+security decisions, then authorize publication and make the one team submission.
+
+## Historical local evaluation at port 13004
+
 Date: 2026-11-28 (Asia/Kolkata)
 
 ## Decision
