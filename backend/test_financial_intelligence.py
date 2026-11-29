@@ -55,6 +55,7 @@ def test_percentages_and_hindi_fraction_forms_are_exact():
         ("The interest rate on my loan is 11.5%.", Concept.INTEREST_RATE, "11.5", "percent"),
         ("The annual percentage rate on the loan is 14 percent.", Concept.APR, "14", "percent"),
         ("ब्याज दर मेरे ऋण पर साढ़े बारह प्रतिशत है।", Concept.INTEREST_RATE, "12.5", "percent"),
+        ("Byaj dar mere loan par saade baarah percent hai.", Concept.INTEREST_RATE, "12.5", "percent"),
         ("Processing fee is 2.5 percent.", Concept.PROCESSING_FEE, "2.5", "percent"),
         ("प्रोसेसिंग फी नहीं लगेगी।", Concept.PROCESSING_FEE, "0", "INR"),
         ("Agent ne bola processing fee teen hazaar nahi paanch sau hai.", Concept.PROCESSING_FEE, "500", "INR"),

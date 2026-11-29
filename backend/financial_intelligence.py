@@ -413,7 +413,11 @@ def detect_concepts(text: str) -> list[tuple[Concept, int, int, str]]:
     return sorted(found, key=lambda row: row[1])
 
 
-_CLAUSE_SPLIT = re.compile(r"\s+(?:but|however|whereas|lekin|magar|par|लेकिन|मगर|पर)\s+|[।]+", re.I)
+_AFTER_LOAN = "".join(rf"(?<!{re.escape(alias)})" for alias in _GENERIC_LOANS)
+# Hindi/Hinglish “par” is a contrast marker or a postposition, as in “loan par.”
+_CLAUSE_SPLIT = re.compile(
+    rf"\s+(?:but|however|whereas|lekin|magar|लेकिन|मगर)\s+|(?<!\s){_AFTER_LOAN}\s+(?:par|पर)\s+|[।]+", re.I
+)
 _LATER_FEE_AMOUNT = re.compile(
     r"\bno\s+upfront\s+processing\s+fee\b.{0,50}\bbut\b\s*"
     r"(?:₹|INR\b|Rs\.?\b)?\s*\d[\d,]*(?:\.\d+)?\s*"
@@ -581,8 +585,9 @@ def _is_referential_term(clause: str, start: int, end: int, alias: str) -> bool:
         or (alias.casefold() in _GENERIC_LOANS and (
             re.search(r"\b(?:interest(?: rate)?|annual(?: percentage)? rate|nominal rate|apr)\s+"
                       r"(?:on|of|for)\s+(?:(?:my|your|our|the|this|that)\s+)?$", prefix, re.I)
-            or re.search(r"(?:ब्याज(?:\s+दर)?|एपीआर)\s+(?:(?:मेरे|आपके|इस|उस)\s+)?$", prefix)
-            and re.match(rf"\s+(?:पर|की)(?![{_WORD_CHARS}])", suffix)
+            or re.search(r"(?:ब्याज(?:\s+दर)?|एपीआर|\bbyaj(?:\s+dar)?)\s+"
+                         r"(?:(?:मेरे|आपके|इस|उस|mere|aapke|is|us)\s+)?$", prefix, re.I)
+            and re.match(rf"\s+(?:par|ki|पर|की)(?![{_WORD_CHARS}])", suffix, re.I)
         ))
         or (alias.casefold() == "loan" and (
             re.search(r"\bfinanced\s+(?:as\s+part\s+of|within|in)\s+(?:the\s+)?$", prefix, re.I)
