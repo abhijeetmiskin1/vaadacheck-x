@@ -220,8 +220,11 @@ export function describeCosts(data: CaseCosts, topic: CostTopic | undefined, lan
     const metric = data[key];
     const name = topicLabels[key][language];
     const basis = classificationLabels[metric.classification]?.[language] || readableLabel(metric.classification);
-    if (metric.value == null) return language === 'hi'
-      ? `${name}। ${basis}।` : `${name} is unknown. ${basis}.`;
+    if (metric.value == null) {
+      const nextSteps = metric.missing.slice(0, topic ? 3 : 1).join(' ');
+      return (language === 'hi' ? `${name}। ${basis}।` : `${name} is unknown. ${basis}.`)
+        + (nextSteps ? ` ${nextSteps}` : '');
+    }
     return language === 'hi' ? `${name} ${spokenValue(metric.value, metric.unit, language)}। ${basis}।`
       : `${name} is ${spokenValue(metric.value, metric.unit, language)}. ${basis}.`;
   }).join(' ');

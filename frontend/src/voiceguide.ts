@@ -202,7 +202,7 @@ function lifecycleOrCostAction(text: string, normalized: string): { intent: Voic
   ]);
   if (has(t, [
     'actual kitna milega', 'asli rakam kitni milegi', 'वास्तव में कितना मिलेगा',
-    'how much will i actually receive', 'how much will i receive', 'net amount will i receive',
+    'how much will i actually receive', 'how much money will i actually receive', 'how much will i receive', 'net amount will i receive',
     'haath mein kitna', 'haath me kitna', 'khate mein kitna', 'हाथ में कितना', 'खाते में कितना',
   ]) || (explicitQuestion || t === 'net disbursement') && has(t, ['net disbursement', 'net payout', 'net proceeds', 'कटौती के बाद']))
     return { intent: 'costs', action: { type: 'review_costs', topic: 'net_disbursement' } };
@@ -255,6 +255,8 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
       /^(?:mere paas (?:agreement paper mein|paper agreement|kagaz par agreement) hai|i have (?:a paper agreement|a paper copy|the agreement on paper)|मेरे पास (?:कागज़ का समझौता|समझौता कागज़ पर) है)$/u.test(normalize(paperTurn[2]))) {
     return { intent: 'affirm', action: { type: 'request_confirmation', paperFollowup: true } };
   }
+  if (asksEvidence && evidenceNoun && category && context.findings.some(item => item.category === category && item.evidence))
+    return { intent: 'navigate_term', action: { type: 'navigate_term', category } };
   const detailAction = lifecycleOrCostAction(text, t);
   if (detailAction) return detailAction;
   if (has(t, ['clarify', 'कृपया समझाएं', 'समझ नहीं आया', 'samajh nahi', 'what do you mean', 'मतलब', 'what should i ask', 'what to ask', 'ask the agent', 'agent se kya poochu', 'agent se kya puchu', 'agent se kya pooch', 'agent se kya poochna chahiye', 'एजेंट से क्या पूछना चाहिए', 'kya sawal poochu', 'kya sawal puchu', 'kya bolna chahiye']))

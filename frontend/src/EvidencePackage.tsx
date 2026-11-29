@@ -83,7 +83,7 @@ export function EvidencePackage({ caseId, isCurrent }: { caseId: string; isCurre
     {pending && <p className="helper" role="status">Preparing evidence package…</p>}
     {error && <p className="record-error" role="alert">{error}</p>}
     {digest && <div className="export-digest">
-      <label>SHA-256 digest<input readOnly value={digest} spellCheck={false}/></label>
+      <label>SHA-256 digest for the last download<input readOnly value={digest} spellCheck={false}/></label>
       <button className="quiet-button" type="button" onClick={() => void copyDigest()}><Clipboard size={16} aria-hidden="true"/> Copy digest</button>
       <p className="helper">Keep this digest separately from the JSON. A later integrity check needs the independently retained digest to compare against the file.</p>
       {copyStatus && <p className="helper" role="status">{copyStatus}</p>}
