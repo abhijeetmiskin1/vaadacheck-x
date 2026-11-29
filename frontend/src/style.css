@@ -224,6 +224,8 @@ textarea { display: block; width: 100%; min-height: 88px; resize: vertical; line
 .finding-icon { display: grid; width: 30px; height: 30px; flex: 0 0 30px; border-radius: 8px; place-items: center; color: var(--green); background: var(--soft); }
 .finding.contradicted .finding-icon, .finding.contradicted .status { color: var(--danger); background: var(--danger-bg); }
 .finding.ambiguous .status, .finding.conditional .status, .finding.not_found .status, .revision-item[data-revision="uncertain"] .status { color: var(--warning); background: var(--warning-bg); }
+.revision-item[data-revision="conflict"] .status { color: var(--danger); background: var(--danger-bg); }
+.finding.additional_term .status, .revision-item[data-revision="new_additional_term"] .status { color: var(--warning); background: var(--warning-bg); }
 .finding-main { flex: 1; min-width: 0; }
 .finding-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .finding-top h3 { line-height: 1.25; font-size: 17px; }
@@ -239,6 +241,10 @@ textarea { display: block; width: 100%; min-height: 88px; resize: vertical; line
 .finding blockquote p { margin-top: 4px; }
 .evidence-actions { gap: 2px 6px; margin-top: 4px; }
 .evidence-actions .text-button { line-height: 1.3; }
+.finding-actions { display: flex; flex-wrap: wrap; gap: 2px 6px; margin-top: 3px; }
+.finding-clarification { border-top: 1px solid var(--line); }
+.finding-clarification > summary { display: flex; align-items: center; gap: 6px; min-height: 44px; color: var(--green); font-size: 13px; font-weight: 680; }
+.finding-clarification p { padding-bottom: 5px; color: var(--muted); font-size: 14px; }
 .consent { display: flex; gap: 12px; align-items: flex-start; }
 .consent h3 { font-size: 21px; letter-spacing: -.03em; }
 .consent-body { min-width: 0; flex: 1; }
@@ -276,6 +282,9 @@ textarea { display: block; width: 100%; min-height: 88px; resize: vertical; line
   .path-icon { width: 23px; height: 23px; flex-basis: 23px; }
 }
 @media (max-width: 430px) {
+  .topbar { gap: 6px; }
+  .brand { gap: 6px; }
+  .case-menu > summary { padding-inline: 9px; }
   .case-mode { display: none; }
   .intro-aside { display: flex; max-width: none; }
   .intro-aside span { font-size: 12px; }
