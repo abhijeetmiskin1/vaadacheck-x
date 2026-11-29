@@ -255,8 +255,8 @@ def _parse_words(tokens: list[str], start: int = 0) -> tuple[Decimal, int] | Non
 def normalize_number(text: str) -> Decimal | None:
     """Parse a supported standalone number phrase exactly, else abstain."""
     raw = unicodedata.normalize("NFC", _ascii_digits(text)).strip().casefold().rstrip(".!?।॥").rstrip()
-    raw = re.sub(r"^(?:inr|rs\.?|rupees?|rupaye?|₹|रुपये?|रु\.?|रूपये?)\s*", "", raw)
-    raw = re.sub(r"\s*(?:inr|rs\.?|rupees?|rupaye?|₹|रुपये?|रु\.?|रूपये?)$", "", raw)
+    raw = re.sub(r"^(?:inr|rs\.?|rupees?|rupe\b|rupaye?|₹|रुपये?|रु\.?|रूपये?)\s*", "", raw)
+    raw = re.sub(r"\s*(?:inr|rs\.?|rupees?|\brupe|rupaye?|₹|रुपये?|रु\.?|रूपये?)$", "", raw)
     raw = raw.replace("₹", "").strip()
     raw = re.sub(r"\s+", " ", raw)
     if not raw:
@@ -413,10 +413,12 @@ def detect_concepts(text: str) -> list[tuple[Concept, int, int, str]]:
     return sorted(found, key=lambda row: row[1])
 
 
-_AFTER_LOAN = "".join(rf"(?<!{re.escape(alias)})" for alias in _GENERIC_LOANS)
-# Hindi/Hinglish “par” is a contrast marker or a postposition, as in “loan par.”
+# Hindi/Hinglish “par” can introduce contrast or follow a noun as a postposition.
+_POSTPOSITION_HEADS = (*_GENERIC_LOANS, "समय", "samay", "time", "वक़्त", "वक्त", "waqt")
+_AFTER_POSTPOSITION_HEAD = "".join(rf"(?<!{re.escape(word)})" for word in _POSTPOSITION_HEADS)
 _CLAUSE_SPLIT = re.compile(
-    rf"\s+(?:but|however|whereas|lekin|magar|लेकिन|मगर)\s+|(?<!\s){_AFTER_LOAN}\s+(?:par|पर)\s+|[।]+", re.I
+    rf"\s+(?:but|however|whereas|lekin|magar|लेकिन|मगर)\s+|"
+    rf"(?<!\s){_AFTER_POSTPOSITION_HEAD}\s+(?:par|पर)\s+|[।]+", re.I
 )
 _LATER_FEE_AMOUNT = re.compile(
     r"\bno\s+upfront\s+processing\s+fee\b.{0,50}\bbut\b\s*"
@@ -500,6 +502,14 @@ def detect_speech_ambiguities(text: str) -> list[SpeechAmbiguity]:
     return results
 
 
+_NUMBER_WORDS = "|".join(re.escape(word) for word in dict.fromkeys((*_SMALL, *_SCALES, *_FRACTIONS)))
+_PRINCIPAL_VALUE_START = re.compile(
+    rf"^\s*[:=]?\s*(?:(?:is|was|of|around|approximately|amounts?\s+to)\s+)*"
+    rf"(?:₹|\d|(?:INR|Rs|{_NUMBER_WORDS})(?![{_WORD_CHARS}]))", re.I
+)
+_DURATION_UNIT_START = re.compile(rf"(?:{'|'.join(_DURATION_UNITS)})(?![{_WORD_CHARS}])", re.I)
+
+
 def _extract_quantity(clause: str, start: int, end: int, concept: Concept, *,
                       allow_before: bool = True) -> ParsedQuantity | None:
     # Prefer immediate post-term quantity, then a short pre-term phrase. Do not
@@ -524,13 +534,7 @@ def _extract_quantity(clause: str, start: int, end: int, concept: Concept, *,
         # A nearby duration (e.g. “loan has a 6 month lock-in”) is not a
         # principal amount. Only parse a post-label value when it starts like
         # an amount expression.
-        amount_start = re.match(
-            r"^\s*[:=]?\s*(?:(?:is|was|of|around|approximately|amounts?\s+to)\s+)*"
-            r"(?:INR\b|Rs\.?\b|₹|\d|one\b|ek\b|aik\b|एक\b|do\b|दो\b|hundred\b|sau\b|सौ\b|"
-            r"hazar\b|hazaar\b|हजार\b|हज़ार\b|lakh\b|lac\b|लाख\b|crore\b|करोड़\b|"
-            r"dedh\b|de[rd]h\b|डेढ़|dhai\b|ढाई|saa?dhe\b|साढ़े|savaa?\b|sawa\b|सवा|paune\b|पौने)",
-            after, re.I)
-        if not amount_start:
+        if not _PRINCIPAL_VALUE_START.match(after):
             after = ""
     if concept == Concept.INTEREST_RATE or concept == Concept.APR:
         parser = normalize_percentage
@@ -692,10 +696,11 @@ def interpret_financial_text(text: str, default_speaker: str = "citizen_reported
             rejected_value = amount.value if amount and rejected_amount else None
             if rejected_amount:
                 amount = None
-            if amount and amount.unit == "INR" and any(
-                _PERCENT_MARKER.match(region[match.end():].lstrip()) for match in _quantity_matches(region, amount)
-            ):
-                amount = None
+            if amount and amount.unit == "INR":
+                tails = (region[match.end():].lstrip() for match in _quantity_matches(region, amount))
+                if any(_PERCENT_MARKER.match(tail) or (concept == Concept.PRINCIPAL and _DURATION_UNIT_START.match(tail))
+                       for tail in tails):
+                    amount = None
             previous_amount = amount
             if concept == Concept.PRINCIPAL and raw_term.casefold() in _GENERIC_LOANS and amount is None:
                 # “Loan” alone names the product, not the principal amount.

@@ -48,6 +48,9 @@ def test_percentages_and_hindi_fraction_forms_are_exact():
         ("डेढ़ लाख का लोन।", Concept.PRINCIPAL, "150000", "INR"),
         ("डेढ़ लाख का कर्ज़।", Concept.PRINCIPAL, "150000", "INR"),
         ("मुझे डेढ़ लाख रुपये का ऋण मिलेगा।", Concept.PRINCIPAL, "150000", "INR"),
+        ("Mujhe 1 lakh rupe ka loan milega.", Concept.PRINCIPAL, "100000", "INR"),
+        ("My loan amount is three hundred thousand rupees.", Concept.PRINCIPAL, "300000", "INR"),
+        ("Loan amount paanch lakh rupaye hai.", Concept.PRINCIPAL, "500000", "INR"),
         ("Paanch sau administration charge.", Concept.ADMINISTRATION_FEE, "500", "INR"),
         ("Saade baarah percent interest.", Concept.INTEREST_RATE, "12.5", "percent"),
         ("साढ़े बारह प्रतिशत ब्याज।", Concept.INTEREST_RATE, "12.5", "percent"),
@@ -72,6 +75,8 @@ def test_unlabeled_amount_and_narrative_kar_do_not_invent_claim_categories():
     assert not interpret_financial_text("Ek lakh rupaye.")
     assert not interpret_financial_text("एजेंट ने कहा पचास हजार जमा कर दो।")
     assert not interpret_financial_text("लोन में छह महीने का लॉक-इन है।")
+    assert not interpret_financial_text("The loan has a two month lock-in.")
+    assert not interpret_financial_text("Loan three months lock-in.")
     [principal] = interpret_financial_text("My loan amount is 11.5%.")
     assert principal.concept == Concept.PRINCIPAL
     assert principal.value is None
@@ -182,13 +187,18 @@ def test_insurance_negation_and_conditional_eligibility_are_preserved():
     assert conditional.condition
 
 
-def test_conditional_waiver_is_not_treated_as_unconditional():
+@pytest.mark.parametrize(("text", "condition"), [
+    ("Processing fee waived subject to successful salary-account verification.", "subject to"),
+    ("अगर भुगतान समय पर हो जाए तो प्रोसेसिंग शुल्क माफ होगा।", "अगर भुगतान समय पर"),
+    ("Agar repayment time par ho, processing fee is waived.", "Agar repayment time par"),
+])
+def test_conditional_waiver_is_not_treated_as_unconditional(text, condition):
     mention = next(m for m in interpret_financial_text(
-        "Processing fee waived subject to successful salary-account verification."
+        text
     ) if m.concept == Concept.PROCESSING_FEE)
     assert mention.value == Decimal("0")
     assert mention.obligation == "conditional"
-    assert "subject to" in mention.condition
+    assert mention.condition.startswith(condition)
 
 
 def test_fee_amount_does_not_borrow_an_earlier_loan_amount():
