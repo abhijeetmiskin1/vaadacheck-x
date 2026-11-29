@@ -7,6 +7,7 @@ import { deriveVoiceStage, guideVoice, requestedReplyLanguage, type VoiceGuideCo
 import { chooseLocalVoice, localVoices, SpeechOutputController, type SpeechPhase } from './speechController';
 import { formatFinancialSpeech } from './financialSpeech';
 import { RecordingSession } from './recordingSession';
+import { RecordingPauseMonitor } from './recordingPause';
 
 type Claim={id:string;category:string;segment:string;value:string|null;unit:string;confirmed:boolean;selected?:boolean;revision?:number;previous_values?:string[];ambiguity_indicators?:string[];candidate_interpretation?:{text:string;value:string|null;unit:string;confidence:string};source_reference?:{raw_transcript?:string;transcript_source?:string}};
 type Evidence={page:number;text:string;document_hash:string;method?:string;quality?:number|null;document_id?:string|null;document_version?:number|null};
@@ -45,6 +46,7 @@ function App(){
   const [revisionChanges,setRevisionChanges]=useState<RevisionChange[]>([]); const [revisionSummary,setRevisionSummary]=useState('');
   const [capabilityReport,setCapabilityReport]=useState<CapabilityReport|null>(null); const [capabilityState,setCapabilityState]=useState<'checking'|'ready'|'unavailable'>('checking'); const [ttsAvailable,setTtsAvailable]=useState(false); const [ttsHindiAvailable,setTtsHindiAvailable]=useState(false); const [playbackState,setPlaybackState]=useState<SpeechPhase|'idle'>('idle'); const [deviceVoices,setDeviceVoices]=useState<SpeechSynthesisVoice[]>([]); const [speechLanguage,setSpeechLanguage]=useState<'hi'|'en'>('hi'); const [speechEnabled,setSpeechEnabled]=useState(true); const [guidedSession,setGuidedSession]=useState(false); const [lastSpeechMessage,setLastSpeechMessage]=useState(''); const [speechDetail,setSpeechDetail]=useState(''); const speechController=useRef<SpeechOutputController|null>(null);
   const [listening,setListening]=useState(false); const [voiceStatus,setVoiceStatus]=useState('checking'); const [question,setQuestion]=useState(''); const [answer,setAnswer]=useState(''); const [understanding,setUnderstanding]=useState(''); const [understandingStatus,setUnderstandingStatus]=useState(''); const [receiptMessage,setReceiptMessage]=useState(''); const [checkId,setCheckId]=useState(''); const [selectedFinding,setSelectedFinding]=useState('');
+  const [autoStopReady,setAutoStopReady]=useState(false);
   const [guideInput,setGuideInput]=useState(''); const [guideMessages,setGuideMessages]=useState<{id:number;role:'assistant'|'citizen';text:string}[]>([]); const [guidePaused,setGuidePaused]=useState(false); const [pendingGuideConfirmation,setPendingGuideConfirmation]=useState(false); const [cameraOpen,setCameraOpen]=useState(false); const guideMessageId=useRef(0); const lastGuideMessage=useRef('');
   const guideLog=useRef<HTMLDivElement>(null);
   const followGuide=useRef(true);
@@ -93,11 +95,16 @@ function App(){
     audioAcquisition.current=attempt;
     const current=()=>!signal.aborted&&caseIdRef.current===recordingCaseId&&caseSwitchEpoch.current===epoch;
     cancelSpeech();
-    setError('');setBusy('Requesting microphone access');voicePurpose.current=purpose;
+    setError('');setBusy('Requesting microphone access');setAutoStopReady(false);voicePurpose.current=purpose;
     let stream:MediaStream|undefined, recorder:MediaRecorder|undefined, timer:number|undefined;
+    let pauseMonitor:RecordingPauseMonitor|undefined;
+    let noSpeech=false;
+    try{pauseMonitor=new RecordingPauseMonitor();}catch{/* Manual stop remains available. */}
     const cleanup=()=>{
       if(audioAcquisition.current===attempt)audioAcquisition.current=null;
       if(timer!==undefined)window.clearTimeout(timer);
+      pauseMonitor?.close();
+      pauseMonitor=undefined;
       stream?.getTracks().forEach(track=>track.stop());
       if(recorderRef.current===recorder)recorderRef.current=null;
     };
@@ -121,6 +128,11 @@ function App(){
         cleanup();
         if(!current())return;
         setListening(false);
+        if(noSpeech){
+          recordingSession.current.finish(attempt);
+          setBusy('');setError('No speech was detected. Tap the microphone and try again, or type your words.');
+          return;
+        }
         const blob=new Blob(chunks,{type:activeRecorder.mimeType||'audio/webm'});
         if(!blob.size){recordingSession.current.finish(attempt);setBusy('');setError('No audio was captured. Check the microphone and try again.');return;}
         setBusy('Transcribing audio');
@@ -148,6 +160,13 @@ function App(){
         finally{if(recordingSession.current.finish(attempt)&&current())setBusy('');}
       };
       activeRecorder.start();setListening(true);setBusy('');
+      try{
+        pauseMonitor?.watch(stream,()=>{if(current())setAutoStopReady(true);},reason=>{
+          if(!current()||activeRecorder.state!=='recording')return;
+          noSpeech=reason==='no-speech';
+          activeRecorder.stop();
+        });
+      }catch{pauseMonitor?.close();pauseMonitor=undefined;}
       timer=window.setTimeout(()=>{if(current()&&activeRecorder.state==='recording'){setError('Recording stopped at the 60-second limit.');activeRecorder.stop();}},60000);
     }catch{
       cleanup();recordingSession.current.finish(attempt);
@@ -386,6 +405,7 @@ function App(){
     const log=guideLog.current;
     if(log&&followGuide.current)log.scrollTop=log.scrollHeight;
   },[guideMessages]);
+  const recordingStatus=autoStopReady?'Listening · pause to finish, or tap the microphone to stop':'Listening · you can tap the microphone to stop';
   const statusText:Record<string,string>={MATCHED:'Matches',CONTRADICTED:'Differs',NOT_FOUND:'Not found',AMBIGUOUS:'Needs review',CONDITIONAL:'Conditional',ADDITIONAL_TERM:'Additional term'};
   const voiceStage=deriveVoiceStage({claims,promisesConfirmed,document:doc,findings,question,revision:revisionChanges,busy,listening,selectedFinding,pendingConfirmation:pendingGuideConfirmation});
   const selectedSpeechVoice=chooseLocalVoice(deviceVoices,speechLanguage);
@@ -397,7 +417,7 @@ function App(){
     <section className="intro"><div className="intro-copy"><p className="kicker">A clearer way to agree</p><h1>Before you say yes,<br/>know what’s written.</h1><p className="lede">Tell us what you were promised. Compare it with the written agreement, then check what you understand.</p></div><nav className="path" aria-label="Verification steps"><div className={`path-step ${!doc?'active':''}`} aria-current={!doc?'step':undefined}><span aria-hidden="true"><Mic size={16}/></span><span>Your words</span></div><i aria-hidden="true"></i><div className={`path-step ${doc&&!findings.length?'active':''}`} aria-current={doc&&!findings.length?'step':undefined}><span aria-hidden="true"><FileText size={16}/></span><span>Written terms</span></div><i aria-hidden="true"></i><div className={`path-step ${findings.length?'active':''}`} aria-current={findings.length?'step':undefined}><span aria-hidden="true"><Check size={16}/></span><span>Your understanding</span></div></nav></section>
     <section className="voiceguide panel" aria-labelledby="voiceguide-title">
       <div className="voiceguide-heading"><div><p className="kicker">Vaada VoiceGuide · {({idle:'ready to begin',promise_review:'review your promises',promise_confirmation:'confirm the promises',document_upload:'add your agreement',ready_to_compare:'ready to compare',comparison_results:'review the comparison',teach_back:'check understanding',revision_review:'review agreement changes',busy:'working'} as Record<string,string>)[voiceStage]}</p><h2 id="voiceguide-title">Let’s check this together</h2><p>Tell me what you were promised. Tap the microphone once for each turn, or type instead.</p></div><div className="voiceguide-privacy">Recording starts only when you tap and sends audio to this app’s local transcription service. Spoken replies use a device-local browser voice when available; otherwise the same answer stays on screen.</div></div>
-      <div className="voiceguide-audio-status" role="status" aria-live="polite">{listening?'Recording · tap the microphone again to finish':playbackState==='PLAYBACK_STARTED'?'VaadaCheck is speaking · tap Stop voice playback to interrupt':playbackState==='PLAYBACK_REQUESTED'?'Playback requested · waiting for the device voice':playbackState==='PLAYBACK_FAILED'||playbackState==='PLAYBACK_TIMEOUT'?'Voice playback failed or timed out · read or replay the text reply':playbackState==='PLAYBACK_COMPLETED'?'Playback finished · tell us if you heard it, or continue with text':''}{speechDetail&&<span> · {speechDetail}</span>}</div>
+      <div className="voiceguide-audio-status" role="status" aria-live="polite">{listening?recordingStatus:playbackState==='PLAYBACK_STARTED'?'VaadaCheck is speaking · tap Stop voice playback to interrupt':playbackState==='PLAYBACK_REQUESTED'?'Playback requested · waiting for the device voice':playbackState==='PLAYBACK_FAILED'||playbackState==='PLAYBACK_TIMEOUT'?'Voice playback failed or timed out · read or replay the text reply':playbackState==='PLAYBACK_COMPLETED'?'Playback finished · tell us if you heard it, or continue with text':''}{speechDetail&&<span> · {speechDetail}</span>}</div>
       <div className="voiceguide-log" ref={guideLog} role="log" tabIndex={0}
         aria-live="polite" aria-relevant="additions" aria-label="Conversation"
         onScroll={event=>{
@@ -415,7 +435,7 @@ function App(){
     <section className="workspace" id="workflow" aria-label="Verification workflow">
       <div className="column">
         <article className="panel promise-panel"><div className="panel-head"><div className="icon-box green"><AudioLines size={20}/></div><div><h2>What were you told?</h2><p>Say it in Hindi, Hinglish, or English.</p></div></div>
-          <button className={`record ${listening?'recording':''}`} onClick={()=>listening?recorderRef.current?.stop():void capture('promise')} disabled={!!busy} aria-pressed={listening}><span className="record-icon" aria-hidden="true"><Mic size={21}/></span><span>{listening?'Tap to finish':'Tap to tell us'}</span><span className="record-hint">{busy==='Transcribing locally'?'Offline transcription…':listening?'Recording · tap to stop':voiceStatus==='ready'?'Offline voice ready':'Type or save a recording to try again'}</span></button>
+          <button className={`record ${listening?'recording':''}`} onClick={()=>listening?recorderRef.current?.stop():void capture('promise')} disabled={!!busy} aria-pressed={listening}><span className="record-icon" aria-hidden="true"><Mic size={21}/></span><span>{listening?'Tap to finish':'Tap to tell us'}</span><span className="record-hint">{busy==='Transcribing audio'?'Offline transcription…':listening?(autoStopReady?'Pause to finish automatically':'Tap to finish'):voiceStatus==='ready'?'Offline voice ready':'Type or save a recording to try again'}</span></button>
           <p className="voice-state" role="status">{voiceStatus==='ready'?'Local Whisper model ready · audio is processed in this app':voiceStatus==='checking'?'Checking local speech model…':'Offline speech unavailable · typed input still works'}</p>
           <div className="or"><span>or type it here</span></div><textarea aria-label="Your spoken promise" placeholder="For example: Agent ne bola ek lakh ka loan milega, processing fee zero hai…" value={transcript} onChange={e=>setTranscript(e.target.value)} />
           <div className="panel-footer"><span className="subtle"><ShieldCheck size={15}/> Your words are your report of what was said</span><button className="primary" disabled={!transcript.trim()||!!busy||listening} onClick={()=>void parse()}>{claims.length?'Update promises':'Find my promises'}<ChevronRight size={16}/></button></div>
