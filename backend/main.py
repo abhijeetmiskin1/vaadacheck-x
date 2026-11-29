@@ -911,6 +911,16 @@ async def upload_document(file: UploadFile = File(...), case_id: str | None = Fo
         raise HTTPException(409, "The current agreement changed. Reopen this case before uploading a revision.")
     if parent and parent["sha256"] == digest:
         return get_document(parent["id"], case_id) | {"duplicate": True}
+    if case_id in temporary_cases:
+        matching_id = next((doc["id"] for doc in temporary_documents.values()
+                            if doc["case_id"] == case_id and doc["sha256"] == digest), None)
+    else:
+        matching_id = next((doc.document_id for doc in store.list_documents(case_id)
+                            if doc.sha256 == digest), None)
+    if matching_id is not None:
+        if matching_id == case.active_document_id:
+            return get_document(matching_id, case_id) | {"duplicate": True}
+        raise HTTPException(409, "That file is already an older agreement in this case. Choose the revised file.")
     if file.content_type == "application/pdf":
         text, pages = await to_thread.run_sync(extract_pdf, data, limiter=document_worker)
     else:
@@ -924,15 +934,6 @@ async def upload_document(file: UploadFile = File(...), case_id: str | None = Fo
     if latest_case.active_document_id != case.active_document_id:
         raise HTTPException(409, "The current agreement changed while this file was being read. Reopen this case and try again.")
     case = latest_case
-    if case_id in temporary_cases:
-        previous_documents = [value for value in temporary_documents.values() if value["case_id"] == case_id]
-    else:
-        previous_documents = [_find_document(case_id, value.document_id) for value in store.list_documents(case_id)]
-    for previous in previous_documents:
-        if previous and previous["sha256"] == digest:
-            if previous["id"] == case.active_document_id:
-                return get_document(previous["id"], case_id) | {"duplicate": True}
-            raise HTTPException(409, "That file is already an older agreement in this case. Choose the revised file.")
     doc_id = str(uuid.uuid4())
     family_id = parent.get("family_id", doc_id) if parent else doc_id
     version = int(parent.get("version", 0)) + 1 if parent else 1

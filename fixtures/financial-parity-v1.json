@@ -1,0 +1,66 @@
+{
+  "name": "Fictional loan and revised agreement",
+  "transcript": "My agent said my loan amount is 100,000 rupees, the processing fee is zero, insurance is optional.",
+  "reported": [
+    {"category": "principal", "value": "100000", "unit": "INR"},
+    {"category": "processing_fee", "value": "0", "unit": "INR"},
+    {"category": "insurance", "value": "optional", "unit": "condition"}
+  ],
+  "documents": {
+    "v1": {
+      "file": "fixtures/fictional-camera-agreement-v1.pdf",
+      "raster_file": "submission/fictional-ocr-upload-v1.pdf",
+      "pages": [
+        "Borrower: Demo Citizen | Loan principal: INR 100000\nA processing fee of INR 3000 will be deducted from disbursement.",
+        "Credit life insurance is mandatory for this fictional sample loan."
+      ],
+      "findings": {
+        "principal": {"status": "MATCHED", "document_value": "100000", "page": 1},
+        "processing_fee": {"status": "CONTRADICTED", "document_value": "3000", "page": 1},
+        "insurance": {"status": "CONTRADICTED", "document_value": "required", "page": 2}
+      }
+    },
+    "v2": {
+      "file": "fixtures/fictional-loan-agreement-v2.pdf",
+      "pages": [
+        "Borrower: Demo Citizen | Loan principal: INR 100000\nThe processing fee is waived. Processing fee: INR 0.\nA one-time administration fee of INR 500 will be deducted at disbursement.\nCredit life insurance is mandatory for this sample loan."
+      ],
+      "findings": {
+        "principal": {"status": "MATCHED", "document_value": "100000", "page": 1},
+        "processing_fee": {"status": "MATCHED", "document_value": "0", "page": 1},
+        "insurance": {"status": "CONTRADICTED", "document_value": "required", "page": 1},
+        "administration_fee": {"status": "ADDITIONAL_TERM", "document_value": "500", "page": 1}
+      }
+    }
+  },
+  "revision": {
+    "principal": {"category": "UNCHANGED", "current_conflicted_with_promise": false},
+    "processing_fee": {"category": "RESOLVED", "current_conflicted_with_promise": false},
+    "insurance": {"category": "UNCHANGED", "current_conflicted_with_promise": true},
+    "administration_fee": {"category": "NEW_ADDITIONAL_TERM", "current_conflicted_with_promise": null}
+  },
+  "teach_back": [
+    {"answer": "Zero rupees.", "status": "MISUNDERSTOOD", "finding_resolved": false},
+    {"answer": "The agreement says the processing fee is three thousand rupees.", "status": "UNDERSTOOD", "finding_resolved": false},
+    {"answer": "The processing fee is not three thousand rupees.", "status": "MISUNDERSTOOD", "finding_resolved": false}
+  ],
+  "clause_controls": [
+    {"category": "processing_fee", "promise": "0", "unit": "INR", "clause": "Processing fee waived for eligible borrowers.", "status": "CONDITIONAL", "document_value": "0"},
+    {"category": "processing_fee", "promise": "0", "unit": "INR", "clause": "No upfront processing fee.", "status": "AMBIGUOUS", "document_value": null},
+    {"category": "processing_fee", "promise": "0", "unit": "INR", "clause": "The processing fee will be deducted from disbursement.", "status": "AMBIGUOUS", "document_value": null},
+    {"category": "processing_fee", "promise": "0", "unit": "INR", "clause": "Loan principal INR 100000. Insurance is mandatory.", "status": "NOT_FOUND", "document_value": null}
+  ],
+  "ambiguous_capture": {
+    "transcript": "The processing fee is one lock rupees.",
+    "source": "asr",
+    "proposals": [{"category": "processing_fee", "value": null}],
+    "existing_claim_response": 422
+  },
+  "missing_revision": {
+    "clause": "Loan principal INR 100000. Insurance is mandatory.",
+    "category": "processing_fee",
+    "current_conflicted_with_promise": null
+  },
+  "clarification": "What problem is still open and what should I ask the lender?",
+  "receipt_terms": ["Processing fee", "Insurance", "Administration fee"]
+}

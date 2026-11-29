@@ -112,9 +112,11 @@ def test_incomplete_ocr_reports_not_ready_and_preserves_selectable_pdf_and_case(
             client.delete(f"/api/cases/{case_id}")
 
 
-def test_upload_rejects_a_stale_or_replayed_agreement_revision():
+@pytest.mark.parametrize("privacy_mode", ["temporary", "saved"])
+def test_upload_rejects_a_stale_or_replayed_agreement_revision(monkeypatch, privacy_mode):
     with TestClient(app) as client:
-        case_id = client.post("/api/cases", json={}).json()["case_id"]
+        case_id = client.post("/api/cases", json={"privacy_mode": privacy_mode}).json()["case_id"]
+        other_case = client.post("/api/cases", json={"privacy_mode": privacy_mode}).json()["case_id"]
         original = make_image_only_pdf()
         revised = make_image_only_pdf(fee=0)
 
@@ -132,11 +134,26 @@ def test_upload_rejects_a_stale_or_replayed_agreement_revision():
             assert second.status_code == 200, second.text
             revised_id = second.json()["id"]
             assert second.json()["parent_document_id"] == original_id
-            assert upload(original, parent_document_id=original_id).status_code == 409
-            assert upload(original, parent_document_id=revised_id).status_code == 409
+
+            def unavailable_ocr(_data):
+                raise HTTPException(503, "Fictional OCR outage")
+
+            monkeypatch.setattr("main.extract_pdf", unavailable_ocr)
+            active_retry = upload(revised)
+            assert active_retry.status_code == 200 and active_retry.json()["duplicate"]
+            assert active_retry.json()["id"] == revised_id
+            assert active_retry.json()["pages"] == second.json()["pages"]
+            stale_parent = upload(original, parent_document_id=original_id)
+            assert stale_parent.status_code == 409 and "current agreement changed" in stale_parent.json()["detail"]
+            old_replay = upload(original, parent_document_id=revised_id)
+            assert old_replay.status_code == 409 and "older agreement" in old_replay.json()["detail"]
             assert upload(revised, parent_document_id="unknown").status_code == 404
+            cross_case_upload = client.post("/api/documents", data={"case_id": other_case},
+                                            files={"file": ("agreement.pdf", revised, "application/pdf")})
+            assert cross_case_upload.status_code == 503
             assert client.get(f"/api/cases/{case_id}").json()["case"]["active_document_id"] == revised_id
             assert client.delete(f"/api/documents/{revised_id}", params={"case_id": case_id}).json()["deleted"]
             assert client.get(f"/api/cases/{case_id}").json()["case"]["active_document_id"] is None
         finally:
             client.delete(f"/api/cases/{case_id}")
+            client.delete(f"/api/cases/{other_case}")
