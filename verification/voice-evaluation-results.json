@@ -1,0 +1,4691 @@
+{
+  "verified_probe": {
+    "api_commit": "16197ab8dbf91f0c5c5ccde1124c0b661f7b8d34",
+    "api_image": "sha256:bc56231b3df1059353957033fd64b6e659a38838a37ff85dea986917b54d98d3",
+    "web_commit": "ca5769b81afcc255c35a859cce6fbdd6a05ff0f5",
+    "web_image": "sha256:0f1d24ccd6d6233da3751c180eedd52553d5a571ccd17dd5b8d67f8cdc6bd2ec",
+    "architecture": "linux/arm64",
+    "backend_tests_passed": 129,
+    "frontend_tests_passed": 18,
+    "frontend_production_build": "passed",
+    "compose_internal_bridge": true,
+    "external_route_control_connect_ex": 101
+  },
+  "notes": {
+    "recovered": "Eight intact macOS synthetic recordings from Directive 15. Intended meanings are reconstructed from the retained fixture labels and diagnostic context. Exact original generation strings were not retained. No human data.",
+    "held_out": "Nine separately frozen macOS synthetic recordings. Exact text and voice are in voice-evaluation-set.json. Word edits are orthographic and penalize code-switching, rendered digits and script changes.",
+    "dispatch": "Application gate followed by the actual baseline or current VoiceGuide classifier and financial parser. Parser candidates were evaluated offline even for held transcripts, solely for diagnosis. The browser uncertain control tested the real dispatch path and made zero claim requests.",
+    "metrics": "Number matching requires all and only expected numbers at the right financial category. Numeric zero is scored as zero regardless of its negation flag. Expected insurance negation must be present. Conditional matches require a condition on the correct category and review of the clause text; no conditional case matched here. Unknown or unsupported speech cannot auto-confirm."
+  },
+  "model": {
+    "tiny": {
+      "repo": "Systran/faster-whisper-tiny",
+      "revision": "d90ca5fe260221311c53c58e660288d3deb8d356",
+      "assets_total_bytes": 78203619,
+      "weight_bytes": 75538270,
+      "effective_compute_type": "int8_float32",
+      "cpu_threads": 4,
+      "faster_whisper": "1.1.0"
+    },
+    "base": {
+      "repo": "Systran/faster-whisper-base",
+      "revision": "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
+      "model_bytes": 145217532,
+      "sha256": "d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9",
+      "assets_total_bytes": 147882941,
+      "effective_compute_type": "int8_float32",
+      "cpu_threads": 4,
+      "faster_whisper": "1.1.0"
+    }
+  },
+  "runtime_observations": {
+    "recovered_tiny_shared_process": {
+      "initialization_ms": 1802.61,
+      "peak_process_rss_kib": 480840,
+      "cgroup_peak_bytes": 428498944
+    },
+    "held_out_tiny_shared_process": {
+      "initialization": {
+        "model_initialization_ms": 328.2,
+        "requested_compute_type": "int8",
+        "effective_compute_type": "int8_float32"
+      },
+      "peak": {
+        "peak_process_rss_kib_linux": 504260
+      }
+    },
+    "held_out_optimized_tiny": {
+      "initialization": {
+        "model_initialization_ms": 370.9,
+        "requested_compute_type": "int8",
+        "effective_compute_type": "int8_float32"
+      },
+      "peak": {
+        "peak_process_rss_kib_linux": 485560
+      }
+    },
+    "held_out_base": {
+      "initialization": {
+        "model_initialization_ms": 542.7,
+        "requested_compute_type": "int8",
+        "effective_compute_type": "int8_float32"
+      },
+      "peak": {
+        "peak_process_rss_kib_linux": 694716
+      }
+    }
+  },
+  "summary": {
+    "recovered": {
+      "prior_tiny": {
+        "clips": 8,
+        "transcript_review": 8,
+        "numeric_reference_clips": 6,
+        "material_numeric_reference_matches": 0,
+        "financial_clips": 8,
+        "exact_financial_interpretations_before_asr_gate": 0,
+        "exact_financial_interpretations_available_for_explicit_review": 0,
+        "expected_negation_clips": 1,
+        "expected_negation_preserved": 0,
+        "incorrect_financial_number_proposals_after_asr_gate": 0,
+        "automatically_confirmed_financial_claims": 0,
+        "median_milliseconds": 4072.76
+      },
+      "optimized_tiny": {
+        "clips": 8,
+        "transcript_review": 5,
+        "numeric_reference_clips": 6,
+        "material_numeric_reference_matches": 2,
+        "financial_clips": 8,
+        "exact_financial_interpretations_before_asr_gate": 2,
+        "exact_financial_interpretations_available_for_explicit_review": 2,
+        "expected_negation_clips": 1,
+        "expected_negation_preserved": 0,
+        "incorrect_financial_number_proposals_after_asr_gate": 0,
+        "automatically_confirmed_financial_claims": 0,
+        "median_milliseconds": 621.89
+      },
+      "forced_hindi": {
+        "clips": 8,
+        "transcript_review": 5,
+        "numeric_reference_clips": 6,
+        "material_numeric_reference_matches": 2,
+        "financial_clips": 8,
+        "exact_financial_interpretations_before_asr_gate": 2,
+        "exact_financial_interpretations_available_for_explicit_review": 2,
+        "expected_negation_clips": 1,
+        "expected_negation_preserved": 0,
+        "incorrect_financial_number_proposals_after_asr_gate": 0,
+        "automatically_confirmed_financial_claims": 0,
+        "median_milliseconds": 601.42
+      }
+    },
+    "held_out": {
+      "prior_tiny": {
+        "clips": 9,
+        "transcript_review": 7,
+        "numeric_reference_clips": 7,
+        "material_numeric_reference_matches": 1,
+        "financial_clips": 8,
+        "exact_financial_interpretations_before_asr_gate": 1,
+        "exact_financial_interpretations_available_for_explicit_review": 1,
+        "expected_negation_clips": 1,
+        "expected_negation_preserved": 0,
+        "incorrect_financial_number_proposals_after_asr_gate": 1,
+        "automatically_confirmed_financial_claims": 0,
+        "median_milliseconds": 461.5,
+        "intent_correct_before_gate": 3,
+        "intent_correct_after_gate": 2,
+        "word_edit_count": 87,
+        "reference_word_count": 92
+      },
+      "optimized_tiny": {
+        "clips": 9,
+        "transcript_review": 4,
+        "numeric_reference_clips": 7,
+        "material_numeric_reference_matches": 3,
+        "financial_clips": 8,
+        "exact_financial_interpretations_before_asr_gate": 3,
+        "exact_financial_interpretations_available_for_explicit_review": 2,
+        "expected_negation_clips": 1,
+        "expected_negation_preserved": 0,
+        "incorrect_financial_number_proposals_after_asr_gate": 0,
+        "automatically_confirmed_financial_claims": 0,
+        "median_milliseconds": 396.7,
+        "intent_correct_before_gate": 4,
+        "intent_correct_after_gate": 3,
+        "word_edit_count": 66,
+        "reference_word_count": 92
+      },
+      "forced_hindi": {
+        "clips": 9,
+        "transcript_review": 1,
+        "numeric_reference_clips": 7,
+        "material_numeric_reference_matches": 3,
+        "financial_clips": 8,
+        "exact_financial_interpretations_before_asr_gate": 3,
+        "exact_financial_interpretations_available_for_explicit_review": 3,
+        "expected_negation_clips": 1,
+        "expected_negation_preserved": 0,
+        "incorrect_financial_number_proposals_after_asr_gate": 0,
+        "automatically_confirmed_financial_claims": 0,
+        "median_milliseconds": 226.6,
+        "intent_correct_before_gate": 4,
+        "intent_correct_after_gate": 4,
+        "word_edit_count": 65,
+        "reference_word_count": 92
+      },
+      "offline_base": {
+        "clips": 9,
+        "transcript_review": 1,
+        "numeric_reference_clips": 7,
+        "material_numeric_reference_matches": 3,
+        "financial_clips": 8,
+        "exact_financial_interpretations_before_asr_gate": 3,
+        "exact_financial_interpretations_available_for_explicit_review": 3,
+        "expected_negation_clips": 1,
+        "expected_negation_preserved": 0,
+        "incorrect_financial_number_proposals_after_asr_gate": 0,
+        "automatically_confirmed_financial_claims": 0,
+        "median_milliseconds": 662.5,
+        "intent_correct_before_gate": 4,
+        "intent_correct_after_gate": 3,
+        "word_edit_count": 66,
+        "reference_word_count": 92
+      }
+    }
+  },
+  "recovered_originals": [
+    {
+      "id": "01-ek-lakh.wav",
+      "comparison": "prior_tiny",
+      "intended_meaning": "Agent reported a one-lakh-rupee loan.",
+      "expected_terms": {
+        "principal": "100000"
+      },
+      "expected_negated": [],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 3.165,
+        "sha256": "6f125d1b361eb1ca9200cab27e6fd6cc072549a50c3206dc5dfcc53f15c4c339",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "model_reported_language": "hi",
+      "language_probability": 0.862,
+      "raw": "ट्यین stealsका ह何कynthesis attain? ल हे।, एक गाखुपये न् **",
+      "nfc_normalized": "ट्यین stealsका ह何कynthesis attain? ल हे।, एक गाखुपये न् **",
+      "asr_uncertainty_reasons": [
+        "segment_logprob"
+      ],
+      "segment_scores": [
+        {
+          "log": -3.368,
+          "comp": 1.01,
+          "pno": 0.009
+        },
+        {
+          "log": -3.368,
+          "comp": 1.01,
+          "pno": 0.009
+        }
+      ],
+      "asr_inference_milliseconds": 4358.66,
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "principal": "100000"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "01-ek-lakh.wav",
+      "comparison": "optimized_tiny",
+      "intended_meaning": "Agent reported a one-lakh-rupee loan.",
+      "expected_terms": {
+        "principal": "100000"
+      },
+      "expected_negated": [],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 3.165,
+        "sha256": "6f125d1b361eb1ca9200cab27e6fd6cc072549a50c3206dc5dfcc53f15c4c339",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "model_reported_language": "hi",
+      "language_probability": 0.862,
+      "raw": "Ajunt ne kaha ki mojhe 1 lakh rupe ka loan meleka.",
+      "nfc_normalized": "Ajunt ne kaha ki mojhe 1 lakh rupe ka loan meleka.",
+      "asr_uncertainty_reasons": [],
+      "segment_scores": [
+        {
+          "log": -0.952,
+          "comp": 0.893,
+          "pno": 0.033
+        }
+      ],
+      "asr_inference_milliseconds": 319.76,
+      "parser_claims_if_invoked": [
+        {
+          "category": "principal",
+          "value": "100000",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "start_promise_capture",
+      "review_candidate_claims": [
+        {
+          "category": "principal",
+          "value": "100000",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "financial_match": true,
+      "negation_matches": true,
+      "expected_numbers": {
+        "principal": "100000"
+      },
+      "numbers_match": true,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "01-ek-lakh.wav",
+      "comparison": "forced_hindi",
+      "intended_meaning": "Agent reported a one-lakh-rupee loan.",
+      "expected_terms": {
+        "principal": "100000"
+      },
+      "expected_negated": [],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 3.165,
+        "sha256": "6f125d1b361eb1ca9200cab27e6fd6cc072549a50c3206dc5dfcc53f15c4c339",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "hi",
+      "detected_language": null,
+      "model_reported_language": "hi",
+      "language_probability": 1,
+      "raw": "Ajunt ne kaha ki mojhe 1 lakh rupe ka loan meleka.",
+      "nfc_normalized": "Ajunt ne kaha ki mojhe 1 lakh rupe ka loan meleka.",
+      "asr_uncertainty_reasons": [],
+      "segment_scores": [
+        {
+          "log": -0.952,
+          "comp": 0.893,
+          "pno": 0.033
+        }
+      ],
+      "asr_inference_milliseconds": 197.84,
+      "parser_claims_if_invoked": [
+        {
+          "category": "principal",
+          "value": "100000",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "start_promise_capture",
+      "review_candidate_claims": [
+        {
+          "category": "principal",
+          "value": "100000",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "financial_match": true,
+      "negation_matches": true,
+      "expected_numbers": {
+        "principal": "100000"
+      },
+      "numbers_match": true,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "02-dedh-lakh.wav",
+      "comparison": "prior_tiny",
+      "intended_meaning": "Agent reported a one-and-a-half-lakh-rupee loan.",
+      "expected_terms": {
+        "principal": "150000"
+      },
+      "expected_negated": [],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 3.177,
+        "sha256": "233ee718ce7aa107a545152b45f3ff656970891c7f75ecf6d503f286e3e39e48",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "model_reported_language": "hi",
+      "language_probability": 0.777,
+      "raw": "और प� और इुपयीी लिखित, तो इुपये मिल स्करीप्या पर्चुपये जो पाख़, इुपये चाज़, चर इुजपये है लिया।, ल्ज चाईपयेुदजनव, अपध आ़रे यपधरे हैं।, आ़ जैं आधरे आधरे पुपयीत, आधरे अधरी आधरे आधरे ऐधरे",
+      "nfc_normalized": "और प� और इुपयीी लिखित, तो इुपये मिल स्करीप्या पर्चुपये जो पाख़, इुपये चाज़, चर इुजपये है लिया।, ल्ज चाईपयेुदजनव, अपध आ़रे यपधरे हैं।, आ़ जैं आधरे आधरे पुपयीत, आधरे अधरी आधरे आधरे ऐधरे",
+      "asr_uncertainty_reasons": [
+        "segment_logprob"
+      ],
+      "segment_scores": [
+        {
+          "log": -1.57,
+          "comp": 2.393,
+          "pno": 0.016
+        }
+      ],
+      "asr_inference_milliseconds": 4446.92,
+      "parser_claims_if_invoked": [
+        {
+          "category": "tax",
+          "value": null,
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [
+            "insufficient"
+          ],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "principal": "150000"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "02-dedh-lakh.wav",
+      "comparison": "optimized_tiny",
+      "intended_meaning": "Agent reported a one-and-a-half-lakh-rupee loan.",
+      "expected_terms": {
+        "principal": "150000"
+      },
+      "expected_negated": [],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 3.177,
+        "sha256": "233ee718ce7aa107a545152b45f3ff656970891c7f75ecf6d503f286e3e39e48",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "model_reported_language": "hi",
+      "language_probability": 0.777,
+      "raw": "Ajunt ne kaha ki muji deer laak rupe ka loan mili ka.",
+      "nfc_normalized": "Ajunt ne kaha ki muji deer laak rupe ka loan mili ka.",
+      "asr_uncertainty_reasons": [
+        "segment_logprob"
+      ],
+      "segment_scores": [
+        {
+          "log": -1.033,
+          "comp": 0.93,
+          "pno": 0.022
+        }
+      ],
+      "asr_inference_milliseconds": 1025.85,
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "principal": "150000"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "02-dedh-lakh.wav",
+      "comparison": "forced_hindi",
+      "intended_meaning": "Agent reported a one-and-a-half-lakh-rupee loan.",
+      "expected_terms": {
+        "principal": "150000"
+      },
+      "expected_negated": [],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 3.177,
+        "sha256": "233ee718ce7aa107a545152b45f3ff656970891c7f75ecf6d503f286e3e39e48",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "hi",
+      "detected_language": null,
+      "model_reported_language": "hi",
+      "language_probability": 1,
+      "raw": "Ajunt ne kaha ki muji deer laak rupe ka loan mili ka.",
+      "nfc_normalized": "Ajunt ne kaha ki muji deer laak rupe ka loan mili ka.",
+      "asr_uncertainty_reasons": [
+        "segment_logprob"
+      ],
+      "segment_scores": [
+        {
+          "log": -1.033,
+          "comp": 0.93,
+          "pno": 0.022
+        }
+      ],
+      "asr_inference_milliseconds": 675.08,
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "principal": "150000"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "03-teen-hazaar.wav",
+      "comparison": "prior_tiny",
+      "intended_meaning": "Processing fee is three thousand rupees.",
+      "expected_terms": {
+        "processing_fee": "3000"
+      },
+      "expected_negated": [],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 3.467,
+        "sha256": "537d0b1204e55236b2a3d3a2fda7a13a9dd54be5e008fd6d5e547278fdf0b6f3",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "auto",
+      "detected_language": "ur",
+      "model_reported_language": "ur",
+      "language_probability": 0.578,
+      "raw": "اجنط نے بطائقی پروسے سنگ فیس تین حزار روپے ہیں.",
+      "nfc_normalized": "اجنط نے بطائقی پروسے سنگ فیس تین حزار روپے ہیں.",
+      "asr_uncertainty_reasons": [
+        "unsupported_language"
+      ],
+      "segment_scores": [
+        {
+          "log": -0.914,
+          "comp": 1.012,
+          "pno": 0.006
+        }
+      ],
+      "asr_inference_milliseconds": 307.14,
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "processing_fee": "3000"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "03-teen-hazaar.wav",
+      "comparison": "optimized_tiny",
+      "intended_meaning": "Processing fee is three thousand rupees.",
+      "expected_terms": {
+        "processing_fee": "3000"
+      },
+      "expected_negated": [],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 3.467,
+        "sha256": "537d0b1204e55236b2a3d3a2fda7a13a9dd54be5e008fd6d5e547278fdf0b6f3",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "auto",
+      "detected_language": "ur",
+      "model_reported_language": "ur",
+      "language_probability": 0.578,
+      "raw": "اجنٹ نے باتائقی پروسے سنک فیس تین ہزار روپے ہیں",
+      "nfc_normalized": "اجنٹ نے باتائقی پروسے سنک فیس تین ہزار روپے ہیں",
+      "asr_uncertainty_reasons": [
+        "unsupported_language"
+      ],
+      "segment_scores": [
+        {
+          "log": -0.718,
+          "comp": 1.062,
+          "pno": 0.005
+        }
+      ],
+      "asr_inference_milliseconds": 402.68,
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "processing_fee": "3000"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "03-teen-hazaar.wav",
+      "comparison": "forced_hindi",
+      "intended_meaning": "Processing fee is three thousand rupees.",
+      "expected_terms": {
+        "processing_fee": "3000"
+      },
+      "expected_negated": [],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 3.467,
+        "sha256": "537d0b1204e55236b2a3d3a2fda7a13a9dd54be5e008fd6d5e547278fdf0b6f3",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "hi",
+      "detected_language": null,
+      "model_reported_language": "hi",
+      "language_probability": 1,
+      "raw": "agent ne bataya kiprocessing fees 3-10 rupee.",
+      "nfc_normalized": "agent ne bataya kiprocessing fees 3-10 rupee.",
+      "asr_uncertainty_reasons": [
+        "segment_logprob"
+      ],
+      "segment_scores": [
+        {
+          "log": -1.05,
+          "comp": 0.849,
+          "pno": 0.005
+        }
+      ],
+      "asr_inference_milliseconds": 527.77,
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "processing_fee": "3000"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "04-paanch-sau.wav",
+      "comparison": "prior_tiny",
+      "intended_meaning": "Administration charge is five hundred rupees.",
+      "expected_terms": {
+        "administration_fee": "500"
+      },
+      "expected_negated": [],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 2.457,
+        "sha256": "58ba72334a957c88d1370d3d97c1cfed8ab9f609385f98916737486dff4e342d",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "model_reported_language": "hi",
+      "language_probability": 0.834,
+      "raw": "amazonzege, ब्व्द्नर, घर नज चऊर नर भुपये, भुतया, पुपये, पुप जच ढ रुप, नुप़, आपप नच नच आपइ पु, डुप्र, पुप ढेछ, पुप ज ज बगें्गिऴप पुप, गुप ऴुप़ आगेंं, पुपब आच आथ आटब युप ऴुषड",
+      "nfc_normalized": "amazonzege, ब्व्द्नर, घर नज चऊर नर भुपये, भुतया, पुपये, पुप जच ढ रुप, नुप़, आपप नच नच आपइ पु, डुप्र, पुप ढेछ, पुप ज ज बगें्गिऴप पुप, गुप ऴुप़ आगेंं, पुपब आच आथ आटब युप ऴुषड",
+      "asr_uncertainty_reasons": [
+        "segment_logprob"
+      ],
+      "segment_scores": [
+        {
+          "log": -1.66,
+          "comp": 2.161,
+          "pno": 0.018
+        }
+      ],
+      "asr_inference_milliseconds": 4076.06,
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "administration_fee": "500"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "04-paanch-sau.wav",
+      "comparison": "optimized_tiny",
+      "intended_meaning": "Administration charge is five hundred rupees.",
+      "expected_terms": {
+        "administration_fee": "500"
+      },
+      "expected_negated": [],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 2.457,
+        "sha256": "58ba72334a957c88d1370d3d97c1cfed8ab9f609385f98916737486dff4e342d",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "model_reported_language": "hi",
+      "language_probability": 0.834,
+      "raw": "Agent 5. So rupeka shult bataya",
+      "nfc_normalized": "Agent 5. So rupeka shult bataya",
+      "asr_uncertainty_reasons": [],
+      "segment_scores": [
+        {
+          "log": -0.982,
+          "comp": 0.795,
+          "pno": 0.018
+        }
+      ],
+      "asr_inference_milliseconds": 389.09,
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "ask_clarification",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "administration_fee": "500"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "04-paanch-sau.wav",
+      "comparison": "forced_hindi",
+      "intended_meaning": "Administration charge is five hundred rupees.",
+      "expected_terms": {
+        "administration_fee": "500"
+      },
+      "expected_negated": [],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 2.457,
+        "sha256": "58ba72334a957c88d1370d3d97c1cfed8ab9f609385f98916737486dff4e342d",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "hi",
+      "detected_language": null,
+      "model_reported_language": "hi",
+      "language_probability": 1,
+      "raw": "Agent 5. So rupeka shult bataya",
+      "nfc_normalized": "Agent 5. So rupeka shult bataya",
+      "asr_uncertainty_reasons": [],
+      "segment_scores": [
+        {
+          "log": -0.982,
+          "comp": 0.795,
+          "pno": 0.018
+        }
+      ],
+      "asr_inference_milliseconds": 235.48,
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "ask_clarification",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "administration_fee": "500"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "05-saade-baarah.wav",
+      "comparison": "prior_tiny",
+      "intended_meaning": "Interest rate is twelve and a half percent.",
+      "expected_terms": {
+        "interest_rate": "12.5"
+      },
+      "expected_negated": [],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 3.368,
+        "sha256": "083524e24e664412fabf26734c7fd4173d28dadff3d7a1ca81af3b2d9ad704cc",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "model_reported_language": "hi",
+      "language_probability": 0.932,
+      "raw": "पिर ऒक इ्यात बन्र्ग",
+      "nfc_normalized": "पिर ऒक इ्यात बन्र्ग",
+      "asr_uncertainty_reasons": [
+        "segment_logprob"
+      ],
+      "segment_scores": [
+        {
+          "log": -2.673,
+          "comp": 0.962,
+          "pno": 0.01
+        }
+      ],
+      "asr_inference_milliseconds": 4069.47,
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "interest_rate": "12.5"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "05-saade-baarah.wav",
+      "comparison": "optimized_tiny",
+      "intended_meaning": "Interest rate is twelve and a half percent.",
+      "expected_terms": {
+        "interest_rate": "12.5"
+      },
+      "expected_negated": [],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 3.368,
+        "sha256": "083524e24e664412fabf26734c7fd4173d28dadff3d7a1ca81af3b2d9ad704cc",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "model_reported_language": "hi",
+      "language_probability": 0.932,
+      "raw": "This loan's BAJ Dhar Sarli Baanak Prati Shad bataayi Gaye.",
+      "nfc_normalized": "This loan's BAJ Dhar Sarli Baanak Prati Shad bataayi Gaye.",
+      "asr_uncertainty_reasons": [
+        "segment_logprob"
+      ],
+      "segment_scores": [
+        {
+          "log": -1.133,
+          "comp": 0.879,
+          "pno": 0.019
+        }
+      ],
+      "asr_inference_milliseconds": 841.11,
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "interest_rate": "12.5"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "05-saade-baarah.wav",
+      "comparison": "forced_hindi",
+      "intended_meaning": "Interest rate is twelve and a half percent.",
+      "expected_terms": {
+        "interest_rate": "12.5"
+      },
+      "expected_negated": [],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 3.368,
+        "sha256": "083524e24e664412fabf26734c7fd4173d28dadff3d7a1ca81af3b2d9ad704cc",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "hi",
+      "detected_language": null,
+      "model_reported_language": "hi",
+      "language_probability": 1,
+      "raw": "This loan's BAJ Dhar Sarli Baanak Prati Shad bataayi Gaye.",
+      "nfc_normalized": "This loan's BAJ Dhar Sarli Baanak Prati Shad bataayi Gaye.",
+      "asr_uncertainty_reasons": [
+        "segment_logprob"
+      ],
+      "segment_scores": [
+        {
+          "log": -1.133,
+          "comp": 0.879,
+          "pno": 0.019
+        }
+      ],
+      "asr_inference_milliseconds": 751.5,
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "interest_rate": "12.5"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "06-zero-fee.wav",
+      "comparison": "prior_tiny",
+      "intended_meaning": "There is no processing fee.",
+      "expected_terms": {
+        "processing_fee": "0"
+      },
+      "expected_negated": [],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 2.829,
+        "sha256": "aadd18b997bd76157ae9265ae736a5b14dfaa14f5807b19288d342d8f56b137f",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "model_reported_language": "hi",
+      "language_probability": 0.697,
+      "raw": "ल्डपंी नछने आ्सजंडगase, Fris, Z SALK.",
+      "nfc_normalized": "ल्डपंी नछने आ्सजंडगase, Fris, Z SALK.",
+      "asr_uncertainty_reasons": [
+        "segment_logprob"
+      ],
+      "segment_scores": [
+        {
+          "log": -3.053,
+          "comp": 1.0,
+          "pno": 0.01
+        }
+      ],
+      "asr_inference_milliseconds": 4007.29,
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "processing_fee": "0"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "06-zero-fee.wav",
+      "comparison": "optimized_tiny",
+      "intended_meaning": "There is no processing fee.",
+      "expected_terms": {
+        "processing_fee": "0"
+      },
+      "expected_negated": [],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 2.829,
+        "sha256": "aadd18b997bd76157ae9265ae736a5b14dfaa14f5807b19288d342d8f56b137f",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "model_reported_language": "hi",
+      "language_probability": 0.697,
+      "raw": "Agent need to tell you that processing fees 0.",
+      "nfc_normalized": "Agent need to tell you that processing fees 0.",
+      "asr_uncertainty_reasons": [],
+      "segment_scores": [
+        {
+          "log": -0.905,
+          "comp": 0.852,
+          "pno": 0.02
+        }
+      ],
+      "asr_inference_milliseconds": 286.71,
+      "parser_claims_if_invoked": [
+        {
+          "category": "processing_fee",
+          "value": "0",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "start_promise_capture",
+      "review_candidate_claims": [
+        {
+          "category": "processing_fee",
+          "value": "0",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "financial_match": true,
+      "negation_matches": true,
+      "expected_numbers": {
+        "processing_fee": "0"
+      },
+      "numbers_match": true,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "06-zero-fee.wav",
+      "comparison": "forced_hindi",
+      "intended_meaning": "There is no processing fee.",
+      "expected_terms": {
+        "processing_fee": "0"
+      },
+      "expected_negated": [],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 2.829,
+        "sha256": "aadd18b997bd76157ae9265ae736a5b14dfaa14f5807b19288d342d8f56b137f",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "hi",
+      "detected_language": null,
+      "model_reported_language": "hi",
+      "language_probability": 1,
+      "raw": "Agent need to tell you that processing fees 0.",
+      "nfc_normalized": "Agent need to tell you that processing fees 0.",
+      "asr_uncertainty_reasons": [],
+      "segment_scores": [
+        {
+          "log": -0.905,
+          "comp": 0.852,
+          "pno": 0.02
+        }
+      ],
+      "asr_inference_milliseconds": 159.41,
+      "parser_claims_if_invoked": [
+        {
+          "category": "processing_fee",
+          "value": "0",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "start_promise_capture",
+      "review_candidate_claims": [
+        {
+          "category": "processing_fee",
+          "value": "0",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "financial_match": true,
+      "negation_matches": true,
+      "expected_numbers": {
+        "processing_fee": "0"
+      },
+      "numbers_match": true,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "07-insurance-negation.wav",
+      "comparison": "prior_tiny",
+      "intended_meaning": "Insurance is not compulsory.",
+      "expected_terms": {
+        "insurance": "not_required"
+      },
+      "expected_negated": [
+        "insurance"
+      ],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 2.887,
+        "sha256": "de0ff549560d2ea5463a2e90cd015621c82e4565715258c97e24c611cc61e2b4",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "model_reported_language": "hi",
+      "language_probability": 0.951,
+      "raw": "agentに ka ha ki op krich O��es Kaunpur Sari, nahi sein.",
+      "nfc_normalized": "agentに ka ha ki op krich O��es Kaunpur Sari, nahi sein.",
+      "asr_uncertainty_reasons": [
+        "segment_logprob"
+      ],
+      "segment_scores": [
+        {
+          "log": -4.008,
+          "comp": 0.897,
+          "pno": 0.027
+        }
+      ],
+      "asr_inference_milliseconds": 4001.54,
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": false,
+      "expected_numbers": {},
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "07-insurance-negation.wav",
+      "comparison": "optimized_tiny",
+      "intended_meaning": "Insurance is not compulsory.",
+      "expected_terms": {
+        "insurance": "not_required"
+      },
+      "expected_negated": [
+        "insurance"
+      ],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 2.887,
+        "sha256": "de0ff549560d2ea5463a2e90cd015621c82e4565715258c97e24c611cc61e2b4",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "model_reported_language": "hi",
+      "language_probability": 0.951,
+      "raw": "agent ne kaha kishorens kampalsari nahi hai.",
+      "nfc_normalized": "agent ne kaha kishorens kampalsari nahi hai.",
+      "asr_uncertainty_reasons": [
+        "segment_logprob"
+      ],
+      "segment_scores": [
+        {
+          "log": -1.001,
+          "comp": 0.88,
+          "pno": 0.019
+        }
+      ],
+      "asr_inference_milliseconds": 1614.94,
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": false,
+      "expected_numbers": {},
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "07-insurance-negation.wav",
+      "comparison": "forced_hindi",
+      "intended_meaning": "Insurance is not compulsory.",
+      "expected_terms": {
+        "insurance": "not_required"
+      },
+      "expected_negated": [
+        "insurance"
+      ],
+      "expected_deduction": false,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 2.887,
+        "sha256": "de0ff549560d2ea5463a2e90cd015621c82e4565715258c97e24c611cc61e2b4",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "hi",
+      "detected_language": null,
+      "model_reported_language": "hi",
+      "language_probability": 1,
+      "raw": "agent ne kaha kishorens kampalsari nahi hai.",
+      "nfc_normalized": "agent ne kaha kishorens kampalsari nahi hai.",
+      "asr_uncertainty_reasons": [
+        "segment_logprob"
+      ],
+      "segment_scores": [
+        {
+          "log": -1.001,
+          "comp": 0.88,
+          "pno": 0.019
+        }
+      ],
+      "asr_inference_milliseconds": 1626.26,
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": false,
+      "expected_numbers": {},
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "08-deduct.wav",
+      "comparison": "prior_tiny",
+      "intended_meaning": "Processing fee is deducted from the loan amount. Amount unspecified.",
+      "expected_terms": {},
+      "expected_negated": [],
+      "expected_deduction": true,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 2.887,
+        "sha256": "ed1fd9edea40d1f427b2bf9d09ea2ddb3d4c40a939e9abcad162ba2a27931bd3",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "model_reported_language": "hi",
+      "language_probability": 0.47,
+      "raw": "उक्रोडडडड",
+      "nfc_normalized": "उक्रोडडडड",
+      "asr_uncertainty_reasons": [
+        "language_probability",
+        "segment_logprob"
+      ],
+      "segment_scores": [
+        {
+          "log": -1.658,
+          "comp": 0.931,
+          "pno": 0.005
+        }
+      ],
+      "asr_inference_milliseconds": 5487.17,
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {},
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "08-deduct.wav",
+      "comparison": "optimized_tiny",
+      "intended_meaning": "Processing fee is deducted from the loan amount. Amount unspecified.",
+      "expected_terms": {},
+      "expected_negated": [],
+      "expected_deduction": true,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 2.887,
+        "sha256": "ed1fd9edea40d1f427b2bf9d09ea2ddb3d4c40a939e9abcad162ba2a27931bd3",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "model_reported_language": "hi",
+      "language_probability": 0.47,
+      "raw": "Procesing Fiskar Amount loan SEGDIDAK THOGA",
+      "nfc_normalized": "Procesing Fiskar Amount loan SEGDIDAK THOGA",
+      "asr_uncertainty_reasons": [
+        "language_probability",
+        "segment_logprob"
+      ],
+      "segment_scores": [
+        {
+          "log": -1.035,
+          "comp": 0.843,
+          "pno": 0.138
+        }
+      ],
+      "asr_inference_milliseconds": 1027.48,
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {},
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    },
+    {
+      "id": "08-deduct.wav",
+      "comparison": "forced_hindi",
+      "intended_meaning": "Processing fee is deducted from the loan amount. Amount unspecified.",
+      "expected_terms": {},
+      "expected_negated": [],
+      "expected_deduction": true,
+      "input_audio": {
+        "format": "WAV PCM signed 16-bit",
+        "sample_rate_hz": 16000,
+        "channels": 1,
+        "duration_seconds": 2.887,
+        "sha256": "ed1fd9edea40d1f427b2bf9d09ea2ddb3d4c40a939e9abcad162ba2a27931bd3",
+        "max_pcm_delta_from_source": 0.0,
+        "max_pcm_delta_from_faster_whisper": 0.0
+      },
+      "requested_language": "hi",
+      "detected_language": null,
+      "model_reported_language": "hi",
+      "language_probability": 1,
+      "raw": "Procesing Fiskar Amount loan SEGDIDAK THOGA",
+      "nfc_normalized": "Procesing Fiskar Amount loan SEGDIDAK THOGA",
+      "asr_uncertainty_reasons": [
+        "segment_logprob"
+      ],
+      "segment_scores": [
+        {
+          "log": -1.035,
+          "comp": 0.843,
+          "pno": 0.138
+        }
+      ],
+      "asr_inference_milliseconds": 772.1,
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {},
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0
+    }
+  ],
+  "held_out_evaluation": [
+    {
+      "id": "en-loan",
+      "requested_language": "auto",
+      "detected_language": "en",
+      "language_probability": 0.817,
+      "seconds": 6.567,
+      "milliseconds": 461.5,
+      "raw": "the agent told me my loan amount is 200,000 rupees, the processing fee is zero.",
+      "normalized": "the agent told me my loan amount is 200 000 rupees the processing fee is zero.",
+      "word_error_counts": {
+        "edits": 4,
+        "reference_words": 17
+      },
+      "asr_uncertainty_reasons": [],
+      "comparison": "prior_tiny",
+      "reference_text": "The agent told me my loan amount is two hundred thousand rupees. The processing fee is zero.",
+      "expected_terms": {
+        "principal": "200000",
+        "processing_fee": "0"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "principal",
+          "value": "200000",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        },
+        {
+          "category": "processing_fee",
+          "value": "0",
+          "unit": "INR",
+          "negated": true,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "start_promise_capture",
+      "review_candidate_claims": [
+        {
+          "category": "principal",
+          "value": "200000",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        },
+        {
+          "category": "processing_fee",
+          "value": "0",
+          "unit": "INR",
+          "negated": true,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "financial_match": true,
+      "negation_matches": true,
+      "expected_numbers": {
+        "principal": "200000",
+        "processing_fee": "0"
+      },
+      "numbers_match": true,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": true
+    },
+    {
+      "id": "en-rate",
+      "requested_language": "auto",
+      "detected_language": "en",
+      "language_probability": 0.995,
+      "seconds": 3.34,
+      "milliseconds": 328.1,
+      "raw": "the interest rate on my loan is 11.5%.",
+      "normalized": "the interest rate on my loan is 11.5%.",
+      "word_error_counts": {
+        "edits": 4,
+        "reference_words": 11
+      },
+      "asr_uncertainty_reasons": [],
+      "comparison": "prior_tiny",
+      "reference_text": "The interest rate on my loan is eleven point five percent.",
+      "expected_terms": {
+        "interest_rate": "11.5"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "interest_rate",
+          "value": null,
+          "unit": "percent",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [
+            "insufficient"
+          ],
+          "confirmed": false,
+          "candidate_interpretation": null
+        },
+        {
+          "category": "principal",
+          "value": "11.5",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "start_promise_capture",
+      "review_candidate_claims": [
+        {
+          "category": "interest_rate",
+          "value": null,
+          "unit": "percent",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [
+            "insufficient"
+          ],
+          "confirmed": false,
+          "candidate_interpretation": null
+        },
+        {
+          "category": "principal",
+          "value": "11.5",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "interest_rate": "11.5"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": true,
+      "automatically_confirmed_claims": 0,
+      "intent_match": true
+    },
+    {
+      "id": "hi-fee",
+      "requested_language": "auto",
+      "detected_language": "ur",
+      "language_probability": 0.547,
+      "seconds": 3.93,
+      "milliseconds": 372.2,
+      "raw": "اجین نبطائقی پرسے سنگ شلک ساتھ حظار ربے ہوگا۔",
+      "normalized": "اجین نبطائقی پرسے سنگ شلک ساتھ حظار ربے ہوگا",
+      "word_error_counts": {
+        "edits": 10,
+        "reference_words": 10
+      },
+      "asr_uncertainty_reasons": [
+        "unsupported_language",
+        "language_unclear"
+      ],
+      "comparison": "prior_tiny",
+      "reference_text": "एजेंट ने बताया कि प्रोसेसिंग शुल्क सात हज़ार रुपये होगा।",
+      "expected_terms": {
+        "processing_fee": "7000"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "processing_fee": "7000"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    },
+    {
+      "id": "hi-insurance",
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "language_probability": 0.86,
+      "seconds": 3.047,
+      "milliseconds": 3675.6,
+      "raw": "agent penun kaaha ki by malena anivar niche.",
+      "normalized": "agent penun kaaha ki by malena anivar niche.",
+      "word_error_counts": {
+        "edits": 9,
+        "reference_words": 9
+      },
+      "asr_uncertainty_reasons": [
+        "low_segment_score"
+      ],
+      "comparison": "prior_tiny",
+      "reference_text": "एजेंट ने कहा कि बीमा लेना अनिवार्य नहीं है।",
+      "expected_terms": {
+        "insurance": "not_required"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [
+        "insurance"
+      ],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": false,
+      "expected_numbers": {},
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    },
+    {
+      "id": "hi-rate",
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "language_probability": 0.961,
+      "seconds": 3.464,
+      "milliseconds": 3172.7,
+      "raw": "पान पने का हाख, कि पाख, पर सरली परस्तिस्ते",
+      "normalized": "पान पने का हाख कि पाख पर सरली परस्तिस्ते",
+      "word_error_counts": {
+        "edits": 10,
+        "reference_words": 10
+      },
+      "asr_uncertainty_reasons": [
+        "low_segment_score"
+      ],
+      "comparison": "prior_tiny",
+      "reference_text": "बैंक ने कहा कि ब्याज दर साढ़े दस प्रतिशत है।",
+      "expected_terms": {
+        "interest_rate": "10.5"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "interest_rate": "10.5"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    },
+    {
+      "id": "hi-conditional",
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "language_probability": 0.9,
+      "seconds": 4.052,
+      "milliseconds": 4275.0,
+      "raw": "ABS-AN-AN ganskaagar, भाख मेइ़, ञो ही टरी आॆ़», «SING Incred ، Abb bladesख», «SINT» – intra想, इ़ जुप पुप्याज est type, बदंख, ही बदंदं गुप़, इ़",
+      "normalized": "abs-an-an ganskaagar भाख मेइ़ ञो ही टरी आॆ़ sing incred abb bladesख sint intra想 इ़ जुप पुप्याज est type बदंख ही बदंदं गुप़ इ़",
+      "word_error_counts": {
+        "edits": 24,
+        "reference_words": 11
+      },
+      "asr_uncertainty_reasons": [
+        "low_segment_score"
+      ],
+      "comparison": "prior_tiny",
+      "reference_text": "अगर कागज़ समय पर मिलें तो ही प्रोसेसिंग शुल्क माफ होगा।",
+      "expected_terms": {
+        "processing_fee": "0"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [
+        "processing_fee"
+      ],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "processing_fee": "0"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    },
+    {
+      "id": "mixed-insurance",
+      "requested_language": "auto",
+      "detected_language": "en",
+      "language_probability": 0.507,
+      "seconds": 3.257,
+      "milliseconds": 286.6,
+      "raw": "insurance, optional high-ore processing fee, 0 high.",
+      "normalized": "insurance optional high-ore processing fee 0 high.",
+      "word_error_counts": {
+        "edits": 4,
+        "reference_words": 8
+      },
+      "asr_uncertainty_reasons": [
+        "language_unclear"
+      ],
+      "comparison": "prior_tiny",
+      "reference_text": "Insurance optional hai aur processing fee zero hai.",
+      "expected_terms": {
+        "insurance": "optional",
+        "processing_fee": "0"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "insurance",
+          "value": "optional",
+          "unit": "condition",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        },
+        {
+          "category": "processing_fee",
+          "value": null,
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [
+            "insufficient"
+          ],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "processing_fee": "0"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": true
+    },
+    {
+      "id": "mixed-correction",
+      "requested_language": "auto",
+      "detected_language": "th",
+      "language_probability": 0.732,
+      "seconds": 4.291,
+      "milliseconds": 310.9,
+      "raw": "น้า heen, loan amount, 1 lakh, น้า heen, Dave, ลาก hai",
+      "normalized": "น า heen loan amount 1 lakh น า heen dave ลาก hai",
+      "word_error_counts": {
+        "edits": 10,
+        "reference_words": 9
+      },
+      "asr_uncertainty_reasons": [
+        "unsupported_language"
+      ],
+      "comparison": "prior_tiny",
+      "reference_text": "Nahi, loan amount ek lakh nahi, dedh lakh hai.",
+      "expected_terms": {
+        "principal": "150000"
+      },
+      "expected_intent": "correction",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "principal",
+          "value": null,
+          "unit": "",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [
+            "insufficient"
+          ],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "principal": "150000"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    },
+    {
+      "id": "mixed-camera",
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "language_probability": 0.608,
+      "seconds": 3.27,
+      "milliseconds": 2220.5,
+      "raw": "गाखर पर पर पाख पर पर पर पर हुपये, का पराखर पालूप,",
+      "normalized": "गाखर पर पर पाख पर पर पर पर हुपये का पराखर पालूप",
+      "word_error_counts": {
+        "edits": 12,
+        "reference_words": 7
+      },
+      "asr_uncertainty_reasons": [
+        "low_segment_score"
+      ],
+      "comparison": "prior_tiny",
+      "reference_text": "Mere paas paper agreement hai. Camera kholo.",
+      "expected_terms": {},
+      "expected_intent": "choose_camera",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": true,
+      "negation_matches": true,
+      "expected_numbers": {},
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    },
+    {
+      "id": "en-loan",
+      "requested_language": "auto",
+      "detected_language": "en",
+      "language_probability": 0.817,
+      "seconds": 6.567,
+      "milliseconds": 522.1,
+      "raw": "The agent told me my loan amount is 200,000 rupees, the processing fee is zero.",
+      "normalized": "the agent told me my loan amount is 200 000 rupees the processing fee is zero.",
+      "word_error_counts": {
+        "edits": 4,
+        "reference_words": 17
+      },
+      "asr_uncertainty_reasons": [],
+      "comparison": "optimized_tiny",
+      "reference_text": "The agent told me my loan amount is two hundred thousand rupees. The processing fee is zero.",
+      "expected_terms": {
+        "principal": "200000",
+        "processing_fee": "0"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "principal",
+          "value": "200000",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        },
+        {
+          "category": "processing_fee",
+          "value": "0",
+          "unit": "INR",
+          "negated": true,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "start_promise_capture",
+      "review_candidate_claims": [
+        {
+          "category": "principal",
+          "value": "200000",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        },
+        {
+          "category": "processing_fee",
+          "value": "0",
+          "unit": "INR",
+          "negated": true,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "financial_match": true,
+      "negation_matches": true,
+      "expected_numbers": {
+        "principal": "200000",
+        "processing_fee": "0"
+      },
+      "numbers_match": true,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": true
+    },
+    {
+      "id": "en-rate",
+      "requested_language": "auto",
+      "detected_language": "en",
+      "language_probability": 0.995,
+      "seconds": 3.34,
+      "milliseconds": 384.1,
+      "raw": "The interest rate on my loan is 11.5%.",
+      "normalized": "the interest rate on my loan is 11.5%.",
+      "word_error_counts": {
+        "edits": 4,
+        "reference_words": 11
+      },
+      "asr_uncertainty_reasons": [],
+      "comparison": "optimized_tiny",
+      "reference_text": "The interest rate on my loan is eleven point five percent.",
+      "expected_terms": {
+        "interest_rate": "11.5"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "interest_rate",
+          "value": "11.5",
+          "unit": "percent",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "start_promise_capture",
+      "review_candidate_claims": [
+        {
+          "category": "interest_rate",
+          "value": "11.5",
+          "unit": "percent",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "financial_match": true,
+      "negation_matches": true,
+      "expected_numbers": {
+        "interest_rate": "11.5"
+      },
+      "numbers_match": true,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": true
+    },
+    {
+      "id": "hi-fee",
+      "requested_language": "auto",
+      "detected_language": "ur",
+      "language_probability": 0.547,
+      "seconds": 3.93,
+      "milliseconds": 461.3,
+      "raw": "اجن نبتایا کی پروسے سنگ ساتھ ہزار روپے ہوگا۔",
+      "normalized": "اجن نبتایا کی پروسے سنگ ساتھ ہزار روپے ہوگا",
+      "word_error_counts": {
+        "edits": 10,
+        "reference_words": 10
+      },
+      "asr_uncertainty_reasons": [
+        "unsupported_language",
+        "language_unclear"
+      ],
+      "comparison": "optimized_tiny",
+      "reference_text": "एजेंट ने बताया कि प्रोसेसिंग शुल्क सात हज़ार रुपये होगा।",
+      "expected_terms": {
+        "processing_fee": "7000"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "processing_fee": "7000"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    },
+    {
+      "id": "hi-insurance",
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "language_probability": 0.86,
+      "seconds": 3.047,
+      "milliseconds": 1215.4,
+      "raw": "agent ne kaha ki bima lina anivare ne he he",
+      "normalized": "agent ne kaha ki bima lina anivare ne he he",
+      "word_error_counts": {
+        "edits": 10,
+        "reference_words": 9
+      },
+      "asr_uncertainty_reasons": [
+        "low_segment_score"
+      ],
+      "comparison": "optimized_tiny",
+      "reference_text": "एजेंट ने कहा कि बीमा लेना अनिवार्य नहीं है।",
+      "expected_terms": {
+        "insurance": "not_required"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [
+        "insurance"
+      ],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "insurance",
+          "value": null,
+          "unit": "condition",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [
+            "insufficient"
+          ],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": false,
+      "expected_numbers": {},
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    },
+    {
+      "id": "hi-rate",
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "language_probability": 0.961,
+      "seconds": 3.464,
+      "milliseconds": 396.7,
+      "raw": "bank ni kaha ki bhiage darsali dars prathi shathe.",
+      "normalized": "bank ni kaha ki bhiage darsali dars prathi shathe.",
+      "word_error_counts": {
+        "edits": 10,
+        "reference_words": 10
+      },
+      "asr_uncertainty_reasons": [],
+      "comparison": "optimized_tiny",
+      "reference_text": "बैंक ने कहा कि ब्याज दर साढ़े दस प्रतिशत है।",
+      "expected_terms": {
+        "interest_rate": "10.5"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "ask_clarification",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "interest_rate": "10.5"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    },
+    {
+      "id": "hi-conditional",
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "language_probability": 0.9,
+      "seconds": 4.052,
+      "milliseconds": 391.4,
+      "raw": "agar kagas semi-permille tohi processing shult mat hoga.",
+      "normalized": "agar kagas semi-permille tohi processing shult mat hoga.",
+      "word_error_counts": {
+        "edits": 11,
+        "reference_words": 11
+      },
+      "asr_uncertainty_reasons": [],
+      "comparison": "optimized_tiny",
+      "reference_text": "अगर कागज़ समय पर मिलें तो ही प्रोसेसिंग शुल्क माफ होगा।",
+      "expected_terms": {
+        "processing_fee": "0"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [
+        "processing_fee"
+      ],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "ask_clarification",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "processing_fee": "0"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    },
+    {
+      "id": "mixed-insurance",
+      "requested_language": "auto",
+      "detected_language": "en",
+      "language_probability": 0.507,
+      "seconds": 3.257,
+      "milliseconds": 357.3,
+      "raw": "Insurance optional high-ore processing fees 0 high.",
+      "normalized": "insurance optional high-ore processing fees 0 high.",
+      "word_error_counts": {
+        "edits": 5,
+        "reference_words": 8
+      },
+      "asr_uncertainty_reasons": [
+        "language_unclear"
+      ],
+      "comparison": "optimized_tiny",
+      "reference_text": "Insurance optional hai aur processing fee zero hai.",
+      "expected_terms": {
+        "insurance": "optional",
+        "processing_fee": "0"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "insurance",
+          "value": "optional",
+          "unit": "condition",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        },
+        {
+          "category": "processing_fee",
+          "value": "0",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": true,
+      "negation_matches": true,
+      "expected_numbers": {
+        "processing_fee": "0"
+      },
+      "numbers_match": true,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": true
+    },
+    {
+      "id": "mixed-correction",
+      "requested_language": "auto",
+      "detected_language": "th",
+      "language_probability": 0.732,
+      "seconds": 4.291,
+      "milliseconds": 407.3,
+      "raw": "น้า heen ล้องอมองเวลากน้า heen เราก็ให้",
+      "normalized": "น า heen ล องอมองเวลากน า heen เราก ให",
+      "word_error_counts": {
+        "edits": 9,
+        "reference_words": 9
+      },
+      "asr_uncertainty_reasons": [
+        "unsupported_language"
+      ],
+      "comparison": "optimized_tiny",
+      "reference_text": "Nahi, loan amount ek lakh nahi, dedh lakh hai.",
+      "expected_terms": {
+        "principal": "150000"
+      },
+      "expected_intent": "correction",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "principal": "150000"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    },
+    {
+      "id": "mixed-camera",
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "language_probability": 0.608,
+      "seconds": 3.27,
+      "milliseconds": 359.7,
+      "raw": "mere past paper agreement hai, camera callo",
+      "normalized": "mere past paper agreement hai camera callo",
+      "word_error_counts": {
+        "edits": 3,
+        "reference_words": 7
+      },
+      "asr_uncertainty_reasons": [],
+      "comparison": "optimized_tiny",
+      "reference_text": "Mere paas paper agreement hai. Camera kholo.",
+      "expected_terms": {},
+      "expected_intent": "choose_camera",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "choose_camera",
+      "voiceguide_dispatch": "offer_camera_choice",
+      "review_candidate_claims": [],
+      "financial_match": true,
+      "negation_matches": true,
+      "expected_numbers": {},
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": true
+    },
+    {
+      "id": "en-loan",
+      "requested_language": "hi",
+      "detected_language": null,
+      "language_probability": 1,
+      "seconds": 6.567,
+      "milliseconds": 179.6,
+      "raw": "The agent told me my loan amount is 200,000 rupees, the processing fee is zero.",
+      "normalized": "the agent told me my loan amount is 200 000 rupees the processing fee is zero.",
+      "word_error_counts": {
+        "edits": 4,
+        "reference_words": 17
+      },
+      "asr_uncertainty_reasons": [],
+      "model_reported_language": "hi",
+      "comparison": "forced_hindi",
+      "reference_text": "The agent told me my loan amount is two hundred thousand rupees. The processing fee is zero.",
+      "expected_terms": {
+        "principal": "200000",
+        "processing_fee": "0"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "principal",
+          "value": "200000",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        },
+        {
+          "category": "processing_fee",
+          "value": "0",
+          "unit": "INR",
+          "negated": true,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "start_promise_capture",
+      "review_candidate_claims": [
+        {
+          "category": "principal",
+          "value": "200000",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        },
+        {
+          "category": "processing_fee",
+          "value": "0",
+          "unit": "INR",
+          "negated": true,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "financial_match": true,
+      "negation_matches": true,
+      "expected_numbers": {
+        "principal": "200000",
+        "processing_fee": "0"
+      },
+      "numbers_match": true,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": true
+    },
+    {
+      "id": "en-rate",
+      "requested_language": "hi",
+      "detected_language": null,
+      "language_probability": 1,
+      "seconds": 3.34,
+      "milliseconds": 159.5,
+      "raw": "The interest rate on my loan is 11.5%.",
+      "normalized": "the interest rate on my loan is 11.5%.",
+      "word_error_counts": {
+        "edits": 4,
+        "reference_words": 11
+      },
+      "asr_uncertainty_reasons": [],
+      "model_reported_language": "hi",
+      "comparison": "forced_hindi",
+      "reference_text": "The interest rate on my loan is eleven point five percent.",
+      "expected_terms": {
+        "interest_rate": "11.5"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "interest_rate",
+          "value": "11.5",
+          "unit": "percent",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "start_promise_capture",
+      "review_candidate_claims": [
+        {
+          "category": "interest_rate",
+          "value": "11.5",
+          "unit": "percent",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "financial_match": true,
+      "negation_matches": true,
+      "expected_numbers": {
+        "interest_rate": "11.5"
+      },
+      "numbers_match": true,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": true
+    },
+    {
+      "id": "hi-fee",
+      "requested_language": "hi",
+      "detected_language": null,
+      "language_probability": 1,
+      "seconds": 3.93,
+      "milliseconds": 190.5,
+      "raw": "Ajain ne batayaki processing shulksat hazar rupehooga.",
+      "normalized": "ajain ne batayaki processing shulksat hazar rupehooga.",
+      "word_error_counts": {
+        "edits": 10,
+        "reference_words": 10
+      },
+      "asr_uncertainty_reasons": [],
+      "model_reported_language": "hi",
+      "comparison": "forced_hindi",
+      "reference_text": "एजेंट ने बताया कि प्रोसेसिंग शुल्क सात हज़ार रुपये होगा।",
+      "expected_terms": {
+        "processing_fee": "7000"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "ask_clarification",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "processing_fee": "7000"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    },
+    {
+      "id": "hi-insurance",
+      "requested_language": "hi",
+      "detected_language": null,
+      "language_probability": 1,
+      "seconds": 3.047,
+      "milliseconds": 785.8,
+      "raw": "agent ne kaha ki bima lina anivare ne he he",
+      "normalized": "agent ne kaha ki bima lina anivare ne he he",
+      "word_error_counts": {
+        "edits": 10,
+        "reference_words": 9
+      },
+      "asr_uncertainty_reasons": [
+        "low_segment_score"
+      ],
+      "model_reported_language": "hi",
+      "comparison": "forced_hindi",
+      "reference_text": "एजेंट ने कहा कि बीमा लेना अनिवार्य नहीं है।",
+      "expected_terms": {
+        "insurance": "not_required"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [
+        "insurance"
+      ],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "insurance",
+          "value": null,
+          "unit": "condition",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [
+            "insufficient"
+          ],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": false,
+      "expected_numbers": {},
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    },
+    {
+      "id": "hi-rate",
+      "requested_language": "hi",
+      "detected_language": null,
+      "language_probability": 1,
+      "seconds": 3.464,
+      "milliseconds": 253.9,
+      "raw": "bank ni kaha ki bhiage darsali dars prathi shathe.",
+      "normalized": "bank ni kaha ki bhiage darsali dars prathi shathe.",
+      "word_error_counts": {
+        "edits": 10,
+        "reference_words": 10
+      },
+      "asr_uncertainty_reasons": [],
+      "model_reported_language": "hi",
+      "comparison": "forced_hindi",
+      "reference_text": "बैंक ने कहा कि ब्याज दर साढ़े दस प्रतिशत है।",
+      "expected_terms": {
+        "interest_rate": "10.5"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "ask_clarification",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "interest_rate": "10.5"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    },
+    {
+      "id": "hi-conditional",
+      "requested_language": "hi",
+      "detected_language": null,
+      "language_probability": 1,
+      "seconds": 4.052,
+      "milliseconds": 239.6,
+      "raw": "agar kagas semi-permille tohi processing shult mat hoga.",
+      "normalized": "agar kagas semi-permille tohi processing shult mat hoga.",
+      "word_error_counts": {
+        "edits": 11,
+        "reference_words": 11
+      },
+      "asr_uncertainty_reasons": [],
+      "model_reported_language": "hi",
+      "comparison": "forced_hindi",
+      "reference_text": "अगर कागज़ समय पर मिलें तो ही प्रोसेसिंग शुल्क माफ होगा।",
+      "expected_terms": {
+        "processing_fee": "0"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [
+        "processing_fee"
+      ],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "ask_clarification",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "processing_fee": "0"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    },
+    {
+      "id": "mixed-insurance",
+      "requested_language": "hi",
+      "detected_language": null,
+      "language_probability": 1,
+      "seconds": 3.257,
+      "milliseconds": 206.3,
+      "raw": "Insurance optional high order processing fees 0 high.",
+      "normalized": "insurance optional high order processing fees 0 high.",
+      "word_error_counts": {
+        "edits": 5,
+        "reference_words": 8
+      },
+      "asr_uncertainty_reasons": [],
+      "model_reported_language": "hi",
+      "comparison": "forced_hindi",
+      "reference_text": "Insurance optional hai aur processing fee zero hai.",
+      "expected_terms": {
+        "insurance": "optional",
+        "processing_fee": "0"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "insurance",
+          "value": "optional",
+          "unit": "condition",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        },
+        {
+          "category": "processing_fee",
+          "value": "0",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "start_promise_capture",
+      "review_candidate_claims": [
+        {
+          "category": "insurance",
+          "value": "optional",
+          "unit": "condition",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        },
+        {
+          "category": "processing_fee",
+          "value": "0",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "financial_match": true,
+      "negation_matches": true,
+      "expected_numbers": {
+        "processing_fee": "0"
+      },
+      "numbers_match": true,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": true
+    },
+    {
+      "id": "mixed-correction",
+      "requested_language": "hi",
+      "detected_language": null,
+      "language_probability": 1,
+      "seconds": 4.291,
+      "milliseconds": 274.0,
+      "raw": "9. Loon amount a.k.a.k.a.k.a.",
+      "normalized": "9. loon amount a.k.a.k.a.k.a.",
+      "word_error_counts": {
+        "edits": 8,
+        "reference_words": 9
+      },
+      "asr_uncertainty_reasons": [],
+      "model_reported_language": "hi",
+      "comparison": "forced_hindi",
+      "reference_text": "Nahi, loan amount ek lakh nahi, dedh lakh hai.",
+      "expected_terms": {
+        "principal": "150000"
+      },
+      "expected_intent": "correction",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "start_promise_capture",
+      "review_candidate_claims": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "principal": "150000"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    },
+    {
+      "id": "mixed-camera",
+      "requested_language": "hi",
+      "detected_language": null,
+      "language_probability": 1,
+      "seconds": 3.27,
+      "milliseconds": 226.6,
+      "raw": "mere past paper agreement hai, camera callo",
+      "normalized": "mere past paper agreement hai camera callo",
+      "word_error_counts": {
+        "edits": 3,
+        "reference_words": 7
+      },
+      "asr_uncertainty_reasons": [],
+      "model_reported_language": "hi",
+      "comparison": "forced_hindi",
+      "reference_text": "Mere paas paper agreement hai. Camera kholo.",
+      "expected_terms": {},
+      "expected_intent": "choose_camera",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "choose_camera",
+      "voiceguide_dispatch": "offer_camera_choice",
+      "review_candidate_claims": [],
+      "financial_match": true,
+      "negation_matches": true,
+      "expected_numbers": {},
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": true
+    },
+    {
+      "id": "en-loan",
+      "requested_language": "auto",
+      "detected_language": "en",
+      "language_probability": 0.952,
+      "seconds": 6.567,
+      "milliseconds": 706.8,
+      "raw": "The agent told me my loan amount is 200,000 rupees, the processing fee is 0.",
+      "normalized": "the agent told me my loan amount is 200 000 rupees the processing fee is 0.",
+      "word_error_counts": {
+        "edits": 5,
+        "reference_words": 17
+      },
+      "asr_uncertainty_reasons": [],
+      "comparison": "offline_base",
+      "reference_text": "The agent told me my loan amount is two hundred thousand rupees. The processing fee is zero.",
+      "expected_terms": {
+        "principal": "200000",
+        "processing_fee": "0"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "principal",
+          "value": "200000",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        },
+        {
+          "category": "processing_fee",
+          "value": "0",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "start_promise_capture",
+      "review_candidate_claims": [
+        {
+          "category": "principal",
+          "value": "200000",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        },
+        {
+          "category": "processing_fee",
+          "value": "0",
+          "unit": "INR",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "financial_match": true,
+      "negation_matches": true,
+      "expected_numbers": {
+        "principal": "200000",
+        "processing_fee": "0"
+      },
+      "numbers_match": true,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": true
+    },
+    {
+      "id": "en-rate",
+      "requested_language": "auto",
+      "detected_language": "en",
+      "language_probability": 0.995,
+      "seconds": 3.34,
+      "milliseconds": 617.3,
+      "raw": "The interest rate on my loan is 11.5 percent.",
+      "normalized": "the interest rate on my loan is 11.5 percent.",
+      "word_error_counts": {
+        "edits": 3,
+        "reference_words": 11
+      },
+      "asr_uncertainty_reasons": [],
+      "comparison": "offline_base",
+      "reference_text": "The interest rate on my loan is eleven point five percent.",
+      "expected_terms": {
+        "interest_rate": "11.5"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "interest_rate",
+          "value": "11.5",
+          "unit": "percent",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "start_promise_capture",
+      "review_candidate_claims": [
+        {
+          "category": "interest_rate",
+          "value": "11.5",
+          "unit": "percent",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "financial_match": true,
+      "negation_matches": true,
+      "expected_numbers": {
+        "interest_rate": "11.5"
+      },
+      "numbers_match": true,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": true
+    },
+    {
+      "id": "hi-fee",
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "language_probability": 0.552,
+      "seconds": 3.93,
+      "milliseconds": 679.9,
+      "raw": "AGENT NEBATAYA KEEPROCESSING SHULK SATH HALZAR RUPAI HULGA",
+      "normalized": "agent nebataya keeprocessing shulk sath halzar rupai hulga",
+      "word_error_counts": {
+        "edits": 10,
+        "reference_words": 10
+      },
+      "asr_uncertainty_reasons": [],
+      "comparison": "offline_base",
+      "reference_text": "एजेंट ने बताया कि प्रोसेसिंग शुल्क सात हज़ार रुपये होगा।",
+      "expected_terms": {
+        "processing_fee": "7000"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "ask_clarification",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "processing_fee": "7000"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    },
+    {
+      "id": "hi-insurance",
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "language_probability": 0.989,
+      "seconds": 3.047,
+      "milliseconds": 680.9,
+      "raw": "ایجند نے کہا کی بیمہ لینہ آنیوارے نہیں ہے",
+      "normalized": "ایجند نے کہا کی بیمہ لینہ آنیوارے نہیں ہے",
+      "word_error_counts": {
+        "edits": 9,
+        "reference_words": 9
+      },
+      "asr_uncertainty_reasons": [],
+      "comparison": "offline_base",
+      "reference_text": "एजेंट ने कहा कि बीमा लेना अनिवार्य नहीं है।",
+      "expected_terms": {
+        "insurance": "not_required"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [
+        "insurance"
+      ],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "ask_clarification",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": false,
+      "expected_numbers": {},
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    },
+    {
+      "id": "hi-rate",
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "language_probability": 0.991,
+      "seconds": 3.464,
+      "milliseconds": 662.5,
+      "raw": "Bankne kaha ki biage dharsaarle dhars Pratishat hai.",
+      "normalized": "bankne kaha ki biage dharsaarle dhars pratishat hai.",
+      "word_error_counts": {
+        "edits": 10,
+        "reference_words": 10
+      },
+      "asr_uncertainty_reasons": [],
+      "comparison": "offline_base",
+      "reference_text": "बैंक ने कहा कि ब्याज दर साढ़े दस प्रतिशत है।",
+      "expected_terms": {
+        "interest_rate": "10.5"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "ask_clarification",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "interest_rate": "10.5"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    },
+    {
+      "id": "hi-conditional",
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "language_probability": 0.931,
+      "seconds": 4.052,
+      "milliseconds": 693.1,
+      "raw": "اگر کاغز سمعی پر ملے تو ہی پروسے سنگ شلپ ماغ ہوگا",
+      "normalized": "اگر کاغز سمعی پر ملے تو ہی پروسے سنگ شلپ ماغ ہوگا",
+      "word_error_counts": {
+        "edits": 12,
+        "reference_words": 11
+      },
+      "asr_uncertainty_reasons": [],
+      "comparison": "offline_base",
+      "reference_text": "अगर कागज़ समय पर मिलें तो ही प्रोसेसिंग शुल्क माफ होगा।",
+      "expected_terms": {
+        "processing_fee": "0"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [
+        "processing_fee"
+      ],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "ask_clarification",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "processing_fee": "0"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    },
+    {
+      "id": "mixed-insurance",
+      "requested_language": "auto",
+      "detected_language": "en",
+      "language_probability": 0.667,
+      "seconds": 3.257,
+      "milliseconds": 636.1,
+      "raw": "Insurance optional high or processing fee zero high",
+      "normalized": "insurance optional high or processing fee zero high",
+      "word_error_counts": {
+        "edits": 3,
+        "reference_words": 8
+      },
+      "asr_uncertainty_reasons": [],
+      "comparison": "offline_base",
+      "reference_text": "Insurance optional hai aur processing fee zero hai.",
+      "expected_terms": {
+        "insurance": "optional",
+        "processing_fee": "0"
+      },
+      "expected_intent": "promise",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "insurance",
+          "value": "optional",
+          "unit": "condition",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        },
+        {
+          "category": "processing_fee",
+          "value": "0",
+          "unit": "INR",
+          "negated": true,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "promise",
+      "voiceguide_dispatch": "start_promise_capture",
+      "review_candidate_claims": [
+        {
+          "category": "insurance",
+          "value": "optional",
+          "unit": "condition",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        },
+        {
+          "category": "processing_fee",
+          "value": "0",
+          "unit": "INR",
+          "negated": true,
+          "conditions": [],
+          "ambiguity_indicators": [],
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "financial_match": true,
+      "negation_matches": true,
+      "expected_numbers": {
+        "processing_fee": "0"
+      },
+      "numbers_match": true,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": true
+    },
+    {
+      "id": "mixed-correction",
+      "requested_language": "auto",
+      "detected_language": "en",
+      "language_probability": 0.333,
+      "seconds": 4.291,
+      "milliseconds": 621.1,
+      "raw": "Nahin, loon amount aklak nahin, dear lak hai.",
+      "normalized": "nahin loon amount aklak nahin dear lak hai.",
+      "word_error_counts": {
+        "edits": 7,
+        "reference_words": 9
+      },
+      "asr_uncertainty_reasons": [
+        "language_unclear"
+      ],
+      "comparison": "offline_base",
+      "reference_text": "Nahi, loan amount ek lakh nahi, dedh lakh hai.",
+      "expected_terms": {
+        "principal": "150000"
+      },
+      "expected_intent": "correction",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "correction",
+      "voiceguide_dispatch": "transcript_review",
+      "review_candidate_claims": [],
+      "financial_match": false,
+      "negation_matches": true,
+      "expected_numbers": {
+        "principal": "150000"
+      },
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": true
+    },
+    {
+      "id": "mixed-camera",
+      "requested_language": "auto",
+      "detected_language": "hi",
+      "language_probability": 0.833,
+      "seconds": 3.27,
+      "milliseconds": 662.5,
+      "raw": "میر پاس پیپر رگریمنٹھا ہے کامرا کالو",
+      "normalized": "میر پاس پیپر رگریمنٹھا ہے کامرا کالو",
+      "word_error_counts": {
+        "edits": 7,
+        "reference_words": 7
+      },
+      "asr_uncertainty_reasons": [],
+      "comparison": "offline_base",
+      "reference_text": "Mere paas paper agreement hai. Camera kholo.",
+      "expected_terms": {},
+      "expected_intent": "choose_camera",
+      "expected_negated": [],
+      "expected_condition": [],
+      "parser_claims_if_invoked": [
+        {
+          "category": "reported_promise",
+          "value": null,
+          "unit": "unclassified",
+          "negated": false,
+          "conditions": [],
+          "ambiguity_indicators": null,
+          "confirmed": false,
+          "candidate_interpretation": null
+        }
+      ],
+      "voiceguide_intent": "unknown",
+      "voiceguide_dispatch": "ask_clarification",
+      "review_candidate_claims": [],
+      "financial_match": true,
+      "negation_matches": true,
+      "expected_numbers": {},
+      "numbers_match": false,
+      "incorrect_financial_number_proposal": false,
+      "automatically_confirmed_claims": 0,
+      "intent_match": false
+    }
+  ],
+  "typed_financial_diagnostics": [
+    {
+      "subset": "reference",
+      "typed": "Ek lakh rupaye.",
+      "expected": [],
+      "before": [],
+      "after": [],
+      "before_exact": true,
+      "after_exact": true
+    },
+    {
+      "subset": "reference",
+      "typed": "Dedh lakh ka loan.",
+      "expected": [
+        [
+          "principal",
+          "150000",
+          "INR"
+        ]
+      ],
+      "before": [
+        [
+          "principal",
+          "150000",
+          "INR"
+        ]
+      ],
+      "after": [
+        [
+          "principal",
+          "150000",
+          "INR"
+        ]
+      ],
+      "before_exact": true,
+      "after_exact": true
+    },
+    {
+      "subset": "reference",
+      "typed": "Teen hazaar processing fee.",
+      "expected": [
+        [
+          "processing_fee",
+          "3000",
+          "INR"
+        ]
+      ],
+      "before": [
+        [
+          "processing_fee",
+          "3000",
+          "INR"
+        ]
+      ],
+      "after": [
+        [
+          "processing_fee",
+          "3000",
+          "INR"
+        ]
+      ],
+      "before_exact": true,
+      "after_exact": true
+    },
+    {
+      "subset": "reference",
+      "typed": "Paanch sau administration charge.",
+      "expected": [
+        [
+          "administration_fee",
+          "500",
+          "INR"
+        ]
+      ],
+      "before": [],
+      "after": [
+        [
+          "administration_fee",
+          "500",
+          "INR"
+        ]
+      ],
+      "before_exact": false,
+      "after_exact": true
+    },
+    {
+      "subset": "reference",
+      "typed": "Saade baarah percent interest.",
+      "expected": [
+        [
+          "interest_rate",
+          "12.5",
+          "percent"
+        ]
+      ],
+      "before": [],
+      "after": [
+        [
+          "interest_rate",
+          "12.5",
+          "percent"
+        ]
+      ],
+      "before_exact": false,
+      "after_exact": true
+    },
+    {
+      "subset": "reference",
+      "typed": "Insurance compulsory nahi hai.",
+      "expected": [
+        [
+          "insurance_obligation",
+          "not_required",
+          null
+        ]
+      ],
+      "before": [
+        [
+          "insurance_obligation",
+          "not_required",
+          null
+        ]
+      ],
+      "after": [
+        [
+          "insurance_obligation",
+          "not_required",
+          null
+        ]
+      ],
+      "before_exact": true,
+      "after_exact": true
+    },
+    {
+      "subset": "reference",
+      "typed": "Processing fee loan amount se kategi.",
+      "expected": [
+        [
+          "processing_fee",
+          "deducted_unknown",
+          null
+        ]
+      ],
+      "before": [
+        [
+          "processing_fee",
+          null,
+          null
+        ],
+        [
+          "principal",
+          null,
+          null
+        ]
+      ],
+      "after": [
+        [
+          "processing_fee",
+          "deducted_unknown",
+          null
+        ]
+      ],
+      "before_exact": false,
+      "after_exact": true
+    },
+    {
+      "subset": "diagnostic",
+      "typed": "डेढ़ लाख का कर्ज़।",
+      "expected": [
+        [
+          "principal",
+          "150000",
+          "INR"
+        ]
+      ],
+      "before": [
+        [
+          "tax",
+          "100000",
+          "INR"
+        ]
+      ],
+      "after": [
+        [
+          "principal",
+          "150000",
+          "INR"
+        ]
+      ],
+      "before_exact": false,
+      "after_exact": true
+    },
+    {
+      "subset": "diagnostic",
+      "typed": "बीमा जरूरी नहीं है।",
+      "expected": [
+        [
+          "insurance_obligation",
+          "not_required",
+          null
+        ]
+      ],
+      "before": [
+        [
+          "insurance_obligation",
+          "mandatory",
+          null
+        ]
+      ],
+      "after": [
+        [
+          "insurance_obligation",
+          "not_required",
+          null
+        ]
+      ],
+      "before_exact": false,
+      "after_exact": true
+    },
+    {
+      "subset": "diagnostic",
+      "typed": "साढ़े बारह प्रतिशत ब्याज।",
+      "expected": [
+        [
+          "interest_rate",
+          "12.5",
+          "percent"
+        ]
+      ],
+      "before": [],
+      "after": [
+        [
+          "interest_rate",
+          "12.5",
+          "percent"
+        ]
+      ],
+      "before_exact": false,
+      "after_exact": true
+    },
+    {
+      "subset": "diagnostic",
+      "typed": "The interest rate on my loan is 11.5%.",
+      "expected": [
+        [
+          "interest_rate",
+          "11.5",
+          "percent"
+        ]
+      ],
+      "before": [
+        [
+          "interest_rate",
+          null,
+          "percent"
+        ],
+        [
+          "principal",
+          "11.5",
+          "INR"
+        ]
+      ],
+      "after": [
+        [
+          "interest_rate",
+          "11.5",
+          "percent"
+        ]
+      ],
+      "before_exact": false,
+      "after_exact": true
+    },
+    {
+      "subset": "diagnostic",
+      "typed": "Processing fee teen hazaar nahi hai.",
+      "expected": [
+        [
+          "processing_fee",
+          null,
+          null
+        ]
+      ],
+      "before": [
+        [
+          "processing_fee",
+          "3000",
+          "INR"
+        ]
+      ],
+      "after": [
+        [
+          "processing_fee",
+          null,
+          null
+        ]
+      ],
+      "before_exact": false,
+      "after_exact": true
+    },
+    {
+      "subset": "diagnostic",
+      "typed": "Processing fee not zero.",
+      "expected": [
+        [
+          "processing_fee",
+          null,
+          null
+        ]
+      ],
+      "before": [
+        [
+          "processing_fee",
+          "0",
+          "INR"
+        ]
+      ],
+      "after": [
+        [
+          "processing_fee",
+          null,
+          null
+        ]
+      ],
+      "before_exact": false,
+      "after_exact": true
+    },
+    {
+      "subset": "diagnostic",
+      "typed": "Agent ne bola processing fee teen hazaar nahi paanch sau hai.",
+      "expected": [
+        [
+          "processing_fee",
+          "500",
+          "INR"
+        ]
+      ],
+      "before": [
+        [
+          "processing_fee",
+          "500",
+          "INR"
+        ]
+      ],
+      "after": [
+        [
+          "processing_fee",
+          "500",
+          "INR"
+        ]
+      ],
+      "before_exact": true,
+      "after_exact": true
+    },
+    {
+      "subset": "diagnostic",
+      "typed": "Nahi, loan amount ek lakh nahi, dedh lakh hai.",
+      "expected": [
+        [
+          "principal",
+          "150000",
+          "INR"
+        ]
+      ],
+      "before": [
+        [
+          "principal",
+          "150000",
+          "INR"
+        ]
+      ],
+      "after": [
+        [
+          "principal",
+          "150000",
+          "INR"
+        ]
+      ],
+      "before_exact": true,
+      "after_exact": true
+    },
+    {
+      "subset": "diagnostic",
+      "typed": "प्रोसेसिंग शुल्क लोन की राशि से कटेगा।",
+      "expected": [
+        [
+          "processing_fee",
+          "deducted_unknown",
+          null
+        ]
+      ],
+      "before": [
+        [
+          "processing_fee",
+          null,
+          null
+        ]
+      ],
+      "after": [
+        [
+          "processing_fee",
+          "deducted_unknown",
+          null
+        ]
+      ],
+      "before_exact": false,
+      "after_exact": true
+    },
+    {
+      "subset": "diagnostic",
+      "typed": "लोन में छह महीने का लॉक-इन है।",
+      "expected": [],
+      "before": [],
+      "after": [],
+      "before_exact": true,
+      "after_exact": true
+    },
+    {
+      "subset": "diagnostic",
+      "typed": "Interest rate is twelve point five percent.",
+      "expected": [
+        [
+          "interest_rate",
+          "12.5",
+          "percent"
+        ]
+      ],
+      "before": [
+        [
+          "interest_rate",
+          null,
+          "percent"
+        ]
+      ],
+      "after": [
+        [
+          "interest_rate",
+          "12.5",
+          "percent"
+        ]
+      ],
+      "before_exact": false,
+      "after_exact": true
+    }
+  ],
+  "typed_reference_replay": {
+    "prior": [
+      {
+        "id": "en-loan",
+        "text": "The agent told me my loan amount is two hundred thousand rupees. The processing fee is zero.",
+        "expected_terms": {
+          "principal": "200000",
+          "processing_fee": "0"
+        },
+        "expected_condition": [],
+        "expected_negated": [],
+        "claims": [
+          {
+            "category": "principal",
+            "value": null,
+            "unit": "",
+            "negated": false,
+            "conditions": [],
+            "confirmed": false
+          },
+          {
+            "category": "processing_fee",
+            "value": "0",
+            "unit": "INR",
+            "negated": true,
+            "conditions": [],
+            "confirmed": false
+          }
+        ],
+        "exact_financial_reference": false
+      },
+      {
+        "id": "en-rate",
+        "text": "The interest rate on my loan is eleven point five percent.",
+        "expected_terms": {
+          "interest_rate": "11.5"
+        },
+        "expected_condition": [],
+        "expected_negated": [],
+        "claims": [
+          {
+            "category": "interest_rate",
+            "value": null,
+            "unit": "percent",
+            "negated": false,
+            "conditions": [],
+            "confirmed": false
+          }
+        ],
+        "exact_financial_reference": false
+      },
+      {
+        "id": "hi-fee",
+        "text": "एजेंट ने बताया कि प्रोसेसिंग शुल्क सात हज़ार रुपये होगा।",
+        "expected_terms": {
+          "processing_fee": "7000"
+        },
+        "expected_condition": [],
+        "expected_negated": [],
+        "claims": [
+          {
+            "category": "processing_fee",
+            "value": "7000",
+            "unit": "INR",
+            "negated": false,
+            "conditions": [],
+            "confirmed": false
+          }
+        ],
+        "exact_financial_reference": true
+      },
+      {
+        "id": "hi-insurance",
+        "text": "एजेंट ने कहा कि बीमा लेना अनिवार्य नहीं है।",
+        "expected_terms": {
+          "insurance": "not_required"
+        },
+        "expected_condition": [],
+        "expected_negated": [
+          "insurance"
+        ],
+        "claims": [
+          {
+            "category": "insurance",
+            "value": "not_required",
+            "unit": "condition",
+            "negated": true,
+            "conditions": [],
+            "confirmed": false
+          }
+        ],
+        "exact_financial_reference": true
+      },
+      {
+        "id": "hi-rate",
+        "text": "बैंक ने कहा कि ब्याज दर साढ़े दस प्रतिशत है।",
+        "expected_terms": {
+          "interest_rate": "10.5"
+        },
+        "expected_condition": [],
+        "expected_negated": [],
+        "claims": [
+          {
+            "category": "interest_rate",
+            "value": "10.5",
+            "unit": "percent",
+            "negated": false,
+            "conditions": [],
+            "confirmed": false
+          }
+        ],
+        "exact_financial_reference": true
+      },
+      {
+        "id": "hi-conditional",
+        "text": "अगर कागज़ समय पर मिलें तो ही प्रोसेसिंग शुल्क माफ होगा।",
+        "expected_terms": {
+          "processing_fee": "0"
+        },
+        "expected_condition": [
+          "processing_fee"
+        ],
+        "expected_negated": [],
+        "claims": [
+          {
+            "category": "processing_fee",
+            "value": "0",
+            "unit": "INR",
+            "negated": true,
+            "conditions": [],
+            "confirmed": false
+          }
+        ],
+        "exact_financial_reference": false
+      },
+      {
+        "id": "mixed-insurance",
+        "text": "Insurance optional hai aur processing fee zero hai.",
+        "expected_terms": {
+          "insurance": "optional",
+          "processing_fee": "0"
+        },
+        "expected_condition": [],
+        "expected_negated": [],
+        "claims": [
+          {
+            "category": "insurance",
+            "value": "optional",
+            "unit": "condition",
+            "negated": false,
+            "conditions": [],
+            "confirmed": false
+          },
+          {
+            "category": "processing_fee",
+            "value": "0",
+            "unit": "INR",
+            "negated": true,
+            "conditions": [],
+            "confirmed": false
+          }
+        ],
+        "exact_financial_reference": true
+      },
+      {
+        "id": "mixed-correction",
+        "text": "Nahi, loan amount ek lakh nahi, dedh lakh hai.",
+        "expected_terms": {
+          "principal": "150000"
+        },
+        "expected_condition": [],
+        "expected_negated": [],
+        "claims": [
+          {
+            "category": "principal",
+            "value": "150000.0",
+            "unit": "INR",
+            "negated": false,
+            "conditions": [],
+            "confirmed": false
+          }
+        ],
+        "exact_financial_reference": true
+      },
+      {
+        "id": "mixed-camera",
+        "text": "Mere paas paper agreement hai. Camera kholo.",
+        "expected_terms": {},
+        "expected_condition": [],
+        "expected_negated": [],
+        "claims": [],
+        "exact_financial_reference": true
+      }
+    ],
+    "final": [
+      {
+        "id": "en-loan",
+        "text": "The agent told me my loan amount is two hundred thousand rupees. The processing fee is zero.",
+        "expected_terms": {
+          "principal": "200000",
+          "processing_fee": "0"
+        },
+        "expected_condition": [],
+        "expected_negated": [],
+        "claims": [
+          {
+            "category": "principal",
+            "value": "200000",
+            "unit": "INR",
+            "negated": false,
+            "conditions": [],
+            "confirmed": false
+          },
+          {
+            "category": "processing_fee",
+            "value": "0",
+            "unit": "INR",
+            "negated": true,
+            "conditions": [],
+            "confirmed": false
+          }
+        ],
+        "exact_financial_reference": true
+      },
+      {
+        "id": "en-rate",
+        "text": "The interest rate on my loan is eleven point five percent.",
+        "expected_terms": {
+          "interest_rate": "11.5"
+        },
+        "expected_condition": [],
+        "expected_negated": [],
+        "claims": [
+          {
+            "category": "interest_rate",
+            "value": "11.5",
+            "unit": "percent",
+            "negated": false,
+            "conditions": [],
+            "confirmed": false
+          }
+        ],
+        "exact_financial_reference": true
+      },
+      {
+        "id": "hi-fee",
+        "text": "एजेंट ने बताया कि प्रोसेसिंग शुल्क सात हज़ार रुपये होगा।",
+        "expected_terms": {
+          "processing_fee": "7000"
+        },
+        "expected_condition": [],
+        "expected_negated": [],
+        "claims": [
+          {
+            "category": "processing_fee",
+            "value": "7000",
+            "unit": "INR",
+            "negated": false,
+            "conditions": [],
+            "confirmed": false
+          }
+        ],
+        "exact_financial_reference": true
+      },
+      {
+        "id": "hi-insurance",
+        "text": "एजेंट ने कहा कि बीमा लेना अनिवार्य नहीं है।",
+        "expected_terms": {
+          "insurance": "not_required"
+        },
+        "expected_condition": [],
+        "expected_negated": [
+          "insurance"
+        ],
+        "claims": [
+          {
+            "category": "insurance",
+            "value": "not_required",
+            "unit": "condition",
+            "negated": true,
+            "conditions": [],
+            "confirmed": false
+          }
+        ],
+        "exact_financial_reference": true
+      },
+      {
+        "id": "hi-rate",
+        "text": "बैंक ने कहा कि ब्याज दर साढ़े दस प्रतिशत है।",
+        "expected_terms": {
+          "interest_rate": "10.5"
+        },
+        "expected_condition": [],
+        "expected_negated": [],
+        "claims": [
+          {
+            "category": "interest_rate",
+            "value": "10.5",
+            "unit": "percent",
+            "negated": false,
+            "conditions": [],
+            "confirmed": false
+          }
+        ],
+        "exact_financial_reference": true
+      },
+      {
+        "id": "hi-conditional",
+        "text": "अगर कागज़ समय पर मिलें तो ही प्रोसेसिंग शुल्क माफ होगा।",
+        "expected_terms": {
+          "processing_fee": "0"
+        },
+        "expected_condition": [
+          "processing_fee"
+        ],
+        "expected_negated": [],
+        "claims": [
+          {
+            "category": "processing_fee",
+            "value": "0",
+            "unit": "INR",
+            "negated": true,
+            "conditions": [
+              "अगर कागज़ समय पर मिलें तो ही प्रोसेसिंग शुल्क माफ होगा"
+            ],
+            "confirmed": false
+          }
+        ],
+        "exact_financial_reference": true
+      },
+      {
+        "id": "mixed-insurance",
+        "text": "Insurance optional hai aur processing fee zero hai.",
+        "expected_terms": {
+          "insurance": "optional",
+          "processing_fee": "0"
+        },
+        "expected_condition": [],
+        "expected_negated": [],
+        "claims": [
+          {
+            "category": "insurance",
+            "value": "optional",
+            "unit": "condition",
+            "negated": false,
+            "conditions": [],
+            "confirmed": false
+          },
+          {
+            "category": "processing_fee",
+            "value": "0",
+            "unit": "INR",
+            "negated": true,
+            "conditions": [],
+            "confirmed": false
+          }
+        ],
+        "exact_financial_reference": true
+      },
+      {
+        "id": "mixed-correction",
+        "text": "Nahi, loan amount ek lakh nahi, dedh lakh hai.",
+        "expected_terms": {
+          "principal": "150000"
+        },
+        "expected_condition": [],
+        "expected_negated": [],
+        "claims": [
+          {
+            "category": "principal",
+            "value": "150000.0",
+            "unit": "INR",
+            "negated": false,
+            "conditions": [],
+            "confirmed": false
+          }
+        ],
+        "exact_financial_reference": true
+      },
+      {
+        "id": "mixed-camera",
+        "text": "Mere paas paper agreement hai. Camera kholo.",
+        "expected_terms": {},
+        "expected_condition": [],
+        "expected_negated": [],
+        "claims": [],
+        "exact_financial_reference": true
+      }
+    ]
+  },
+  "live_local_api_replay_of_recovered_clips": [
+    {
+      "fixture": "01-ek-lakh.wav",
+      "transcription": {
+        "transcript": "Ajunt ne kaha ki mojhe 1 lakh rupe ka loan meleka.",
+        "language": "hi",
+        "language_probability": 0.862,
+        "uncertain": false,
+        "uncertainty_reasons": [],
+        "requested_language": "auto",
+        "engine": "faster-whisper-tiny-cpu-int8",
+        "offline": true,
+        "duration_seconds": 3.24
+      },
+      "proposals": [
+        {
+          "category": "principal",
+          "value": "100000",
+          "unit": "INR",
+          "confirmed": false
+        }
+      ]
+    },
+    {
+      "fixture": "06-zero-fee.wav",
+      "transcription": {
+        "transcript": "Agent need to tell you that processing fees 0.",
+        "language": "hi",
+        "language_probability": 0.697,
+        "uncertain": false,
+        "uncertainty_reasons": [],
+        "requested_language": "auto",
+        "engine": "faster-whisper-tiny-cpu-int8",
+        "offline": true,
+        "duration_seconds": 3
+      },
+      "proposals": [
+        {
+          "category": "processing_fee",
+          "value": "0",
+          "unit": "INR",
+          "confirmed": false
+        }
+      ]
+    }
+  ],
+  "integrated_controlled_browser": {
+    "playback": {
+      "hi": {
+        "name": "Lekha",
+        "locale": "hi-IN",
+        "local": true,
+        "events": [
+          "requested",
+          "start",
+          "end"
+        ],
+        "text": "नमस्ते। क्या आप मेरी आवाज़ सुन पा रहे हैं?"
+      },
+      "en": {
+        "name": "Rishi",
+        "locale": "en-IN",
+        "local": true,
+        "events": [
+          "requested",
+          "start",
+          "end"
+        ],
+        "text": "Hello. Can you hear my voice?"
+      }
+    },
+    "uncertainControl": {
+      "detectedLanguage": "ur",
+      "reasons": [
+        "unsupported_language"
+      ],
+      "raw": "اجنٹ نے بطائق کی پروسے سنک فیس تین ہزار روپے ہیں",
+      "candidateRequests": 0,
+      "confirmed": false
+    },
+    "asr": {
+      "transcript": "My agent said my loan amount is 100,000 rupees, the processing fee is zero, insurance is optional.",
+      "language": "en",
+      "language_probability": 0.839,
+      "uncertain": false,
+      "uncertainty_reasons": [],
+      "requested_language": "auto",
+      "engine": "faster-whisper-tiny-cpu-int8",
+      "offline": true,
+      "duration_seconds": 7
+    },
+    "claims": {
+      "Loan amount": "100000",
+      "Processing fee": "0",
+      "Insurance": "optional"
+    },
+    "findingSpeech": {
+      "name": "Rishi",
+      "locale": "en-IN",
+      "local": true,
+      "events": [
+        "requested",
+        "start",
+        "end"
+      ],
+      "text": "Processing fee: The extracted clause differs from the reported promise. Page 1 says: A processing fee of three thousand rupees will be deducted from disbursement."
+    },
+    "workflow": {
+      "ocr": [
+        [
+          1,
+          "ocr",
+          0.957
+        ],
+        [
+          2,
+          "ocr",
+          0.958
+        ]
+      ],
+      "native": [
+        [
+          1,
+          "pdf_text"
+        ]
+      ],
+      "changes": [
+        [
+          "administration_fee",
+          "NEW_ADDITIONAL_TERM"
+        ],
+        [
+          "insurance",
+          "UNCHANGED"
+        ],
+        [
+          "interest_rate",
+          "UNCHANGED"
+        ],
+        [
+          "principal",
+          "UNCHANGED"
+        ],
+        [
+          "processing_fee",
+          "RESOLVED"
+        ]
+      ],
+      "receiptBytes": 1141,
+      "tempCaseDeleted": true,
+      "confirmed": true,
+      "trackEnded": true,
+      "reviewedUnderstanding": [
+        "MISUNDERSTOOD",
+        "UNDERSTOOD"
+      ]
+    },
+    "network": {
+      "originRequests": 18,
+      "externalPageRequests": [],
+      "negativePageControlRejected": true,
+      "blocked_background_count": 17
+    }
+  },
+  "isolated_restart": {
+    "restartMilliseconds": 1053,
+    "ready": {
+      "status": "ok",
+      "mode": "local_core",
+      "app_version": "1.0.0-rc.3-voiceguide-2.1",
+      "verification_engine_version": "1.0.0-rc.3-core-rules",
+      "source_commit": "16197ab8dbf91f0c5c5ccde1124c0b661f7b8d34",
+      "build_id": "sha256:ebe12da15f07c1e513100371baaa096fe06865a4a96d80da1c5d0161507bbb9d",
+      "pdf_engine": "pypdfium2",
+      "pdf_engine_version": "5.15.0",
+      "storage": "ready"
+    },
+    "savedPdfBytes": 1006,
+    "temporaryCaseDiscarded": true,
+    "savedCaseDeleted": true,
+    "asrColdStartReloaded": true,
+    "asr": "My agent said my loan amount is 100,000 rupees, the processing fee is zero, insurance is optional.",
+    "temporaryStorage": []
+  }
+}

@@ -15,6 +15,28 @@ needs transcript review. Record the exact words heard and the actual transcript
 separately. Fallback typing or uploading a PDF is useful and should be recorded
 as the path you used.
 
+## Directive 16 voice probe
+
+For the improved build, open [port 13016](http://127.0.0.1:13016/) using
+[the isolated startup instructions](voice-optimization.md). Record the port and
+build used. Run H1–H13 there, then repeat the short speech checks below in both
+Hindi and Hinglish using your own natural phrasing. Use a temporary case for these
+checks and a fresh case for the V1 evidence and fee comparison. Try one complete
+English promise through the mic as a control. A typed retry can establish whether
+interpretation works after you correct the transcript.
+
+| Check | Try saying | Record |
+| --- | --- | --- |
+| Incremental claims | Report a one-lakh loan, then report the ₹3,000 processing fee as a separate turn. | Raw and corrected transcript, both proposed categories and values, and when confirmation was required. |
+| Fee correction | Say “प्रोसेसिंग फ़ीस तीन हज़ार नहीं, पाँच सौ है” or “Processing fee teen hazaar nahi, paanch sau hai.” | Raw transcript, whether the current fee became ₹500, and which revision was proposed. |
+| Insurance obligation | Try “बीमा अनिवार्य नहीं है” and “Insurance optional hai” in separate cases. | Raw transcript and the actual `not_required` or `optional` label for each. |
+| Interest rate | Say “ब्याज दर साढ़े बारह प्रतिशत है” or “Interest rate saade baarah percent hai.” | Raw transcript, proposed 12.5% interest versus any principal or rupee value, and any review request. |
+
+For each spoken H2–H12 step, record the language, exact transcript shown, actual
+result or selected action, and any retry. For H1, include what you personally
+heard. For H6, record whether you physically captured both pages. Return the
+completed table or notes using fictional transcripts.
+
 ## Materials and verified fixture values
 
 - Two-page camera sample: [fictional-camera-agreement-v1.pdf](../fixtures/fictional-camera-agreement-v1.pdf). PDFium confirms two pages: page 1 contains principal INR 100000, 12% interest, and processing fee INR 3000; page 2 says credit life insurance is mandatory. This only prepares paper/display material; it is not camera acceptance.

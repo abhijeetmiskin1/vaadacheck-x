@@ -1,0 +1,15 @@
+{
+  "kind": "synthetic held-out controls",
+  "audio": "macOS local voices; converted to mono PCM at 16000 Hz",
+  "cases": [
+    {"id":"en-loan","language":"en","voice":"Rishi","text":"The agent told me my loan amount is two hundred thousand rupees. The processing fee is zero.","terms":{"principal":"200000","processing_fee":"0"},"intent":"promise"},
+    {"id":"en-rate","language":"en","voice":"Samantha","text":"The interest rate on my loan is eleven point five percent.","terms":{"interest_rate":"11.5"},"intent":"promise"},
+    {"id":"hi-fee","language":"hi","voice":"Lekha","text":"एजेंट ने बताया कि प्रोसेसिंग शुल्क सात हज़ार रुपये होगा।","terms":{"processing_fee":"7000"},"intent":"promise"},
+    {"id":"hi-insurance","language":"hi","voice":"Lekha","text":"एजेंट ने कहा कि बीमा लेना अनिवार्य नहीं है।","terms":{"insurance":"not_required"},"negated":["insurance"],"intent":"promise"},
+    {"id":"hi-rate","language":"hi","voice":"Lekha","text":"बैंक ने कहा कि ब्याज दर साढ़े दस प्रतिशत है।","terms":{"interest_rate":"10.5"},"intent":"promise"},
+    {"id":"hi-conditional","language":"hi","voice":"Lekha","text":"अगर कागज़ समय पर मिलें तो ही प्रोसेसिंग शुल्क माफ होगा।","terms":{"processing_fee":"0"},"conditional":["processing_fee"],"intent":"promise"},
+    {"id":"mixed-insurance","language":"hi-Latn","voice":"Rishi","text":"Insurance optional hai aur processing fee zero hai.","terms":{"insurance":"optional","processing_fee":"0"},"intent":"promise"},
+    {"id":"mixed-correction","language":"hi-Latn","voice":"Rishi","text":"Nahi, loan amount ek lakh nahi, dedh lakh hai.","terms":{"principal":"150000"},"intent":"correction"},
+    {"id":"mixed-camera","language":"hi-Latn","voice":"Rishi","text":"Mere paas paper agreement hai. Camera kholo.","terms":{},"intent":"choose_camera"}
+  ]
+}
