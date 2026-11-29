@@ -10,8 +10,8 @@ import { RecordingSession } from './recordingSession';
 
 type Claim={id:string;category:string;segment:string;value:string|null;unit:string;confirmed:boolean;selected?:boolean;revision?:number;previous_values?:string[];ambiguity_indicators?:string[];candidate_interpretation?:{text:string;value:string|null;unit:string;confidence:string};source_reference?:{raw_transcript?:string;transcript_source?:string}};
 type Evidence={page:number;text:string;document_hash:string;method?:string;quality?:number|null;document_id?:string|null;document_version?:number|null};
-type Finding={finding_id:string;category:string;status:string;promised_value:string|null;document_value:string|null;evidence:Evidence|null;explanation:string};
-type RevisionChange={key:string;category:string;explanation:string;previous_conflicted_with_promise?:boolean|null;current_conflicted_with_promise?:boolean|null;previous?:{value:string|null;evidence?:{page:number;text:string}};current?:{value:string|null;evidence?:{page:number;text:string}}};
+type Finding={finding_id:string;category:string;status:string;promised_value:string|null;document_value:string|null;unit?:string|null;document_unit?:string|null;evidence:Evidence|null;explanation:string};
+type RevisionChange={key:string;category:string;explanation:string;previous_conflicted_with_promise?:boolean|null;current_conflicted_with_promise?:boolean|null;previous?:{value:string|null;unit?:string|null;evidence?:{page:number;text:string}};current?:{value:string|null;unit?:string|null;evidence?:{page:number;text:string}}};
 type CapabilityValue=boolean|{available:boolean;detail?:string;languages?:string[]};
 type CapabilityReport={app_version?:string;verification_engine_version?:string;source_commit?:string;build_id?:string;pdf_engine?:{name:string;version:string};storage?:{ready:boolean;mode?:string};capabilities?:Record<string,CapabilityValue>};
 const API='';
@@ -30,10 +30,9 @@ function displayVoiceValue(value:string|null,category:string,unit:string,languag
 }
 function describeFinding(f:Finding,language:'hi'|'en'){
   if(language==='en')return `${termLabel(f.category,language)}: ${f.explanation}${f.evidence?` Page ${f.evidence.page} says: ${f.evidence.text}`:''}`;
-  const unit=/fee|charge|amount|principal|disbursement/.test(f.category)?'INR':/rate|^apr$/.test(f.category)?'percent':'';
-  const reported=f.promised_value!==null?` आपको ${displayVoiceValue(f.promised_value,f.category,unit,language)} बताया गया था।`:'';
+  const reported=f.promised_value!==null?` आपको ${displayVoiceValue(f.promised_value,f.category,f.unit??'',language)} बताया गया था।`:'';
   const written=f.document_value!==null&&['MATCHED','CONTRADICTED','ADDITIONAL_TERM'].includes(f.status)
-    ?` लिखित शर्त: ${displayVoiceValue(f.document_value,f.category,unit,language)}।`:'';
+    ?` लिखित शर्त: ${displayVoiceValue(f.document_value,f.category,f.document_unit??'',language)}।`:'';
   const states:Record<string,string>={MATCHED:'लिखित शर्त आपके बताए वादे से मिलती है।',CONTRADICTED:'लिखित शर्त आपके बताए वादे से अलग है।',NOT_FOUND:'यह शर्त दस्तावेज़ में नहीं मिली।',AMBIGUOUS:'लिखित शर्त साफ़ नहीं है। इसे जाँचें।',CONDITIONAL:'इस रकम या नियम पर एक शर्त लागू होती है।',ADDITIONAL_TERM:'दस्तावेज़ में एक अतिरिक्त शर्त मिली।'};
   return `${termLabel(f.category,language)}। ${states[f.status]||'यह शर्त जाँचें।'}${reported}${written}${f.evidence?` प्रमाण पेज ${f.evidence.page} पर है।`:''}`;
 }
@@ -359,6 +358,18 @@ function App(){
       }else{
         const choices=findings.map(f=>labels[f.category]||f.category.replace(/_/g,' '));
         response=choices.length?`Which term should I explain or show? You can name ${[...new Set(choices)].join(', ')}.`:'Which part is unclear? You can name the loan amount, fee, insurance, or interest.';
+      }
+    }
+    else if(action.type==='review_revision'&&action.previousOnly){
+      const previous=revisionChanges.find(change=>change.key===action.category)?.previous;
+      if(!action.category){
+        response=replyLanguage==='hi'?'आप किस शर्त की पिछली राशि पूछ रहे हैं?':'Which term’s previous amount do you want to check?';
+      }else if(previous?.value==null){
+        response=replyLanguage==='hi'?'उस शर्त की पिछली राशि साफ़ नहीं मिली।':'I could not verify the previous value of that term.';
+      }else{
+        const term=termLabel(action.category,replyLanguage);
+        const amount=displayVoiceValue(previous.value,action.category,previous.unit??'',replyLanguage);
+        response=replyLanguage==='hi'?`पिछले समझौते में ${term}: ${amount}।`:`Previous agreement · ${term}: ${amount}.`;
       }
     }
     else if(result.intent==='revision')response=revisionSummary||'Add the revised agreement using “Upload a revised agreement”. I will compare it with the current agreement.';

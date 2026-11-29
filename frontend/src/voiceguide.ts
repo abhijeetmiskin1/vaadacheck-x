@@ -100,7 +100,7 @@ export type VoiceAction =
   | { type: 'navigate_term'; category?: string }
   | { type: 'start_teach_back' }
   | { type: 'answer_teach_back' }
-  | { type: 'review_revision' }
+  | { type: 'review_revision'; previousOnly?: true; category?: string }
   | { type: 'ask_clarification' }
   | { type: 'repeat_last_response' }
   | { type: 'stop_listening' }
@@ -193,6 +193,11 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
   }
   if (has(t, ['clarify', 'कृपया समझाएं', 'समझ नहीं आया', 'samajh nahi', 'what do you mean', 'मतलब', 'what should i ask', 'what to ask', 'ask the agent', 'agent se kya poochu', 'agent se kya puchu', 'agent se kya pooch', 'kya sawal poochu', 'kya sawal puchu', 'kya bolna chahiye']))
     return { intent: 'clarify', action: { type: 'ask_clarification' } };
+  if (!context.question && has(t, ['pehle kitna tha', 'पहले कितना था', 'what was it before', 'previous amount'])) {
+    const selected=context.findings.find(finding=>finding.finding_id===context.selectedFinding);
+    const exactSelection=selected&&(!categories.length||categories.includes(selected.category))?selected.category:undefined;
+    return { intent: 'revision', action: { type: 'review_revision', previousOnly: true, category: category||exactSelection } };
+  }
   if (revise) return { intent: 'revision', action: { type: 'review_revision' } };
   if (has(t, ['teach back', 'my understanding', 'समझाकर बताऊं', 'apne shabdon', 'अपने शब्दों', 'explain in my words']))
     return { intent: 'teach_back', action: { type: 'start_teach_back' } };

@@ -54,6 +54,9 @@ test('follow-up questions select a fee, request net evidence or summarize change
   assert.equal(guideVoice('Ye fee kya hai?', {...compared,selectedFinding:'f2'}).action.category,'administration_fee');
   assert.equal(guideVoice('Mujhe actual kitna milega?',compared).action.category,'net_disbursement');
   assert.equal(guideVoice('Ab kya badla?', compared).intent, 'revision');
+  assert.deepEqual(guideVoice('Pehle kitna tha?', {...compared,selectedFinding:'f1'}).action,{
+    type:'review_revision',previousOnly:true,category:'processing_fee',
+  });
 });
 
 test('evidence lookup resolves a named or selected finding and clarifies ambiguous fees', () => {
