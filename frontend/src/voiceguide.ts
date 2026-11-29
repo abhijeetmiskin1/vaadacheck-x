@@ -169,7 +169,7 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
   const categories = findCategories(t, context);
   const category = categories.length === 1 ? categories[0] : undefined;
   const replacement = /^(.*\S) (?:nahi|nahin|not|नहीं) (?!including |counting |only |refundable |upfront |sirf )(\S.*)$/u.exec(t);
-  const amountCorrection = category && category !== 'insurance' && replacement &&
+  const amountCorrection = !context.question && category && category !== 'insurance' && replacement &&
     NUMERIC_VALUE.test(replacement[1]) && NUMERIC_VALUE.test(replacement[2]);
   const correction = amountCorrection || has(t, ['correction', 'correct the', 'edit', 'i got it wrong', 'गलत', 'galat', 'सुधार', 'बदलना', 'badlo', 'theek karo']) ||
     /^(?:no|nahi|nahin|नहीं) .* (?:nahi|nahin|नहीं|instead|rather|actually)/u.test(t);

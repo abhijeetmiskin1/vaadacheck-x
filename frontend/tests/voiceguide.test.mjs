@@ -87,6 +87,7 @@ test('active teach-back consumes the answer while explicit help and evidence sta
   const context = { ...compared, question: 'What fee is written?' };
   assert.equal(guideVoice('Zero rupaye', context).intent, 'teach_back_answer');
   assert.equal(guideVoice('Document mein processing fee teen hazaar rupaye likha hai.', context).intent, 'teach_back_answer');
+  assert.equal(guideVoice('The agreement shows a processing fee of 3000, not 500.', context).intent, 'teach_back_answer');
   assert.equal(guideVoice('What does it say?', context).intent, 'explain');
   assert.equal(guideVoice('The clause says INR 3000.', context).intent, 'teach_back_answer');
   assert.equal(guideVoice('Show processing fee evidence', context).intent, 'navigate_term');
