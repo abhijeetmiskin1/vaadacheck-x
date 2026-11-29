@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.VaadaCheck" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">#08664B</item>
+        <item name="android:statusBarColor">#F9F6EF</item>
+        <item name="android:navigationBarColor">#F9F6EF</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>
