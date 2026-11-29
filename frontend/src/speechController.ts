@@ -4,7 +4,8 @@ export type SpeechResult={phase:SpeechPhase;context:SpeechContext;detail?:string
 export type SpeechAdapter={speak:(utterance:SpeechSynthesisUtterance)=>void;cancel:()=>void;createUtterance?:(text:string)=>SpeechSynthesisUtterance};
 export function localVoices(voices:SpeechSynthesisVoice[]){return voices.filter(v=>v.localService);}
 export function chooseLocalVoice(voices:SpeechSynthesisVoice[],language:'hi'|'en'){
- const available=localVoices(voices);return available.find(v=>v.lang.toLowerCase().startsWith(language==='hi'?'hi-':'en-'))||available[0]||null;
+ const available=localVoices(voices).filter(voice=>voice.lang.toLowerCase().split(/[-_]/)[0]===language);
+ return available.find(voice=>voice.lang.toLowerCase().replace('_','-')===`${language}-in`)||available[0]||null;
 }
 export class SpeechOutputController{
  private generation=0;private active:{utterance:SpeechSynthesisUtterance;context:SpeechContext;started:boolean;startTimer:ReturnType<typeof setTimeout>;endTimer:ReturnType<typeof setTimeout>|0}|null=null;

@@ -15,6 +15,13 @@ function setup(startTimeout=30,endTimeout=30) {
 test('local voice selection excludes remote voices and prefers requested language',()=>{
   assert.equal(chooseLocalVoice([{name:'cloud',lang:'hi-IN',localService:false},voice],'hi'),voice);
   assert.equal(chooseLocalVoice([{name:'cloud',lang:'en-US',localService:false}],'en'),null);
+  assert.equal(chooseLocalVoice([{name:'English',lang:'en-IN',localService:true}],'hi'),null);
+  assert.equal(chooseLocalVoice([{...voice,lang:'hi'}],'hi').lang,'hi');
+});
+test('financial narration preserves Indian grouping, decimals and sign',()=>{
+  assert.equal(formatFinancialSpeech('INR 1,50,000 and ₹500.50', 'hi'),'एक लाख पचास हज़ार रुपये and पाँच सौ दशमलव पाँच शून्य रुपये');
+  assert.equal(formatFinancialSpeech('2,50,000 INR; -0.25%', 'en'),'two lakh fifty thousand rupees; minus zero point two five percent');
+  assert.equal(formatFinancialSpeech('INR 12,34 is damaged text.', 'en'),'INR 12,34 is damaged text.');
 });
 test('playback reports requested, started, and completed with its context',()=>{
   const {controller,spoken,phases}=setup();const context={caseId:'case-a',epoch:2,messageId:'msg-3'};

@@ -40,6 +40,22 @@ test('correction needs a known target and an explicit replacement before offerin
   assert.equal(guideVoice('Loan amount aur processing fee galat hai', intake).action.category, undefined);
 });
 
+test('an explicit affirmation with a paper follow-up only confirms a review', () => {
+  const paper = 'Haan. Mere paas agreement paper mein hai.';
+  assert.deepEqual(guideVoice(paper, { ...intake, pendingConfirmation: true }).action, {
+    type: 'request_confirmation', paperFollowup: true,
+  });
+  assert.notEqual(guideVoice(paper, intake).intent, 'affirm');
+  assert.notEqual(guideVoice('Haan, insurance optional hai', {...intake,pendingConfirmation:true}).intent,'affirm');
+});
+
+test('follow-up questions select a fee, request net evidence or summarize changes', () => {
+  assert.equal(guideVoice('Ye fee kya hai?',compared).intent,'clarify');
+  assert.equal(guideVoice('Ye fee kya hai?', {...compared,selectedFinding:'f2'}).action.category,'administration_fee');
+  assert.equal(guideVoice('Mujhe actual kitna milega?',compared).action.category,'net_disbursement');
+  assert.equal(guideVoice('Ab kya badla?', compared).intent, 'revision');
+});
+
 test('evidence lookup resolves a named or selected finding and clarifies ambiguous fees', () => {
   assert.deepEqual(guideVoice('Jo tumne processing charge batayi thi uska proof dikhao.', compared).action, { type: 'navigate_term', category: 'processing_fee' });
   assert.equal(guideVoice('Show the evidence for the fee.', compared).intent, 'clarify');

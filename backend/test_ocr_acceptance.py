@@ -1,5 +1,9 @@
 """A real image-only PDF exercises the deployed local OCR path."""
 import io
+from pathlib import Path
+import re
+import shutil
+import subprocess
 
 from PIL import Image, ImageDraw, ImageFont
 from fastapi import HTTPException
@@ -7,6 +11,8 @@ from fastapi.testclient import TestClient
 import pytest
 
 from main import app, extract_pdf, pytesseract
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 
 
 def make_image_only_pdf(fee: int = 3000) -> bytes:
@@ -51,6 +57,59 @@ def test_scan_timeout_names_the_page_and_offers_recovery(monkeypatch):
     assert error.value.status_code == 422
     assert "Page 1" in error.value.detail
     assert "clearer image" in error.value.detail
+
+
+def test_incomplete_ocr_reports_not_ready_and_preserves_selectable_pdf_and_case(monkeypatch, tmp_path):
+    command = pytesseract.pytesseract.tesseract_cmd
+    listing = subprocess.check_output([command, "--list-langs"], text=True, timeout=3)
+    directory = re.search(r'"([^"]+)"', listing)
+    assert directory, listing
+    shutil.copyfile(Path(directory.group(1)) / "eng.traineddata", tmp_path / "eng.traineddata")
+    native_pdf = (FIXTURES / "fictional-loan-agreement-v1.pdf").read_bytes()
+    scan = make_image_only_pdf(fee=0)
+    image = io.BytesIO()
+    Image.new("RGB", (64, 64), "white").save(image, format="PNG")
+
+    with TestClient(app) as client:
+        case_id = client.post("/api/cases", json={}).json()["case_id"]
+
+        def upload(data, file_type, **fields):
+            media_type = "application/pdf" if file_type == "pdf" else "image/png"
+            return client.post(
+                "/api/documents", data={"case_id": case_id, **fields},
+                files={"file": (f"agreement.{file_type}", data, media_type)},
+            )
+
+        try:
+            with monkeypatch.context() as missing:
+                missing.setenv("TESSDATA_PREFIX", str(tmp_path))
+                capabilities = client.get("/api/capabilities").json()["capabilities"]
+                ocr = capabilities["local_ocr"]
+                assert capabilities["pdf_text"]["available"]
+                assert not ocr["available"] and not ocr["languages"]
+                assert "English (eng) and Hindi (hin)" in ocr["detail"]
+
+                first = upload(native_pdf, "pdf")
+                assert first.status_code == 200, first.text
+                original = first.json()
+                assert original["pages"][0]["method"] == "pdf_text"
+
+                for data, file_type in ((scan, "pdf"), (image.getvalue(), "png")):
+                    failed = upload(data, file_type, parent_document_id=original["id"])
+                    assert failed.status_code == 503, failed.text
+                    assert failed.json()["detail"] == ocr["detail"]
+
+                (tmp_path / "hin.traineddata").write_bytes(b"invalid traineddata")
+                assert not client.get("/api/capabilities").json()["capabilities"]["local_ocr"]["available"]
+                assert client.get(f"/api/cases/{case_id}").json()["case"]["active_document_id"] == original["id"]
+
+            recovered = client.get("/api/capabilities").json()["capabilities"]["local_ocr"]
+            assert recovered["available"] and recovered["languages"] == ["eng", "hin"]
+            retried = upload(scan, "pdf", parent_document_id=original["id"])
+            assert retried.status_code == 200, retried.text
+            assert retried.json()["pages"][0]["method"] == "ocr"
+        finally:
+            client.delete(f"/api/cases/{case_id}")
 
 
 def test_upload_rejects_a_stale_or_replayed_agreement_revision():

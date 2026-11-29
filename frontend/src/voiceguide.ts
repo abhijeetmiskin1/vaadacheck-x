@@ -90,7 +90,7 @@ export type VoiceIntent =
 
 export type VoiceAction =
   | { type: 'start_promise_capture'; transcript: string; finishAfter?: boolean }
-  | { type: 'request_confirmation' }
+  | { type: 'request_confirmation'; paperFollowup?: true }
   | { type: 'decline_confirmation' }
   | { type: 'edit_claim'; category?: string; transcript?: string }
   | { type: 'offer_camera_choice' }
@@ -170,7 +170,7 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
     /^(?:no|nahi|nahin|नहीं) .* (?:nahi|nahin|नहीं|instead|rather|actually)/u.test(t);
   const evidenceNoun=has(t,['proof','evidence','clause','page','panna','पन्ना','सबूत']);
   const asksEvidence=has(t,['find','show','दिखाओ','खोजो','dikhao','dikha do'])||evidenceNoun&&(!context.question||text.includes('?'));
-  const revise = has(t, ['revision', 'revised', 'new version', 'new agreement', 'new paper', 'previous agreement', 'previous document', 'pehle wala', 'purana agreement', 'बदला हुआ', 'नया agreement', 'naya agreement', 'naya paper', 'naya kagaz', 'changes'])||has(t,['agreement','document'])&&has(t,['was updated','has been changed','was replaced','being revised']);
+  const revise = has(t, ['revision', 'revised', 'new version', 'new agreement', 'new paper', 'previous agreement', 'previous document', 'pehle wala', 'purana agreement', 'बदला हुआ', 'नया agreement', 'naya agreement', 'naya paper', 'naya kagaz', 'changes', 'ab kya badla', 'क्या बदला'])||has(t,['agreement','document'])&&has(t,['was updated','has been changed','was replaced','being revised']);
   const unsupported = has(t, ['which bank', 'कौन सा बैंक', 'approve my loan', 'loan approve', 'loan approval', 'eligibility', 'fraud', 'फ्रॉड', 'scam', 'धोखा', 'legally valid', 'valid agreement', 'कानूनी रूप से वैध']);
 
   if (!t || has(t, ['stop', 'रुकिए', 'band karo', 'बंद करो', 'बस करो', 'bas karo', 'enough']) && !has(t, ['do not stop', 'dont stop', 'stop mat', 'मत रोको']))
@@ -186,6 +186,11 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
   }
   if (has(t, ['pause', 'थोड़ा रुको', 'thoda ruko', 'wait', 'hold on', 'ek minute', 'रुको']))
     return { intent: 'pause', action: { type: 'pause_guidance' } };
+  const paperTurn=text.match(/^([^.!?।,]+)[.!।,]\s*(.+)$/u);
+  if (context.pendingConfirmation && paperTurn && AFFIRM.test(normalize(paperTurn[1])) &&
+      /^(?:mere paas (?:agreement paper mein|paper agreement|kagaz par agreement) hai|i have (?:a paper agreement|a paper copy|the agreement on paper)|मेरे पास (?:कागज़ का समझौता|समझौता कागज़ पर) है)$/u.test(normalize(paperTurn[2]))) {
+    return { intent: 'affirm', action: { type: 'request_confirmation', paperFollowup: true } };
+  }
   if (has(t, ['clarify', 'कृपया समझाएं', 'समझ नहीं आया', 'samajh nahi', 'what do you mean', 'मतलब', 'what should i ask', 'what to ask', 'ask the agent', 'agent se kya poochu', 'agent se kya puchu', 'agent se kya pooch', 'kya sawal poochu', 'kya sawal puchu', 'kya bolna chahiye']))
     return { intent: 'clarify', action: { type: 'ask_clarification' } };
   if (revise) return { intent: 'revision', action: { type: 'review_revision' } };
@@ -206,6 +211,14 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
     if (category) return { intent: 'navigate_term', action: { type: 'navigate_term', category } };
     if (!categories.length && context.selectedFinding && has(t, ['this', 'its', 'this finding', 'iska', 'is ka', 'ye', 'yeh', 'इसका', 'इसकी']))
       return { intent: 'navigate_selected', action: { type: 'navigate_selected_finding' } };
+    return { intent: 'clarify', action: { type: 'ask_clarification' } };
+  }
+  if (!context.question && has(t, ['actual kitna milega', 'asli rakam kitni milegi', 'वास्तव में कितना मिलेगा', 'how much will i actually receive', 'net amount will i receive'])) {
+    return { intent: 'explain', action: { type: 'explain_current_case', category: 'net_disbursement', useSelected: false } };
+  }
+  if (!context.question && has(t, ['ye fee kya hai', 'yeh fee kya hai', 'what is this fee', 'यह शुल्क क्या है'])) {
+    const selectedFee=context.findings.find(finding=>finding.finding_id===context.selectedFinding&&/fee|charge/.test(finding.category));
+    if (selectedFee || category) return { intent: 'explain', action: { type: 'explain_current_case', category: selectedFee?.category||category, useSelected: false } };
     return { intent: 'clarify', action: { type: 'ask_clarification' } };
   }
   if (has(t, ['selected', 'this finding', 'चुना हुआ', 'यह वाला', 'ye wala', 'selected term']))

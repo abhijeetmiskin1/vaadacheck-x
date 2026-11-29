@@ -11,6 +11,7 @@ ARG VAADACHECK_SOURCE_COMMIT=unknown
 ENV VAADACHECK_APP_VERSION=${VAADACHECK_APP_VERSION} VAADACHECK_SOURCE_COMMIT=${VAADACHECK_SOURCE_COMMIT}
 LABEL org.opencontainers.image.version=${VAADACHECK_APP_VERSION} org.opencontainers.image.revision=${VAADACHECK_SOURCE_COMMIT}
 COPY main.py voice.py persistence.py revision.py consent_loop.py financial_intelligence.py .
+RUN python -c "from voice import MODEL_PATH, verify_model_assets; verify_model_assets(MODEL_PATH)"
 RUN python -c "import hashlib,pathlib; root=pathlib.Path('/app'); files=sorted([p for p in root.iterdir() if p.is_file() and p.name not in {'BUILD_ID'}]); h=hashlib.sha256(); [h.update(p.name.encode()+b'\\0'+p.read_bytes()) for p in files]; pathlib.Path('/app/BUILD_ID').write_text('sha256:'+h.hexdigest()+'\\n')"
 
 FROM runtime-base AS test
@@ -21,6 +22,6 @@ CMD ["python", "-m", "pytest", "-q"]
 
 FROM runtime-base AS runtime
 RUN pip uninstall -y pip setuptools
-ENV ORT_DISABLE_TELEMETRY=1
+ENV ORT_DISABLE_TELEMETRY=1 HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1
 EXPOSE 8000
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

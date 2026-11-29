@@ -2,9 +2,20 @@ const hi=['शून्य','एक','दो','तीन','चार','पाँ
 function hiInt(n:number):string{if(n<100)return hi[n];if(n<1000){const h=Math.floor(n/100);const r=n%100;return `${hi[h]} सौ${r?' '+hiInt(r):''}`;}for(const [scale,name] of [[10000000,'करोड़'],[100000,'लाख'],[1000,'हज़ार']] as const){if(n>=scale){const q=Math.floor(n/scale),r=n%scale;return `${hiInt(q)} ${name}${r?' '+hiInt(r):''}`;}}return String(n);}
 function enInt(n:number):string{if(n<20)return ['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen'][n];if(n<100){const tens=['','','twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'][Math.floor(n/10)];return tens+(n%10?` ${enInt(n%10)}`:'');}if(n<1000)return `${enInt(Math.floor(n/100))} hundred${n%100?` ${enInt(n%100)}`:''}`;for(const [scale,name] of [[10000000,'crore'],[100000,'lakh'],[1000,'thousand']] as const){if(n>=scale)return `${enInt(Math.floor(n/scale))} ${name}${n%scale?` ${enInt(n%scale)}`:''}`;}return String(n);}
 export function formatFinancialSpeech(text:string,language:'hi'|'en'){
- const integer=(n:number)=>language==='hi'?hiInt(n):enInt(n);const rupees=language==='hi'?' रुपये':' rupees';const percent=language==='hi'?' प्रतिशत':' percent';
- const amount='(?:\\d{1,3}(?:,\\d{3})+|\\d+)';
- const currency='(?:INR|₹|rupees?|rupaye|रुपये)';
- let out=text.replace(new RegExp(`${currency}\\s*(${amount})|(${amount})\\s*${currency}`,'gi'),(_m,a,b)=>`${integer(Number((a||b).replace(/,/g,'')))}${rupees}`);
- out=out.replace(new RegExp(`(${amount}(?:\\.\\d+)?)\\s*(?:%|percent(?:age)?)`,'gi'),(_m,v)=>{const [whole,decimal]=v.replace(/,/g,'').split('.');return `${integer(Number(whole))}${decimal?` ${language==='hi'?'दशमलव':'point'} ${[...decimal].map(d=>integer(Number(d))).join(' ')}`:''}${percent}`;});return out;
+ const hindi=language==='hi';
+ const integer=hindi?hiInt:enInt;
+ const rupees=hindi?' रुपये':' rupees';
+ const percent=hindi?' प्रतिशत':' percent';
+ const amount='(?<![\\d.,+\\-−])[+\\-−]?(?:\\d{1,3}(?:,\\d{2})*,\\d{3}|\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?(?!\\d|[.,]\\d)';
+ const currency='(?:₹|(?<![\\p{L}\\p{M}])(?:INR|rupees?|rupaye|रुपये)(?![\\p{L}\\p{M}]))';
+ const number=(raw:string)=>{
+  const sign=raw.startsWith('-')||raw.startsWith('−')?(hindi?'ऋण ':'minus '):raw.startsWith('+')?(hindi?'धन ':'plus '):'';
+  const [whole,decimal]=raw.replace(/,/g,'').replace(/^[+\-−]/,'').split('.');
+  const value=Number(whole);
+  const spokenWhole=Number.isSafeInteger(value)?integer(value):[...whole].map(digit=>integer(Number(digit))).join(' ');
+  const spokenDecimal=decimal?` ${hindi?'दशमलव':'point'} ${[...decimal].map(digit=>integer(Number(digit))).join(' ')}`:'';
+  return sign+spokenWhole+spokenDecimal;
+ };
+ return text.replace(new RegExp(`${currency}\\s*(${amount})|(${amount})\\s*${currency}`,'giu'),(_match,prefix,suffix)=>number(prefix||suffix)+rupees)
+  .replace(new RegExp(`(${amount})\\s*(?:%|percent(?:age)?\\b)`,'giu'),(_match,value)=>number(value)+percent);
 }

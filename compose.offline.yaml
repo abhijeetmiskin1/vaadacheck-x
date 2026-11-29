@@ -1,0 +1,16 @@
+services:
+  api:
+    # Docker keeps service-name discovery. Forwarding has no outside resolver.
+    dns:
+      - 127.0.0.1
+  web:
+    dns:
+      - 127.0.0.1
+    # Docker Desktop does not publish an internal-only container's ports.
+    # scripts/offline_relay.py supplies a loopback connection through Docker.
+    ports: !reset []
+networks:
+  default:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated

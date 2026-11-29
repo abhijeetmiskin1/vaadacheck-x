@@ -6,8 +6,8 @@ import io
 import json
 import os
 import re
-import shutil
 import asyncio
+import subprocess
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -63,6 +63,11 @@ app = FastAPI(title="VaadaCheck X", version=APP_VERSION, lifespan=app_lifespan)
 MAX_UPLOAD = 12 * 1024 * 1024
 OCR_PAGE_TIMEOUT_SECONDS = 12
 OCR_DOCUMENT_TIMEOUT_SECONDS = 45
+OCR_READINESS_TIMEOUT_SECONDS = 3
+OCR_LANGUAGES = ("eng", "hin")
+OCR_SMOKE_IMAGE = b"P5\n64 64\n255\n" + b"\xff" * (64 * 64)
+OCR_RECOVERY = ("Provision local Tesseract with English (eng) and Hindi (hin) language data, "
+                "or upload a PDF with selectable text.")
 document_worker = CapacityLimiter(1)  # PDFium must run serially in this process.
 speech_worker = CapacityLimiter(1)
 ALLOWED_TYPES = {"application/pdf", "image/jpeg", "image/png"}
@@ -509,18 +514,45 @@ def extract_promises(transcript: str, transcript_source: str = "typed") -> list[
     return found
 
 
+def _ocr_status() -> dict[str, Any]:
+    """Require both local models; Tesseract may exit zero after loading only one."""
+    try:
+        probe = subprocess.run(
+            [pytesseract.pytesseract.tesseract_cmd, "stdin", "stdout",
+             "-l", "+".join(OCR_LANGUAGES), "--psm", "6"],
+            input=OCR_SMOKE_IMAGE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+            timeout=OCR_READINESS_TIMEOUT_SECONDS,
+        )
+    except FileNotFoundError:
+        problem = "Local OCR is unavailable because the Tesseract program is missing."
+    except (OSError, subprocess.TimeoutExpired):
+        problem = "Local OCR readiness could not be established."
+    else:
+        if probe.returncode == 0 and b"failed loading language" not in probe.stderr.lower():
+            return {"available": True, "detail": "English and Hindi OCR initialized locally.",
+                    "languages": list(OCR_LANGUAGES)}
+        problem = "Local OCR could not load both required language files."
+    return {"available": False, "detail": f"{problem} {OCR_RECOVERY}", "languages": []}
+
+
+def _require_ocr() -> None:
+    status = _ocr_status()
+    if not status["available"]:
+        raise HTTPException(503, status["detail"])
+
+
 def _ocr_rows(image: Image.Image, page_number: int, remaining_seconds: float = OCR_PAGE_TIMEOUT_SECONDS):
     if remaining_seconds <= 0:
         raise HTTPException(422, f"Reading took too long by page {page_number}. Try a clearer image or fewer pages.")
     try:
         return pytesseract.image_to_data(
-            image, lang="eng+hin", config="--psm 6", output_type=pytesseract.Output.DICT,
+            image, lang="+".join(OCR_LANGUAGES), config="--psm 6", output_type=pytesseract.Output.DICT,
             timeout=min(OCR_PAGE_TIMEOUT_SECONDS, remaining_seconds),
         )
     except pytesseract.TesseractNotFoundError as exc:
-        raise HTTPException(503, "Local OCR is unavailable. Install Tesseract with English and Hindi language data.") from exc
+        raise HTTPException(503, f"Local OCR is unavailable. {OCR_RECOVERY}") from exc
     except pytesseract.TesseractError as exc:
-        raise HTTPException(503, "Local OCR could not start. Check that English and Hindi language data are installed.") from exc
+        raise HTTPException(503, f"Local OCR could not start. {OCR_RECOVERY}") from exc
     except RuntimeError as exc:
         if str(exc) != "Tesseract process timeout":
             raise
@@ -539,6 +571,7 @@ def extract_pdf(data: bytes) -> tuple[str, list[dict[str, Any]]]:
     pages = []
     all_text = []
     deadline = time.monotonic() + OCR_DOCUMENT_TIMEOUT_SECONDS
+    ocr_checked = False
     try:
         for index in range(len(doc)):
             page = doc[index]
@@ -560,6 +593,9 @@ def extract_pdf(data: bytes) -> tuple[str, list[dict[str, Any]]]:
                     dpi = min(180, (72 * (20_000_000 / max(page_area, 1)) ** 0.5))
                     if dpi < 36:
                         raise HTTPException(413, f"Page {index + 1} is too large to process safely.")
+                    if not ocr_checked:
+                        _require_ocr()
+                        ocr_checked = True
                     bitmap = page.render(scale=dpi / 72, rev_byteorder=True)
                     image = bitmap.to_pil().convert("RGB")
                     data_rows = _ocr_rows(image, index + 1, deadline - time.monotonic())
@@ -602,14 +638,15 @@ def extract_pdf(data: bytes) -> tuple[str, list[dict[str, Any]]]:
 
 def extract_image(data: bytes, filetype: str) -> tuple[str, list[dict[str, Any]]]:
     try:
-        image_source = Image.open(io.BytesIO(data))
-        if image_source.width * image_source.height > 20_000_000:
-            raise HTTPException(413, "Images are limited to 20 megapixels in this prototype.")
-        image = image_source.convert("RGB")
+        with Image.open(io.BytesIO(data)) as image_source:
+            if image_source.width * image_source.height > 20_000_000:
+                raise HTTPException(413, "Images are limited to 20 megapixels in this prototype.")
+            image = image_source.convert("RGB")
     except Exception as exc:
         if isinstance(exc, HTTPException):
             raise
         raise HTTPException(400, "This image could not be opened.") from exc
+    _require_ocr()
     data_rows = _ocr_rows(image, 1)
     lines: dict[tuple[int, int, int], list[tuple[str, tuple[int, int, int, int]]]] = {}
     confidences = []
@@ -654,12 +691,7 @@ def health() -> dict[str, str]:
 def capabilities() -> dict[str, Any]:
     """Expose runtime readiness without returning paths or secret values."""
     speech = model_status()
-    ocr_languages: list[str] = []
-    if shutil.which("tesseract"):
-        try:
-            ocr_languages = sorted(set(pytesseract.get_languages(config="")) & {"eng", "hin"})
-        except Exception:
-            ocr_languages = []
+    ocr = _ocr_status()
     try:
         storage_ready = store.probe()
     except Exception:
@@ -671,11 +703,10 @@ def capabilities() -> dict[str, Any]:
         "pdf_engine": {"name": "pypdfium2", "version": str(PDFIUM_VERSION)},
         "storage": {"ready": storage_ready, "mode": "SQLite for saved cases; memory for temporary cases"},
         "languages": {"promise_modes": ["en", "hi", "hi-Latn"], "asr": speech.get("languages", []),
-                      "ocr": ocr_languages},
+                      "ocr": ocr["languages"]},
         "capabilities": {
             "pdf_text": {"available": True, "detail": "Local PDF text extraction is available."},
-            "local_ocr": {"available": {"eng", "hin"}.issubset(set(ocr_languages)),
-                           "detail": "Local OCR is available only for the languages listed here.", "languages": ocr_languages},
+            "local_ocr": ocr,
             "local_asr": {"available": speech.get("status") == "ready",
                            "detail": "Bundled CPU model; inference initializes on first recording." if speech.get("status") == "ready" else (speech.get("error") or "Local speech model is not provisioned."),
                            "languages": speech.get("languages", [])},

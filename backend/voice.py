@@ -3,65 +3,150 @@ from __future__ import annotations
 
 import io
 import os
+import stat
 import threading
+from functools import lru_cache
+from hashlib import sha256, file_digest
 from pathlib import Path
 from typing import Any
 
 MODEL_PATH = Path(os.getenv("VAADACHECK_WHISPER_MODEL", "/models/whisper-tiny"))
 MODEL_REPO = "Systran/faster-whisper-tiny"
 MODEL_REVISION = "d90ca5fe260221311c53c58e660288d3deb8d356"
+# The weights digest matches the upstream LFS object. The three smaller files
+# were matched to the same revision's Git blobs before recording their digests.
+MODEL_ASSETS = {
+    "config.json": (2_249, "a73a28cdfe1c43ccc7202fa333d1f89c202477271407ae9a7f19afa52039cac8"),
+    "model.bin": (75_538_270, "dcb76c6586fc06cbdac6dd21f14cfd129cc4cdd9dce19bf4ffa62e59cbe6e6d1"),
+    "tokenizer.json": (2_203_239, "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"),
+    "vocabulary.txt": (459_861, "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"),
+}
+PROVISION_MODEL = "Rebuild the API image with internet access to provision the pinned Faster-Whisper model."
 MAX_AUDIO_SECONDS = 60
 WHISPER_SAMPLE_RATE = 16_000
+SUPPORTED_SPEECH_LANGUAGES = ("hi", "en")
+MIN_SEGMENT_LOG_PROBABILITY = -1.0
+MAX_SEGMENT_COMPRESSION_RATIO = 2.4
 FINANCIAL_HOTWORDS = (
     "lakh, ek lakh, एक लाख, rupees, rupaye, रुपये, hazaar, हजार, "
     "crore, करोड़, thousand, loan amount, interest rate, APR, EMI, "
     "processing fee, insurance, disbursement, administration fee, ब्याज, किस्त"
 )
 _model: Any | None = None
-_model_error: str | None = None
+AssetStamp = tuple[tuple[int, int, int, int, int], ...]
+_ModelKey = tuple[Path, AssetStamp]
+_model_key: _ModelKey | None = None
+_model_error: tuple[_ModelKey, str] | None = None
 _model_lock = threading.Lock()
 
 
-def model_status() -> dict[str, Any]:
-    present = all((MODEL_PATH / name).is_file() for name in ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt"))
-    dependency_error = None
-    if present:
+class ModelAssetError(RuntimeError):
+    """A local speech asset is missing or differs from the pinned revision."""
+
+
+def _asset_stamp(directory: Path) -> AssetStamp:
+    stamps = []
+    for name, (expected_size, _) in MODEL_ASSETS.items():
         try:
-            # Import without constructing the model so readiness reflects the
-            # installed runtime dependencies, not just the downloaded weights.
+            info = (directory / name).stat()
+        except FileNotFoundError:
+            raise ModelAssetError(f"Local speech model file {name} is missing. {PROVISION_MODEL}") from None
+        except OSError:
+            raise ModelAssetError(f"Local speech model file {name} cannot be read. {PROVISION_MODEL}") from None
+        if not stat.S_ISREG(info.st_mode) or info.st_size != expected_size:
+            raise ModelAssetError(f"Local speech model file {name} is incomplete or invalid. {PROVISION_MODEL}")
+        stamps.append((info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns))
+    return tuple(stamps)
+
+
+@lru_cache(maxsize=4)
+def _verify_asset_hashes(directory: Path, stamp: AssetStamp) -> None:
+    # The file identities are part of the cache key so replacing an asset
+    # invalidates the readiness check without repeatedly hashing the weights.
+    del stamp
+    for name, (_, expected_digest) in MODEL_ASSETS.items():
+        try:
+            with (directory / name).open("rb") as asset:
+                digest = file_digest(asset, "sha256").hexdigest()
+        except OSError:
+            raise ModelAssetError(f"Local speech model file {name} cannot be read. {PROVISION_MODEL}") from None
+        if digest != expected_digest:
+            raise ModelAssetError(f"Local speech model file {name} failed integrity verification. {PROVISION_MODEL}")
+
+
+def verify_model_assets(directory: Path) -> None:
+    """Verify the exact local files after provisioning."""
+    _verify_asset_hashes(directory, _asset_stamp(directory))
+
+
+def _load_model_files(directory: Path) -> dict[str, bytes]:
+    files = {}
+    for name, (expected_size, expected_digest) in MODEL_ASSETS.items():
+        try:
+            with (directory / name).open("rb") as asset:
+                contents = asset.read(expected_size + 1)
+        except OSError:
+            raise ModelAssetError(f"Local speech model file {name} cannot be read. {PROVISION_MODEL}") from None
+        if len(contents) != expected_size or sha256(contents).hexdigest() != expected_digest:
+            raise ModelAssetError(f"Local speech model file {name} failed integrity verification. {PROVISION_MODEL}")
+        files[name] = contents
+    return files
+
+
+def model_status() -> dict[str, Any]:
+    key = None
+    error = None
+    status = "ready"
+    try:
+        key = (MODEL_PATH, _asset_stamp(MODEL_PATH))
+        _verify_asset_hashes(*key)
+    except ModelAssetError as exc:
+        status, error = "not_provisioned", str(exc)
+    if status == "ready":
+        try:
             from faster_whisper import WhisperModel as _WhisperModel  # noqa: F401
         except Exception:
-            dependency_error = "The local speech engine dependencies are unavailable."
-    ready = present and dependency_error is None and _model_error is None
+            status, error = "unavailable", "The local speech engine dependencies are unavailable. Rebuild the API image."
+        failure = _model_error
+        if failure and failure[0] == key:
+            status, error = "unavailable", failure[1]
     return {
         "engine": "faster-whisper",
         "model": "tiny multilingual",
-        "status": "ready" if ready else "unavailable" if _model_error or dependency_error else "not_provisioned",
+        "model_repo": MODEL_REPO,
+        "model_revision": MODEL_REVISION,
+        "expected_model_bytes": sum(size for size, _ in MODEL_ASSETS.values()),
+        "device": "cpu",
+        "compute_type": "int8",
+        "status": status,
         "offline": True,
-        "model_loaded": _model is not None,
-        "languages": ["hi", "en"],
-        "error": _model_error or dependency_error,
+        "model_loaded": status == "ready" and _model is not None and _model_key == key,
+        "languages": list(SUPPORTED_SPEECH_LANGUAGES),
+        "error": error,
     }
 
 
 def _get_model():
-    global _model, _model_error
-    if _model is not None:
-        return _model
+    global _model, _model_key, _model_error
     with _model_lock:
-        if _model is not None:
+        key = (MODEL_PATH, _asset_stamp(MODEL_PATH))
+        if _model is not None and _model_key == key:
             return _model
-        if model_status()["status"] == "not_provisioned":
-            _model_error = "The local speech model is not installed. Rebuild the Docker image with network access."
-            raise RuntimeError(_model_error)
+        files = _load_model_files(MODEL_PATH)
         try:
             from faster_whisper import WhisperModel
-            _model = WhisperModel(str(MODEL_PATH), device="cpu", compute_type="int8", cpu_threads=4)
+            # Supplying both model and tokenizer bytes prevents either of the
+            # SDK's path-based download fallbacks, even if files disappear.
+            model = WhisperModel(str(MODEL_PATH), files=files, local_files_only=True,
+                                 device="cpu", compute_type="int8", cpu_threads=4)
+            _model = model
+            _model_key = key
             _model_error = None
-            return _model
+            return model
         except Exception as exc:
-            _model_error = f"The local speech model could not load ({type(exc).__name__})."
-            raise RuntimeError(_model_error) from exc
+            message = f"The local speech model could not load ({type(exc).__name__}). {PROVISION_MODEL}"
+            _model_error = (key, message)
+            raise RuntimeError(message) from exc
 
 
 def _decode_recording(audio: bytes):
@@ -118,11 +203,19 @@ def transcribe_audio(audio: bytes) -> dict[str, Any]:
     if not transcript:
         raise ValueError("No speech was clear enough to transcribe. Try again or type instead.")
     confidence = round(float(info.language_probability), 3)
+    # Whisper's language score measures the language, not the decoded words.
+    # Apply the decoder's own fallback thresholds to its final segments too.
+    uncertain = (
+        confidence < 0.55
+        or info.language not in SUPPORTED_SPEECH_LANGUAGES
+        or any(segment.avg_logprob < MIN_SEGMENT_LOG_PROBABILITY
+               or segment.compression_ratio > MAX_SEGMENT_COMPRESSION_RATIO for segment in decoded)
+    )
     return {
         "transcript": transcript,
         "language": info.language,
         "language_probability": confidence,
-        "uncertain": confidence < 0.55,
+        "uncertain": uncertain,
         "engine": "faster-whisper-tiny-cpu-int8",
         "offline": True,
         "duration_seconds": round(float(decoded[-1].end), 2) if decoded else 0.0,
