@@ -174,3 +174,31 @@ test('native utterance creation failure is visible and leaves playback retryable
   spoken[0].onend();
   assert.equal(phases.at(-1).phase, 'PLAYBACK_COMPLETED');
 });
+
+test('Safari/Chrome cancel-then-speak delay sequences replacement cleanly and exposes isSpeaking lock', async () => {
+  const spoken = [];
+  const phases = [];
+  const cancels = [];
+  const controller = new SpeechOutputController(
+    { speak: u => spoken.push(u), cancel: () => cancels.push(true), createUtterance: t => new Utterance(t) },
+    r => phases.push(r),
+    200,
+    200,
+    { cancelDelayMs: 15 },
+  );
+  const context = { caseId: 'c', epoch: 0, conversationRevision: 1, messageId: 'm1', language: 'en', playbackId: '1' };
+  assert.equal(controller.isSpeaking(), false);
+  controller.speak('first reply', voice, context);
+  assert.equal(controller.isSpeaking(), true);
+  spoken[0].onstart();
+
+  controller.speak('second reply', voice, { ...context, messageId: 'm2', playbackId: '2' });
+  assert.equal(cancels.length, 1);
+  assert.equal(spoken.length, 1);
+  await new Promise(r => setTimeout(r, 25));
+  assert.equal(spoken.length, 2);
+  spoken[1].onstart();
+  spoken[1].onend();
+  assert.equal(controller.isSpeaking(), false);
+  assert.equal(phases.at(-1).phase, 'PLAYBACK_COMPLETED');
+});

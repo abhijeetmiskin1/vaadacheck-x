@@ -108,7 +108,8 @@ def test_transcript_quality_review_applies_to_detected_and_configured_language(
 
     def transcribe(_samples, **kwargs):
         assert kwargs == {"language": None if requested == "auto" else requested, "task": "transcribe",
-                          "beam_size": 3, "vad_filter": True, "condition_on_previous_text": False}
+                          "beam_size": 3, "vad_filter": True, "condition_on_previous_text": False,
+                          "initial_prompt": voice.DOMAIN_INITIAL_PROMPT}
         return iter([segment]), info
 
     model = SimpleNamespace(transcribe=transcribe)
@@ -121,6 +122,29 @@ def test_transcript_quality_review_applies_to_detected_and_configured_language(
     assert result["uncertainty_reasons"] == reasons
     assert result["requested_language"] == requested
     assert result["language_probability"] == (probability if requested == "auto" else None)
+
+
+def test_domain_recovery_suggests_loan_agreement_without_mutating_raw_transcript_or_amounts():
+    for garbled in (
+        "Hello. I need help with low nagriming.",
+        "Hello, I need a help with my low necromancy.",
+        "Hello, I need help with my low nagrimad.",
+        "Hello, I need help with my alone agreement.",
+    ):
+        suggested, hints = voice.suggest_domain_recovery(garbled)
+        assert suggested is not None and "loan agreement" in suggested.lower(), garbled
+        assert hints and hints[0]["suggested"] == "loan agreement"
+    assert voice.suggest_domain_recovery("Processing fee is 0 rupees, not 3000.") == (None, [])
+    assert voice.suggest_domain_recovery("Hello, I need help with my loan agreement.") == (None, [])
+
+
+def test_audio_signal_diagnostics_detects_quiet_and_clipped_inputs():
+    quiet_diag = voice.analyze_audio_signal([0.001] * 3200, container_format="wav")
+    assert quiet_diag["mostly_silent"] is True
+    assert "input_very_quiet" in quiet_diag["warnings"]
+    clipped_diag = voice.analyze_audio_signal([0.995] * 3200, container_format="wav")
+    assert clipped_diag["clipped"] is True
+    assert "input_clipping" in clipped_diag["warnings"]
 
 
 def test_empty_recording_is_rejected_before_model_load():

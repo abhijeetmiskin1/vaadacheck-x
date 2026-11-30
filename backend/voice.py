@@ -2,15 +2,20 @@
 from __future__ import annotations
 
 import io
+import math
 import os
+import re
 import stat
 import threading
+import time
 from functools import lru_cache
 from hashlib import sha256, file_digest
 from pathlib import Path
 from typing import Any, Literal
 
 MODEL_PATH = Path(os.getenv("VAADACHECK_WHISPER_MODEL", "/models/whisper-tiny"))
+FALLBACK_MODEL_PATH = Path(os.getenv("VAADACHECK_WHISPER_FALLBACK_MODEL", "")) if os.getenv("VAADACHECK_WHISPER_FALLBACK_MODEL") else None
+MODEL_NAME = os.getenv("VAADACHECK_WHISPER_MODEL_NAME", "tiny multilingual")
 MODEL_REPO = "Systran/faster-whisper-tiny"
 MODEL_REVISION = "d90ca5fe260221311c53c58e660288d3deb8d356"
 # The weights digest matches the upstream LFS object. The three smaller files
@@ -21,6 +26,23 @@ MODEL_ASSETS = {
     "tokenizer.json": (2_203_239, "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"),
     "vocabulary.txt": (459_861, "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"),
 }
+DOMAIN_VOCABULARY = (
+    "loan agreement",
+    "processing fee",
+    "insurance",
+    "interest rate",
+    "loan principal",
+    "loan amount",
+    "installment",
+    "disbursement",
+    "repayment",
+    "administration fee",
+    "administration charge",
+)
+DOMAIN_INITIAL_PROMPT = (
+    "Loan agreement, processing fee, insurance, interest rate, loan amount, "
+    "loan principal, installment, disbursement, repayment, administration fee."
+)
 PROVISION_MODEL = "Rebuild the API image with internet access to provision the pinned Faster-Whisper model."
 MAX_AUDIO_SECONDS = 60
 MAX_AUDIO_UPLOAD = 15 * 1024 * 1024
@@ -35,28 +57,77 @@ MIN_SEGMENT_LOG_PROBABILITY = -1.0
 MAX_SEGMENT_COMPRESSION_RATIO = 2.4
 TRANSCRIPTION_BEAM_SIZE = 3
 _model: Any | None = None
+_fallback_model: Any | None = None
 AssetStamp = tuple[tuple[int, int, int, int, int], ...]
 _ModelKey = tuple[Path, AssetStamp]
 _model_key: _ModelKey | None = None
 _model_error: tuple[_ModelKey, str] | None = None
 _model_lock = threading.Lock()
 
+# Strictly non-numeric, non-negation, non-conditional ASR garble patterns observed
+# in Indian-English speech for core domain nouns. Suggestions are ALWAYS exposed
+# separately as reviewable hints; raw transcript is NEVER silently overwritten.
+_DOMAIN_RECOVERY_PATTERNS: tuple[tuple[re.Pattern[str], str, str], ...] = (
+    (
+        re.compile(
+            r"\b(?:low\s+n[aei]grim\w*|low\s+necromanc\w*|low\s+agrim\w*|alone\s+agreement|lone\s+agreement|loan\s+agrim\w*)\b",
+            re.IGNORECASE,
+        ),
+        "loan agreement",
+        "Phonetic similarity to 'loan agreement'",
+    ),
+    (
+        re.compile(r"\b(?:prosessing|proccessing|processing\s+f[ie]{2}s?)\s+fee\b", re.IGNORECASE),
+        "processing fee",
+        "Phonetic similarity to 'processing fee'",
+    ),
+    (
+        re.compile(r"\b(?:adminstration|administation)\s+(?:fee|charge)\b", re.IGNORECASE),
+        "administration fee",
+        "Phonetic similarity to 'administration fee'",
+    ),
+)
+
+_PROTECTED_FINANCIAL_TOKEN = re.compile(
+    r"\d|₹|\b(?:inr|rupees?|rupaye|lakh|crore|thousand|hundred|percent|zero|no|not|free|waived|optional|mandatory|compulsory|nahi|nahin)\b",
+    re.IGNORECASE,
+)
+
 
 class ModelAssetError(RuntimeError):
     """A local speech asset is missing or differs from the pinned revision."""
 
 
+def _is_pinned_tiny(directory: Path) -> bool:
+    return directory.name == "whisper-tiny" or directory == Path("/models/whisper-tiny")
+
+
 def _asset_stamp(directory: Path) -> AssetStamp:
     stamps = []
-    for name, (expected_size, _) in MODEL_ASSETS.items():
+    if _is_pinned_tiny(directory):
+        for name, (expected_size, _) in MODEL_ASSETS.items():
+            try:
+                info = (directory / name).stat()
+            except FileNotFoundError:
+                raise ModelAssetError(f"Local speech model file {name} is missing. {PROVISION_MODEL}") from None
+            except OSError:
+                raise ModelAssetError(f"Local speech model file {name} cannot be read. {PROVISION_MODEL}") from None
+            if not stat.S_ISREG(info.st_mode) or info.st_size != expected_size:
+                raise ModelAssetError(f"Local speech model file {name} is incomplete or invalid. {PROVISION_MODEL}")
+            stamps.append((info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns))
+        return tuple(stamps)
+
+    # Support locally provisioned stronger offline CTranslate2 Whisper directories
+    # (e.g. whisper-base / whisper-small) without weakening default tiny pinning.
+    for name in ("config.json", "model.bin", "tokenizer.json"):
         try:
             info = (directory / name).stat()
         except FileNotFoundError:
-            raise ModelAssetError(f"Local speech model file {name} is missing. {PROVISION_MODEL}") from None
+            raise ModelAssetError(f"Local speech model file {name} is missing in {directory.name}.") from None
         except OSError:
-            raise ModelAssetError(f"Local speech model file {name} cannot be read. {PROVISION_MODEL}") from None
-        if not stat.S_ISREG(info.st_mode) or info.st_size != expected_size:
-            raise ModelAssetError(f"Local speech model file {name} is incomplete or invalid. {PROVISION_MODEL}")
+            raise ModelAssetError(f"Local speech model file {name} cannot be read in {directory.name}.") from None
+        if not stat.S_ISREG(info.st_mode) or info.st_size <= 0:
+            raise ModelAssetError(f"Local speech model file {name} is incomplete or invalid in {directory.name}.")
         stamps.append((info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns))
     return tuple(stamps)
 
@@ -66,6 +137,8 @@ def _verify_asset_hashes(directory: Path, stamp: AssetStamp) -> None:
     # The file identities are part of the cache key so replacing an asset
     # invalidates the readiness check without repeatedly hashing the weights.
     del stamp
+    if not _is_pinned_tiny(directory):
+        return
     for name, (_, expected_digest) in MODEL_ASSETS.items():
         try:
             with (directory / name).open("rb") as asset:
@@ -81,7 +154,9 @@ def verify_model_assets(directory: Path) -> None:
     _verify_asset_hashes(directory, _asset_stamp(directory))
 
 
-def _load_model_files(directory: Path) -> dict[str, bytes]:
+def _load_model_files(directory: Path) -> dict[str, bytes] | None:
+    if not _is_pinned_tiny(directory):
+        return None
     files = {}
     for name, (expected_size, expected_digest) in MODEL_ASSETS.items():
         try:
@@ -93,6 +168,16 @@ def _load_model_files(directory: Path) -> dict[str, bytes]:
             raise ModelAssetError(f"Local speech model file {name} failed integrity verification. {PROVISION_MODEL}")
         files[name] = contents
     return files
+
+
+def _fallback_ready() -> bool:
+    if FALLBACK_MODEL_PATH is None or not FALLBACK_MODEL_PATH.exists():
+        return False
+    try:
+        _asset_stamp(FALLBACK_MODEL_PATH)
+        return True
+    except ModelAssetError:
+        return False
 
 
 def model_status() -> dict[str, Any]:
@@ -114,7 +199,7 @@ def model_status() -> dict[str, Any]:
             status, error = "unavailable", failure[1]
     return {
         "engine": "faster-whisper",
-        "model": "tiny multilingual",
+        "model": MODEL_NAME if not _is_pinned_tiny(MODEL_PATH) else "tiny multilingual",
         "model_repo": MODEL_REPO,
         "model_revision": MODEL_REVISION,
         "expected_model_bytes": sum(size for size, _ in MODEL_ASSETS.values()),
@@ -123,6 +208,8 @@ def model_status() -> dict[str, Any]:
         "status": status,
         "offline": True,
         "model_loaded": status == "ready" and _model is not None and _model_key == key,
+        "fallback_available": _fallback_ready(),
+        "domain_prompt_enabled": True,
         "languages": list(SUPPORTED_SPEECH_LANGUAGES),
         "error": error,
     }
@@ -139,8 +226,15 @@ def _get_model():
             from faster_whisper import WhisperModel
             # Supplying both model and tokenizer bytes prevents either of the
             # SDK's path-based download fallbacks, even if files disappear.
-            model = WhisperModel(str(MODEL_PATH), files=files, local_files_only=True,
-                                 device="cpu", compute_type="int8", cpu_threads=4)
+            kwargs: dict[str, Any] = {
+                "local_files_only": True,
+                "device": "cpu",
+                "compute_type": "int8",
+                "cpu_threads": 4,
+            }
+            if files is not None:
+                kwargs["files"] = files
+            model = WhisperModel(str(MODEL_PATH), **kwargs)
             _model = model
             _model_key = key
             _model_error = None
@@ -149,6 +243,27 @@ def _get_model():
             message = f"The local speech model could not load ({type(exc).__name__}). {PROVISION_MODEL}"
             _model_error = (key, message)
             raise RuntimeError(message) from exc
+
+
+def _get_fallback_model():
+    global _fallback_model
+    if not _fallback_ready() or FALLBACK_MODEL_PATH is None:
+        return None
+    with _model_lock:
+        if _fallback_model is not None:
+            return _fallback_model
+        try:
+            from faster_whisper import WhisperModel
+            _fallback_model = WhisperModel(
+                str(FALLBACK_MODEL_PATH),
+                local_files_only=True,
+                device="cpu",
+                compute_type="int8",
+                cpu_threads=4,
+            )
+            return _fallback_model
+        except Exception:
+            return None
 
 
 def recording_format(audio: bytes) -> str | None:
@@ -175,7 +290,100 @@ def _deny_auxiliary_audio_io(_url, _flags, _options):
     raise OSError("The recording must contain all audio data.")
 
 
-def _decode_recording(audio: bytes):
+def analyze_audio_signal(
+    samples: Any,
+    *,
+    container_format: str | None = None,
+    source_sample_rate: int | None = None,
+    source_channels: int | None = None,
+) -> dict[str, Any]:
+    """Compute lightweight capture diagnostics to separate mic issues from ASR errors."""
+    if samples is None or len(samples) == 0:
+        return {
+            "container_format": container_format,
+            "source_sample_rate": source_sample_rate,
+            "source_channels": source_channels,
+            "resampled_rate": WHISPER_SAMPLE_RATE,
+            "duration_seconds": 0.0,
+            "peak_amplitude": 0.0,
+            "rms_dbfs": None,
+            "clipped": False,
+            "mostly_silent": True,
+            "leading_clipped": False,
+            "trailing_clipped": False,
+            "warnings": ["no_signal"],
+        }
+
+    n = len(samples)
+    duration_seconds = round(n / WHISPER_SAMPLE_RATE, 2)
+    peak = float(max(abs(float(x)) for x in (samples.min(), samples.max()))) if hasattr(samples, "min") else float(max(abs(x) for x in samples))
+    if hasattr(samples, "dtype"):
+        rms = float(math.sqrt(float((samples * samples).mean())))
+    else:
+        rms = math.sqrt(sum(float(x) * float(x) for x in samples) / n)
+    rms_dbfs = round(20.0 * math.log10(rms), 1) if rms > 1e-9 else -96.0
+    clipped = peak >= 0.98
+    mostly_silent = rms < 0.005
+
+    edge_samples = min(int(WHISPER_SAMPLE_RATE * 0.04), max(1, n // 4))
+    head = samples[:edge_samples]
+    tail = samples[-edge_samples:]
+    head_rms = float(math.sqrt(float((head * head).mean()))) if hasattr(head, "dtype") else math.sqrt(sum(float(x) * float(x) for x in head) / len(head))
+    tail_rms = float(math.sqrt(float((tail * tail).mean()))) if hasattr(tail, "dtype") else math.sqrt(sum(float(x) * float(x) for x in tail) / len(tail))
+    leading_clipped = not mostly_silent and head_rms > max(0.03, rms * 1.15)
+    trailing_clipped = not mostly_silent and tail_rms > max(0.03, rms * 1.15)
+
+    warnings: list[str] = []
+    if clipped:
+        warnings.append("input_clipping")
+    if mostly_silent:
+        warnings.append("input_very_quiet")
+    if leading_clipped:
+        warnings.append("possible_start_truncation")
+    if trailing_clipped:
+        warnings.append("possible_end_truncation")
+
+    return {
+        "container_format": container_format,
+        "source_sample_rate": source_sample_rate,
+        "source_channels": source_channels,
+        "resampled_rate": WHISPER_SAMPLE_RATE,
+        "duration_seconds": duration_seconds,
+        "peak_amplitude": round(peak, 4),
+        "rms_dbfs": rms_dbfs,
+        "clipped": clipped,
+        "mostly_silent": mostly_silent,
+        "leading_clipped": leading_clipped,
+        "trailing_clipped": trailing_clipped,
+        "warnings": warnings,
+    }
+
+
+def suggest_domain_recovery(transcript: str) -> tuple[str | None, list[dict[str, str]]]:
+    """Suggest non-destructive recovery for garbled domain phrases without touching amounts/negation."""
+    if not transcript.strip():
+        return None, []
+    suggestions: list[dict[str, str]] = []
+    candidate = transcript
+    for pattern, replacement, reason in _DOMAIN_RECOVERY_PATTERNS:
+        match = pattern.search(candidate)
+        if not match:
+            continue
+        heard = match.group(0)
+        # Hard financial safety boundary: never touch a span containing numbers,
+        # currency markers, negation words, or contractual conditions.
+        if _PROTECTED_FINANCIAL_TOKEN.search(heard):
+            continue
+        if heard.casefold() == replacement.casefold():
+            continue
+        candidate = pattern.sub(replacement, candidate, count=1)
+        suggestions.append({"heard": heard, "suggested": replacement, "reason": reason})
+    if not suggestions or candidate == transcript:
+        return None, []
+    return candidate, suggestions
+
+
+def _decode_recording_with_diagnostics(audio: bytes) -> tuple[Any, dict[str, Any]]:
     import av
     import numpy as np
 
@@ -186,6 +394,8 @@ def _decode_recording(audio: bytes):
     resampler = av.AudioResampler(format="s16", layout="mono", rate=WHISPER_SAMPLE_RATE)
     decoded = bytearray()
     limit_bytes = MAX_AUDIO_SECONDS * WHISPER_SAMPLE_RATE * 2
+    source_sample_rate: int | None = None
+    source_channels: int | None = None
 
     def append(frame) -> None:
         if len(decoded) + frame.samples * 2 > limit_bytes:
@@ -197,6 +407,9 @@ def _decode_recording(audio: bytes):
                      metadata_errors="ignore", io_open=_deny_auxiliary_audio_io) as container:
             if not container.streams.audio:
                 raise ValueError("No audio track was found in this recording.")
+            audio_stream = container.streams.audio[0]
+            source_sample_rate = getattr(audio_stream, "rate", None)
+            source_channels = getattr(audio_stream, "channels", None)
             duration = container.duration / av.time_base if container.duration is not None else None
             if duration is not None and duration > MAX_AUDIO_SECONDS:
                 raise ValueError("Keep recordings to 60 seconds or less.")
@@ -210,7 +423,36 @@ def _decode_recording(audio: bytes):
         raise ValueError("This audio recording could not be decoded.") from exc
     if not decoded:
         raise ValueError("There was no decodable audio. Try recording again or type instead.")
-    return np.frombuffer(decoded, dtype=np.int16).astype(np.float32) / 32768.0
+    samples = np.frombuffer(decoded, dtype=np.int16).astype(np.float32) / 32768.0
+    diagnostics = analyze_audio_signal(
+        samples,
+        container_format=container_format,
+        source_sample_rate=source_sample_rate,
+        source_channels=source_channels,
+    )
+    return samples, diagnostics
+
+
+def _decode_recording(audio: bytes):
+    samples, _ = _decode_recording_with_diagnostics(audio)
+    return samples
+
+
+def _run_whisper(model: Any, samples: Any, language: SpeechLanguage):
+    kwargs: dict[str, Any] = {
+        "language": None if language == "auto" else language,
+        "task": "transcribe",
+        "beam_size": TRANSCRIPTION_BEAM_SIZE,
+        "vad_filter": True,
+        "condition_on_previous_text": False,
+        "initial_prompt": DOMAIN_INITIAL_PROMPT,
+    }
+    try:
+        segments, info = model.transcribe(samples, **kwargs)
+    except TypeError:
+        kwargs.pop("initial_prompt", None)
+        segments, info = model.transcribe(samples, **kwargs)
+    return list(segments), info
 
 
 def transcribe_audio(audio: bytes, language: SpeechLanguage = "auto") -> dict[str, Any]:
@@ -220,45 +462,76 @@ def transcribe_audio(audio: bytes, language: SpeechLanguage = "auto") -> dict[st
     if len(audio) > MAX_AUDIO_UPLOAD:
         raise ValueError("The recording exceeds the 15 MB limit.")
 
+    decode_start = time.perf_counter()
     samples = _decode_recording(audio)
+    decode_ms = round((time.perf_counter() - decode_start) * 1000.0, 1)
+    audio_diagnostics = analyze_audio_signal(samples, container_format=recording_format(audio))
+
     model = _get_model()
+    asr_start = time.perf_counter()
+    used_engine = f"faster-whisper-{MODEL_NAME.split()[0]}-cpu-int8"
     try:
-        segments, info = model.transcribe(
-            samples, language=None if language == "auto" else language,
-            task="transcribe", beam_size=TRANSCRIPTION_BEAM_SIZE, vad_filter=True,
-            condition_on_previous_text=False,
-        )
-        decoded = list(segments)
+        decoded, info = _run_whisper(model, samples, language)
     except Exception as exc:
         raise ValueError("Local transcription failed. Try a shorter recording or type instead.") from exc
+
     transcript = " ".join(segment.text.strip() for segment in decoded).strip()
     if not transcript:
         raise ValueError("No speech was clear enough to transcribe. Try again or type instead.")
-    # Whisper's language score measures the language, not the decoded words.
-    # For a configured language the SDK returns 1.0 without detecting it.
-    confidence = None
-    reasons = []
-    if language == "auto":
-        confidence = round(float(info.language_probability), 3)
-        if info.language_probability < 0.55:
-            reasons.append("language_unclear")
-        if info.language not in SUPPORTED_SPEECH_LANGUAGES:
-            reasons.append("unsupported_language")
-    # Keep transcript-quality checks in all language modes.
-    if any(segment.avg_logprob < MIN_SEGMENT_LOG_PROBABILITY for segment in decoded):
-        reasons.append("low_segment_score")
-    words = transcript.casefold().split()
-    repeated_word = len(words) >= 4 and len({word.strip(".,!?;:।॥…") for word in words}) == 1
-    if repeated_word or any(segment.compression_ratio > MAX_SEGMENT_COMPRESSION_RATIO for segment in decoded):
-        reasons.append("repetitive_segment")
+
+    def evaluate(segments_list: list[Any], run_info: Any, text: str) -> tuple[float | None, list[str]]:
+        conf = None
+        flags: list[str] = []
+        if language == "auto":
+            conf = round(float(run_info.language_probability), 3)
+            if run_info.language_probability < 0.55:
+                flags.append("language_unclear")
+            if run_info.language not in SUPPORTED_SPEECH_LANGUAGES:
+                flags.append("unsupported_language")
+        if any(segment.avg_logprob < MIN_SEGMENT_LOG_PROBABILITY for segment in segments_list):
+            flags.append("low_segment_score")
+        words = text.casefold().split()
+        repeated_word = len(words) >= 4 and len({word.strip(".,!?;:।॥…") for word in words}) == 1
+        if repeated_word or any(segment.compression_ratio > MAX_SEGMENT_COMPRESSION_RATIO for segment in segments_list):
+            flags.append("repetitive_segment")
+        return conf, flags
+
+    confidence, reasons = evaluate(decoded, info, transcript)
+
+    # Bounded offline fallback: only if primary output is uncertain AND a stronger
+    # local fallback model is explicitly provisioned on disk.
+    if reasons and _fallback_ready():
+        fallback = _get_fallback_model()
+        if fallback is not None:
+            try:
+                fb_decoded, fb_info = _run_whisper(fallback, samples, language)
+                fb_transcript = " ".join(segment.text.strip() for segment in fb_decoded).strip()
+                if fb_transcript:
+                    fb_conf, fb_reasons = evaluate(fb_decoded, fb_info, fb_transcript)
+                    if len(fb_reasons) <= len(reasons):
+                        decoded, info, transcript = fb_decoded, fb_info, fb_transcript
+                        confidence, reasons = fb_conf, fb_reasons
+                        used_engine = "faster-whisper-fallback-cpu-int8"
+            except Exception:
+                pass
+
+    asr_ms = round((time.perf_counter() - asr_start) * 1000.0, 1)
+    suggested_transcript, recovery_suggestions = suggest_domain_recovery(transcript)
+    if recovery_suggestions and "domain_recovery_suggested" not in reasons:
+        reasons.append("domain_recovery_suggested")
+
     return {
         "transcript": transcript,
+        "suggested_transcript": suggested_transcript,
+        "recovery_suggestions": recovery_suggestions,
         "language": info.language,
         "language_probability": confidence,
         "uncertain": bool(reasons),
         "uncertainty_reasons": reasons,
         "requested_language": language,
-        "engine": "faster-whisper-tiny-cpu-int8",
+        "engine": used_engine,
         "offline": True,
         "duration_seconds": round(float(decoded[-1].end), 2) if decoded else 0.0,
+        "audio_diagnostics": audio_diagnostics,
+        "timings_ms": {"decode_ms": decode_ms, "asr_ms": asr_ms},
     }

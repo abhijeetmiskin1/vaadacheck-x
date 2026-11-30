@@ -239,3 +239,59 @@ test('follow-ups preserve report context and delegate exact financial terms for 
   assert.equal(guideVoice("I don't understand.", teachBack).action.type, 'no_action');
   assert.match(guideVoice("I don't understand.", teachBack).response, /What is the processing fee\?/);
 });
+
+test('Directive 24B natural paraphrases, out-of-scope handling, and hybrid safety boundary', async () => {
+  const { validateAdapterProposal } = await import('../src/conversationIntelligence.ts');
+
+  for (const [phrase, expectedIntent] of [
+    ['What should I do now?', 'next_step'],
+    ['What should I do?', 'next_step'],
+    ['Where do I start?', 'next_step'],
+    ['Hi there, I need help with my loan paper.', 'agreement_help'],
+    ['My agent promised me one lakh rupees.', 'promise'],
+    ['The processing fee is zero.', 'promise'],
+    ['He said there is no processing fee.', 'promise'],
+    ['Thanks so much.', 'thanks'],
+    ['What is the weather today?', 'unsupported'],
+  ]) {
+    const result = guideVoice(phrase, empty);
+    assert.equal(result.intent, expectedIntent, phrase);
+  }
+
+  const thanksAfterClaims = guideVoice('Thank you.', intake);
+  assert.equal(thanksAfterClaims.intent, 'thanks');
+  assert.match(thanksAfterClaims.response, /written agreement whenever you’re ready/);
+
+  const confused = guideVoice("I don't understand.", {
+    ...empty,
+    recentTurns: [{ role: 'assistant', text: 'Tell me the loan amount and processing fee.' }],
+  });
+  assert.equal(confused.intent, 'unclear_request');
+  assert.match(confused.response, /To put that simply/);
+
+  assert.equal(validateAdapterProposal({
+    intent: 'affirm',
+    action: { type: 'request_confirmation' },
+    response: 'Confirmed!',
+  }), null);
+  assert.equal(validateAdapterProposal({
+    intent: 'explain',
+    action: { type: 'no_action' },
+    response: 'I verified that the discrepancy is resolved.',
+  }), null);
+  assert.equal(validateAdapterProposal({
+    intent: 'explain',
+    action: { type: 'delete_case' },
+    response: 'Deleting case.',
+  }), null);
+  assert.equal(validateAdapterProposal({
+    intent: 'explain',
+    action: { type: 'no_action', case_id: 'other-case' },
+    response: 'Looking up another case.',
+  }), null);
+  assert.ok(validateAdapterProposal({
+    intent: 'agreement_help',
+    action: { type: 'no_action' },
+    response: 'Tell me what your lender promised or upload your agreement.',
+  }));
+});

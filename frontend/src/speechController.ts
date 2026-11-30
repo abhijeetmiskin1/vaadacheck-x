@@ -4,7 +4,24 @@ export type SpeechResult = { phase: SpeechPhase; context: SpeechContext; detail?
 export type SpeechAdapter = {
   speak: (utterance: SpeechSynthesisUtterance) => void;
   cancel: () => void;
+  resume?: () => void;
+  isPaused?: () => boolean;
   createUtterance?: (text: string) => SpeechSynthesisUtterance;
+};
+
+/** Optional, offline-only local TTS fallback adapter when browser SpeechSynthesis fails. */
+export interface LocalTtsFallbackAdapter {
+  readonly name: string;
+  readonly offlineOnly: true;
+  speak(text: string, language: 'hi' | 'en'): Promise<void>;
+  stop(): void;
+}
+
+export type SpeechControllerOptions = {
+  /** Delay (ms) after cancel() before speak() to avoid Safari/Chromium dropping replacement utterances. */
+  cancelDelayMs?: number;
+  /** Interval (ms) to call resume() while speaking to work around Chrome's 15s pause wedge (0 disables). */
+  keepAliveMs?: number;
 };
 
 export function localVoices(voices: SpeechSynthesisVoice[]) {
@@ -14,6 +31,30 @@ export function localVoices(voices: SpeechSynthesisVoice[]) {
 export function chooseLocalVoice(voices: SpeechSynthesisVoice[], language: 'hi' | 'en') {
   const available = localVoices(voices).filter(voice => voice.lang.toLowerCase().split(/[-_]/)[0] === language);
   return available.find(voice => voice.lang.toLowerCase().replace('_', '-') === `${language}-in`) || available[0] || null;
+}
+
+/** Wait briefly for async browser voice discovery (Safari/Chrome often return [] on first load). */
+export function waitForLocalVoices(
+  synth: Pick<SpeechSynthesis, 'getVoices' | 'addEventListener' | 'removeEventListener'>,
+  timeoutMs = 1500,
+): Promise<SpeechSynthesisVoice[]> {
+  const immediate = localVoices(synth.getVoices());
+  if (immediate.length) return Promise.resolve(immediate);
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      synth.removeEventListener('voiceschanged', onChanged);
+      resolve(localVoices(synth.getVoices()));
+    };
+    const onChanged = () => {
+      if (localVoices(synth.getVoices()).length) finish();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    synth.addEventListener('voiceschanged', onChanged);
+  });
 }
 
 /** Use a voice that can read the generated reply. This does not translate it. */
@@ -35,6 +76,9 @@ export function speechRecoveryMessage(detail: string) {
     case 'audio-busy':
     case 'audio-hardware':
       return 'The audio output is busy or unavailable. Check your output device and try replay.';
+    case 'canceled':
+    case 'interrupted':
+      return 'Playback was interrupted. Tap Replay last reply to hear it again.';
     default:
       return detail;
   }
@@ -44,8 +88,10 @@ type ActiveSpeech = {
   utterance: SpeechSynthesisUtterance;
   context: SpeechContext;
   startedAt?: number;
+  dispatchTimer?: ReturnType<typeof setTimeout>;
   startTimer?: ReturnType<typeof setTimeout>;
   endTimer?: ReturnType<typeof setTimeout>;
+  keepAliveTimer?: ReturnType<typeof setInterval>;
 };
 
 export class SpeechOutputController {
@@ -55,17 +101,27 @@ export class SpeechOutputController {
   private report: (result: SpeechResult) => void;
   private startTimeout: number;
   private endTimeout: number;
+  private cancelDelayMs: number;
+  private keepAliveMs: number;
 
   constructor(
     adapter: SpeechAdapter,
     report: (result: SpeechResult) => void,
     startTimeout = 5000,
     endTimeout = 30000,
+    options: SpeechControllerOptions = {},
   ) {
     this.adapter = adapter;
     this.report = report;
     this.startTimeout = startTimeout;
     this.endTimeout = endTimeout;
+    this.cancelDelayMs = options.cancelDelayMs ?? 0;
+    this.keepAliveMs = options.keepAliveMs ?? 0;
+  }
+
+  /** True whenever playback is requested or actively speaking (used to lock out mic capture). */
+  isSpeaking(): boolean {
+    return this.active !== null;
   }
 
   speak(text: string, voice: SpeechSynthesisVoice, context: SpeechContext) {
@@ -81,6 +137,7 @@ export class SpeechOutputController {
       return;
     }
 
+    const replacedPrevious = previous !== null;
     if (previous) this.cancel();
     if (this.queueNeedsReset) {
       const resetError = this.resetQueue();
@@ -126,6 +183,16 @@ export class SpeechOutputController {
         () => finish('PLAYBACK_TIMEOUT', 'Playback did not finish in time.'),
         this.endTimeout,
       );
+      if (this.keepAliveMs > 0 && this.adapter.resume) {
+        active.keepAliveTimer = setInterval(() => {
+          if (this.active !== active) return;
+          try {
+            if (!this.adapter.isPaused || this.adapter.isPaused()) this.adapter.resume?.();
+          } catch {
+            // Keep-alive is best-effort only.
+          }
+        }, this.keepAliveMs);
+      }
       this.report({ phase: 'PLAYBACK_STARTED', context, startupMs: Math.round(active.startedAt - requestedAt) });
     };
     utterance.onend = () => {
@@ -139,13 +206,23 @@ export class SpeechOutputController {
     );
     this.report({ phase: 'PLAYBACK_REQUESTED', context });
 
-    try {
-      if (this.active === active) this.adapter.speak(utterance);
-    } catch (error) {
+    const dispatch = () => {
       if (this.active !== active) return;
-      this.clear(active);
-      this.resetQueue();
-      this.report({ phase: 'PLAYBACK_FAILED', context, detail: String(error) });
+      try {
+        if (this.adapter.isPaused?.()) this.adapter.resume?.();
+        this.adapter.speak(utterance);
+      } catch (error) {
+        if (this.active !== active) return;
+        this.clear(active);
+        this.resetQueue();
+        this.report({ phase: 'PLAYBACK_FAILED', context, detail: String(error) });
+      }
+    };
+
+    if (replacedPrevious && this.cancelDelayMs > 0) {
+      active.dispatchTimer = setTimeout(dispatch, this.cancelDelayMs);
+    } else {
+      dispatch();
     }
   }
 
@@ -159,8 +236,10 @@ export class SpeechOutputController {
 
   private clear(active: ActiveSpeech) {
     this.active = null;
+    clearTimeout(active.dispatchTimer);
     clearTimeout(active.startTimer);
     clearTimeout(active.endTimer);
+    if (active.keepAliveTimer !== undefined) clearInterval(active.keepAliveTimer);
   }
 
   private resetQueue() {

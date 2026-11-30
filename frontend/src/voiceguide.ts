@@ -35,6 +35,8 @@ export type VoiceRevision = {
   current?: { value: string | null; evidence?: VoiceEvidence };
 };
 
+import { simplifyContextResponse, type ConversationTurn } from './conversationIntelligence.ts';
+
 export type VoiceDocument = {
   id: string;
   name: string;
@@ -54,6 +56,7 @@ export type VoiceGuideContext = {
   selectedFinding?: string;
   promptedCategory?: string;
   pendingConfirmation?: boolean;
+  recentTurns?: readonly ConversationTurn[];
 };
 
 export type VoiceStage =
@@ -266,12 +269,16 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
   const evidenceNoun=has(t,['proof','evidence','clause','page','panna','पन्ना','सबूत']);
   const asksEvidence=has(t,['find','show','दिखाओ','खोजो','dikhao','dikha do'])||evidenceNoun&&(!context.question||text.includes('?'));
   const revise = has(t, ['revision', 'revised', 'new version', 'new agreement', 'new paper', 'previous agreement', 'previous document', 'pehle wala', 'purana agreement', 'बदला हुआ', 'नया agreement', 'naya agreement', 'naya paper', 'naya kagaz', 'changes', 'ab kya badla', 'क्या बदला'])||has(t,['agreement','document'])&&has(t,['was updated','has been changed','was replaced','being revised']);
-  const unsupported = has(t, ['which bank', 'कौन सा बैंक', 'approve my loan', 'loan approve', 'loan approval', 'eligibility', 'fraud', 'फ्रॉड', 'scam', 'धोखा', 'legally valid', 'valid agreement', 'कानूनी रूप से वैध']);
+  const unsupported = has(t, [
+    'which bank', 'कौन सा बैंक', 'approve my loan', 'loan approve', 'loan approval', 'eligibility',
+    'fraud', 'फ्रॉड', 'scam', 'धोखा', 'legally valid', 'valid agreement', 'कानूनी रूप से वैध',
+    'weather', 'tell me a joke', 'stock price', 'crypto', 'bitcoin', 'cricket score', 'who won the match',
+  ]);
 
   if (!t || has(t, ['stop', 'रुकिए', 'band karo', 'बंद करो', 'बस करो', 'bas karo', 'enough']) && !has(t, ['do not stop', 'dont stop', 'stop mat', 'मत रोको']))
     return { intent: 'stop', action: { type: 'stop_listening' } };
   if (unsupported) return { intent: 'unsupported', action: { type: 'no_action' } };
-  if (/^(?:please )?(?:explain again|say that again|repeat that)(?: please)?$/u.test(t) ||
+  if (/^(?:please )?(?:explain again|say that again|repeat that|can you repeat(?: that)?)(?: please)?$/u.test(t) ||
       has(t, ['repeat', 'say again', 'फिर से', 'दोबारा', 'phir se', 'dobara']))
     return { intent: 'repeat', action: { type: 'repeat_last_response' } };
   if ((!context.question || context.pendingConfirmation) && DENY.test(t)) return { intent: 'deny', action: { type: 'decline_confirmation' } };
@@ -296,15 +303,15 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
     return { intent: 'agreement_help', action: { type: 'no_action' } };
   if (/^(?:hello(?: there)?|hi(?: there)?|hey(?: there)?|good morning|good afternoon|good evening|namaste|नमस्ते|नमस्कार)$/u.test(t))
     return { intent: 'greeting', action: { type: 'no_action' } };
-  if (/^(?:thank you(?: very much| for your help)?|thanks(?: a lot| for your help)?|many thanks|shukriya|dhanyavaad|धन्यवाद|शुक्रिया)$/u.test(t))
+  if (/^(?:thank you(?: very much| so much| for your help)?|thanks(?: a lot| so much| very much| for your help)?|many thanks|appreciate it|shukriya|dhanyavaad|धन्यवाद|शुक्रिया)$/u.test(t))
     return { intent: 'thanks', action: { type: 'no_action' } };
-  if (/^(?:what can you do(?: for me)?|how can you help(?: me)?|what does this app do)$/u.test(t))
+  if (/^(?:what can you do(?: for me)?|how can you help(?: me)?|what does this app do|how does this work)$/u.test(t))
     return { intent: 'capabilities', action: { type: 'no_action' } };
-  if (/^(?:what should i do next|what do i do next|what next|now what|ab kya karu|अब क्या करूँ)$/u.test(t))
+  if (/^(?:what should i do(?: now| next)?|what do i do(?: now| next)?|where (?:do|should) i start|how (?:do|should) i start|what next|now what|ab kya karu|ab kya karna hai|अब क्या करूँ)$/u.test(t))
     return { intent: 'next_step', action: { type: 'no_action' } };
-  if (/^(?:what (?:should|do) i (?:tell|share with) you|what information (?:do you need|should i (?:tell|give) you)|what should i say)$/u.test(t))
+  if (/^(?:what (?:should|do) i (?:tell|share with) you|what information (?:do you need|should i (?:tell|give) you)|what do you need(?: from me)?|what should i say|kya batana hai|क्या बताना है)$/u.test(t))
     return { intent: 'what_to_report', action: { type: 'no_action' } };
-  if (/^(?:i (?:dont|do not) understand(?: this| that)?|i (?:didnt|did not) understand(?: this| that)?|im confused|i am confused|samajh nahi aaya|समझ नहीं आया)$/u.test(t))
+  if (/^(?:i (?:dont|do not) understand(?: this| that)?|i (?:didnt|did not) understand(?: this| that)?|im confused|i am confused|can you simplify(?: that)?|samajh nahi aaya|समझ नहीं आया)$/u.test(t))
     return { intent: 'unclear_request', action: { type: 'no_action' } };
   if (has(t, ['clarify', 'कृपया समझाएं', 'समझ नहीं आया', 'samajh nahi', 'what do you mean', 'मतलब', 'what should i ask', 'what to ask', 'ask the agent', 'agent se kya poochu', 'agent se kya puchu', 'agent se kya pooch', 'agent se kya poochna chahiye', 'एजेंट से क्या पूछना चाहिए', 'kya sawal poochu', 'kya sawal puchu', 'kya bolna chahiye']))
     return { intent: 'clarify', action: { type: 'ask_clarification' } };
@@ -340,8 +347,8 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
   }
   if (has(t, ['selected', 'this finding', 'चुना हुआ', 'यह वाला', 'ye wala', 'selected term']))
     return { intent: 'navigate_selected', action: { type: 'navigate_selected_finding' } };
-  const agreementHelp = /^(?:(?:hello|hi|hey) )?(?:(?:i (?:need|want) (?:a )?help (?:with|checking|reviewing|understanding)|(?:can|could|would) you (?:please )?help me (?:with|(?:to )?(?:check|review|understand))|(?:please )?(?:check|review)) (?:my |this |the )?(?:loan )?agreement)(?: please)?$/u;
-  if (agreementHelp.test(t) || /^(?:i have|ive got|i got) (?:a |the |my |this )?(?:loan document|loan agreement|loan contract)$/u.test(t))
+  const agreementHelp = /^(?:(?:hello|hi|hey|namaste)(?: there)? )?(?:(?:i (?:need|want) (?:some |a )?help (?:with|checking|reviewing|understanding)|(?:can|could|would) you (?:please )?help me (?:with|(?:to )?(?:check|review|understand))|(?:please )?(?:help me )?(?:check|review|understand)) (?:my |this |the |a )?(?:loan )?(?:agreement|document|contract|paper|papers|loan))(?: please)?$/u;
+  if (agreementHelp.test(t) || /^(?:i have|ive got|i got|mere paas) (?:a |the |my |this )?(?:loan document|loan agreement|loan contract|loan paper)(?: to check| hai)?$/u.test(t))
     return { intent: 'agreement_help', action: { type: 'no_action' } };
   if (context.question && !context.pendingConfirmation)
     return { intent: 'teach_back_answer', action: { type: 'answer_teach_back' } };
@@ -413,7 +420,9 @@ function groundedResponse(intent: VoiceIntent, action: VoiceAction, stage: Voice
       ? `You can correct the ${(action as Extract<VoiceAction, { type: 'edit_claim' }>).category} value. The case will change only after you review and save it.`
       : 'Which reported term should be corrected?';
     case 'greeting': return `Hello. ${nextStep()}`;
-    case 'thanks': return 'You’re welcome. I’m here if you’d like to check another term.';
+    case 'thanks': return context.claims.length && !context.document
+      ? 'You’re welcome. We can check those promises against your written agreement whenever you’re ready.'
+      : 'You’re welcome. I’m here if you’d like to check another term.';
     case 'capabilities': return 'I can compare what your lender promised with your loan agreement, point to the written evidence, and explain fees, insurance, and how much you may receive.';
     case 'next_step': return nextStep();
     case 'what_to_report': {
@@ -425,16 +434,11 @@ function groundedResponse(intent: VoiceIntent, action: VoiceAction, stage: Voice
       return `Tell me ${terms} as your lender described them. Start with ${names[0]}.`;
     }
     case 'unclear_request':
-      if (context.question) return `Take your time. Here is the question again. ${context.question}`;
-      if (context.selectedFinding) {
-        const selected = context.findings.find(finding => finding.finding_id === context.selectedFinding);
-        if (selected) return `Which part of the ${termName(selected.category)} finding is unclear? I can explain it or show the relevant page if there is cited evidence.`;
-      }
-      return 'Which part would you like me to explain? You can ask about the loan amount, fees, insurance, or interest.';
+      return simplifyContextResponse(context, context.recentTurns);
     case 'agreement_help':
       if (!context.document) return context.claims.length
-        ? 'I can help check your reported terms. Tap “Choose agreement file” for a PDF or “Take agreement photos” for paper.'
-        : 'I can help you check your loan agreement. Tell me what your lender promised, or tap “Choose agreement file” for a PDF or “Take agreement photos” for paper.';
+        ? 'Of course. I can help check your reported terms. Tap “Choose agreement file” for a PDF or “Take agreement photos” for paper.'
+        : 'Of course. Tell me what your lender promised, or tap “Choose agreement file” for a PDF or “Take agreement photos” for paper.';
       if (context.findings.length) return 'I’ve compared this agreement with your reported promises. Which term would you like help with, such as the processing fee or insurance?';
       if (!context.claims.length) return 'Your agreement is ready. Tell me what your lender promised so I can compare it with the written terms.';
       return context.promisesConfirmed
