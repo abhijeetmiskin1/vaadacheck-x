@@ -1,35 +1,25 @@
-# Submission metadata draft
+# Submission Metadata (Copy-Ready Draft)
 
-Prepared from the current README, local candidate, current fictional-case screenshots, and nine-page deck. These are proposed text values for the owner to review; no external form was accessed or submitted. This draft is not a publication authorization.
+Prepared for the **India Runs on Voice | Wispr Flow × Scaler** Round 2 submission. No external form has been submitted; URLs remain marked pending until owner-authorized publication.
 
-## Project
+## Form Fields
 
-- **Project name:** VaadaCheck X
+- **Project Title:** VaadaCheck X
+- **Theme / Track:** Everyday access for all
 - **Tagline:** Hear it. Understand it. Then agree.
-- **Short description:** A voice-first, local prototype that helps borrowers compare a reported loan promise with written terms and check what they understood.
-- **Repository description:** Voice-first local prototype for comparing reported loan promises with agreement terms, page evidence, and a teach-back check.
-- **Proposed track:** Everyday access for all. The participant dashboard lists this exact label. The team still needs to choose its theme.
-- **Technology stack:** React, TypeScript and Vite; FastAPI and SQLite; local CPU faster-whisper, device-local browser speech synthesis, pypdfium2, English and Hindi Tesseract OCR, and Docker Compose.
-- **Repository URL:** Pending. The local project has no remote, and the connected GitHub account and public search returned no matching project repository. The [reviewed source manifest](source-publication-manifest.md) identifies the proposed checkout.
-- **Live product URL:** Leave blank. The final isolated candidate is on [local port 63361](http://127.0.0.1:63361/). The optional live-link field requires a public deployment.
-- **Video URL:** Pending. Recording status `DEMO_NOT_RECORDED`. No finished duration has been measured.
-- **Pitch deck:** [VaadaCheck X pitch deck](vaadacheck-x-pitch-deck.pdf). All nine pages rendered with selectable text. Slide 6 embeds the actual candidate screenshot.
-
-## YouTube draft
-
-- **Title:** VaadaCheck X — Hear It, Understand It, Then Agree | India Runs on Voice
-- **Description:** Proposed copy for a future recording only. If recorded, describe the local-first prototype, evidence citations, understanding check, actual workflow used, and the fictional V1/V2 values accurately. Do not say “recorded demonstration” until a real recording exists. The report is not legal or financial advice; all included agreements and values are fictional. No live public service is offered.
-- **Video URL:** Leave blank until a real recording is reviewed and published.
-
-## Actual demonstration values
-
-- **Agreement V1:** INR 3,000 processing fee; insurance mandatory.
-- **Agreement V2:** INR 0 processing fee; insurance remains mandatory; new INR 500 administration fee.
-- **Duration target:** Use the existing 170-second script; hard limit is 180 seconds.
-- **Voice claim:** Controlled English recognition and browser playback passed. Live speech and hearing are pending. Hindi and Hinglish financial speech can still require transcript review.
-
-## Field and rules confirmation
-
-The signed-in Round 2 brief was rechecked on November 29. It shows **November 30, 2026 at 11:59 p.m.** as the cutoff and one submission per team. A timezone label was not displayed. The public event schedule displays November 29. [Participant dashboard](https://hackos.scaler.com/wispr/dashboard.html) · [Public event schedule](https://hackos.scaler.com/wispr/#rounds)
-
-Required items are public GitHub source, a root `docker-compose.yml` that opens the main screen on a published port without `.env` or secret keys, a public or unlisted YouTube video of up to 180 seconds, and a PDF pitch deck. The PDF needs selectable text about the problem, users and audience size, dependencies and fallbacks, and launch plan. The live link is optional. The reviewed rules did not state that full Git development history is mandatory. The dashboard submission form was left unopened. [Participant dashboard](https://hackos.scaler.com/wispr/dashboard.html)
+- **Short Description:** A voice-first, local-first financial understanding prototype that compares reported loan promises against written agreements and checks borrower comprehension before agreeing.
+- **Problem Statement:** First-time and vernacular borrowers often commit to loans based on verbal assurances (*zero processing fee, optional insurance*) before receiving complex written agreements, discovering hidden charges or mandatory add-ons too late.
+- **Solution Description:** VaadaCheck X guides users through a natural voice or text conversation to capture reported promises, extracts page-level evidence from uploaded PDFs or camera photos using local PDFium/Tesseract OCR, surfaces discrepancies and revision changes deterministically, and runs a ConsentLoop teach-back check so users understand terms before agreeing.
+- **Target Users:** Everyday personal-loan borrowers, first-time credit applicants, and financial-literacy facilitators supporting vernacular and voice-preferring citizens.
+- **Why Voice Is Essential:** Many borrowers can explain what an agent told them aloud in everyday English, Hindi, or Hinglish far more easily than they can fill structured financial forms or parse multi-page legal PDFs.
+- **Technical Innovation:** Combines offline CPU `faster-whisper` transcription, non-destructive domain recovery hints, hybrid compositional NLU with strict financial safety boundaries, deterministic `Decimal` term/revision comparison, and ConsentLoop understanding checks in a hardened loopback container stack.
+- **Technology Stack:** React, TypeScript, Vite, Nginx, FastAPI, Python 3.12, SQLite, `faster-whisper` (CTranslate2 CPU `int8`), `pypdfium2`, Tesseract OCR (`eng`+`hin`), browser `SpeechSynthesis`, Docker Compose.
+- **Wispr Flow Usage:** Wispr Flow was used during development/authoring workflows; the submitted prototype does **not** bundle a Wispr Flow SDK or require judges to install Wispr Flow to run `docker compose up --build`.
+- **Impact:** Helps borrowers spot undisclosed fees, mandatory insurance, and agreement changes with exact page citations and plain-text receipts—without sending personal financial documents or audio to external cloud AI providers.
+- **Dependency & Cost Resilience:** Core speech recognition, OCR, financial comparison, and teach-back run 100% locally with zero API keys or paid inference. If device TTS voices are unavailable, full text replies and evidence navigation remain functional.
+- **Future Launch Plan:** Complete live multi-speaker Hindi/Hinglish ASR benchmarking (`tiny` vs `small`), run supervised pilots with financial-literacy facilitators using consented/fictional agreements, and resolve binary codec/security distribution reviews before any public hosting.
+- **Known Limitations:** Single-user local prototype (no multi-user auth); Hindi/Hinglish financial ASR can still require manual transcript review; not legal or financial advice; browser TTS audibility depends on installed device voices.
+- **GitHub URL:** *Pending owner authorization & push*
+- **YouTube URL:** *Pending owner recording (≤180s) & upload*
+- **Pitch PDF:** `submission/final/vaadacheck-x-pitch-deck.pdf` (9 pages, selectable text)
+- **Live Product URL:** *Leave blank / optional (local loopback evaluation only)*

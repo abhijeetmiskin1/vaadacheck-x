@@ -466,6 +466,8 @@ def extract_promises(transcript: str, transcript_source: str = "typed") -> list[
         Concept.TAX: "tax", Concept.REFUND: "refund", Concept.SECURITY_DEPOSIT: "security_deposit",
         Concept.COLLATERAL: "collateral", Concept.GUARANTOR: "guarantor",
     }
+    if _instruction_like(text):
+        return []
     found: list[dict[str, Any]] = []
     mentions = interpret_financial_text(text, default_speaker="citizen_reported")
     for mention in mentions:

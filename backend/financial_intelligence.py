@@ -690,6 +690,7 @@ def interpret_financial_text(text: str, default_speaker: str = "citizen_reported
     mentions: list[FinancialMention] = []
     offset = 0
     clauses = [text] if _LATER_FEE_AMOUNT.search(text) else _CLAUSE_SPLIT.split(text)
+    last_clause_concept: Concept | None = None
     for clause in clauses:
         if not clause.strip():
             offset += len(clause)
@@ -700,6 +701,9 @@ def interpret_financial_text(text: str, default_speaker: str = "citizen_reported
         offset = clause_start + len(clause)
         local_mentions = [row for row in detect_concepts(clause)
                           if not _is_referential_term(clause, row[1], row[2], row[3])]
+        if not local_mentions and last_clause_concept is not None and re.search(r"\b(?:it|them)\b", clause, re.I):
+            local_mentions = [(last_clause_concept, 0, 0, last_clause_concept.value)]
+        last_clause_concept = local_mentions[0][0] if len(local_mentions) == 1 else None
         speaker = _speaker(clause, default_speaker)
         previous_amount = None
         for index, (concept, local_start, local_end, raw_term) in enumerate(local_mentions):
@@ -823,6 +827,8 @@ def interpret_financial_text(text: str, default_speaker: str = "citizen_reported
                     if value is None:
                         value = Decimal(0)
                         unit = "INR"
+                elif value == 0 and not upfront_only and not rejected_amount and not _DENIED_WAIVER.search(contextual):
+                    obligation, negated = "absent", True
                 elif value is not None and obligation == "unknown":
                     obligation = "mandatory"
 
@@ -835,7 +841,7 @@ def interpret_financial_text(text: str, default_speaker: str = "citizen_reported
                           else None)
             if is_charge and collection and obligation == "unknown":
                 obligation = "mandatory"
-            has_relevant = value is not None or obligation != "unknown" or timing or condition
+            has_relevant = value is not None or obligation != "unknown" or timing or (condition and not _DENIED_WAIVER.search(contextual))
             certainty = "explicit" if has_relevant else "insufficient"
             mentions.append(FinancialMention(
                 concept=concept, raw_text=text[span_start:span_end], start=span_start, end=span_end,
