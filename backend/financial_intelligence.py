@@ -372,7 +372,7 @@ _ONTOLOGY: dict[Concept, tuple[str, ...]] = {
     Concept.PRINCIPAL: ("loan principal", "principal amount", "loan amount", "principal", "मूलधन", "लोन की मूल राशि", "लोन की राशि", "लोन राशि", "ऋण राशि", *_GENERIC_LOANS),
     Concept.DISBURSED_AMOUNT: ("disbursed amount", "amount disbursed", "वितरित राशि", "जारी राशि"),
     Concept.NET_DISBURSEMENT: ("net disbursement", "net amount received", "amount credited", "खाते में मिलने वाली राशि", "हाथ में मिलने वाली राशि"),
-    Concept.PROCESSING_FEE: ("processing fee", "processing fees", "processing charge", "processing charges", "processing is free", "processing was free", "प्रोसेसिंग फीस", "प्रोसेसिंग फ़ीस", "प्रोसेसिंग फी", "processing shulk", "प्रोसेसिंग शुल्क"),
+    Concept.PROCESSING_FEE: ("processing fee", "processing fees", "processing charge", "processing charges", "processing cost", "processing costs", "प्रोसेसिंग फीस", "प्रोसेसिंग फ़ीस", "प्रोसेसिंग फी", "processing shulk", "प्रोसेसिंग शुल्क", "processing"),
     Concept.DOCUMENTATION_FEE: ("documentation fee", "documentation charge", "दस्तावेज़ शुल्क", "दस्तावेज शुल्क"),
     Concept.ADMINISTRATION_FEE: ("administration fee", "administration charge", "administrative fee", "administrative charge", "admin fee", "admin charge", "प्रशासनिक शुल्क"),
     Concept.PLATFORM_FEE: ("platform fee", "platform charge", "प्लेटफॉर्म फीस"),
@@ -508,27 +508,26 @@ def detect_speech_ambiguities(text: str) -> list[SpeechAmbiguity]:
             reason="The recognized word 'lock' is unusual beside a currency marker; 'lakh' may be intended.",
             concept=next(iter(concepts)) if len(concepts) == 1 else None,
         ))
-    lack_after = re.compile(r"^\s*(?:rupees?|rupaye|rupay|rupee|INR\b|Rs\.?\b|₹|of\s+a\s+package|package)", re.I)
+    # General Indian-English scale homophone check: a small cardinal followed by
+    # 'lack' in a reported loan/promise context (never hardcoding trailing words).
     for match in re.finditer(r"\black\b", text, re.I):
-        after = text[match.end():match.end() + 36]
-        suffix = lack_after.search(after)
-        if not suffix:
-            continue
         before = text[max(0, match.start() - 48):match.start()]
         tokens = list(token_re.finditer(before))
         amount_phrase = None
         amount_value = None
         span_start = match.start()
-        for count in range(min(5, len(tokens)), 0, -1):
+        for count in range(min(4, len(tokens)), 0, -1):
             phrase = " ".join(token[0] for token in tokens[-count:])
             value = normalize_number(phrase)
-            if value is not None:
+            if value is not None and 0 < value < 1000:
                 amount_phrase, amount_value = phrase, value
                 span_start = match.start() - len(before) + tokens[-count].start()
                 break
         if amount_value is None:
             continue
-        raw_end = match.end() + suffix.end()
+        after = text[match.end():match.end() + 24]
+        currency = currency_after.search(after)
+        raw_end = match.end() + (currency.end() if currency else 0)
         local = (_SPEECH_TERM_BREAK.split(text[:span_start])[-1] + text[span_start:raw_end]
                  + _SPEECH_TERM_BREAK.split(text[raw_end:], maxsplit=1)[0])
         concepts = {concept for concept, start, end, term in detect_concepts(local)
@@ -541,8 +540,8 @@ def detect_speech_ambiguities(text: str) -> list[SpeechAmbiguity]:
             kind="currency_lakh_lack_confusion",
             raw_text=text[span_start:raw_end], start=span_start, end=raw_end,
             candidate_text=f"{amount_phrase} lakh rupees",
-            candidate_value=(amount_value * _SCALES["lakh"] if amount_value < 1000 else None),
-            reason="The recognized word 'lack' in a loan-promise context may be 'lakh'; please confirm before recording.",
+            candidate_value=amount_value * _SCALES["lakh"],
+            reason="The recognized word 'lack' after a number in a loan-promise context may be 'lakh'; please confirm before recording.",
             concept=next(iter(concepts)) if len(concepts) == 1 else None,
         ))
     return results
@@ -762,18 +761,27 @@ def interpret_financial_text(text: str, default_speaker: str = "citizen_reported
                 continue
             if concept == Concept.INTEREST_RATE and raw_term.casefold() in _GENERIC_INTEREST and amount is None:
                 continue
+            contextual = before + " " + after
+            # Bare 'processing' only maps to PROCESSING_FEE when paired with a charge/payment/waiver cue.
+            if concept == Concept.PROCESSING_FEE and raw_term.casefold() == "processing" and amount is None:
+                if not re.search(r"\b(?:charge|fee|cost|pay|free|waiv\w*|deduct\w*|nothing|anything|zero|nil)\b|शुल्क|फीस|मुफ्त|माफ|कटेग", contextual, re.I):
+                    continue
             value = amount.value if amount else None
             unit = amount.unit if amount else ("percent" if concept in {Concept.INTEREST_RATE, Concept.APR} else "month" if concept == Concept.REPAYMENT_DURATION else None)
 
             obligation = "unknown"
             negated = rejected_amount
-            contextual = before + " " + after
             is_insurance = concept in {Concept.INSURANCE_OBLIGATION, Concept.INSURANCE_PREMIUM}
             if is_insurance:
-                optional = bool(re.search(r"\boptional\b|\bvoluntar(?:y|ily)\b|वैकल्पिक|marzi|choice|इच्छा से", contextual, re.I))
-                mandatory = bool(re.search(r"\b(?:mandatory|required|compulsory|zaroori|jaroori)\b|अनिवार्य|जरूरी|ज़रूरी|मजबूरी", contextual, re.I))
-                not_optional = bool(re.search(r"not\s+optional|optional\s+(?:nahi|nahin)|वैकल्पिक\s+नहीं", contextual, re.I))
-                not_required = bool(re.search(r"not\s+(?:required|mandatory|compulsory)|\b(?:required|mandatory|compulsory|zaroori|jaroori)\s+(?:nahi|nahin|नहीं)|(?:ज़रूरी|जरूरी|अनिवार्य)\s+नहीं", contextual, re.I))
+                optional = bool(re.search(
+                    r"\boptional\b|\bvoluntar(?:y|ily)\b|\b(?:can|may|free\s+to|allowed\s+to)\s+(?:decline|opt\s+out|refuse|skip|say\s+no)\b|वैकल्पिक|marzi|choice|इच्छा से|मर्ज़ी|मर्जी",
+                    contextual, re.I))
+                mandatory = bool(re.search(r"\b(?:mandatory|required|compulsory|obligatory|zaroori|jaroori)\b|अनिवार्य|जरूरी|ज़रूरी|मजबूरी", contextual, re.I))
+                not_optional = bool(re.search(r"(?:not|n['’]t)\s+optional|optional\s+(?:nahi|nahin)|वैकल्पिक\s+नहीं", contextual, re.I))
+                not_required = bool(re.search(
+                    r"(?:not|n['’]t)\s+(?:be\s+)?(?:required|mandatory|compulsory|obligatory|necessary)|"
+                    r"\b(?:required|mandatory|compulsory|zaroori|jaroori)\s+(?:nahi|nahin|नहीं)|(?:ज़रूरी|जरूरी|अनिवार्य)\s+नहीं",
+                    contextual, re.I))
                 mandatory_positive = mandatory and not not_required
                 optional_positive = optional and not not_optional
                 if mandatory_positive and optional_positive and not (condition and re.search(r"except|unless|only if|जब तक|सिवाय", condition, re.I)):
@@ -788,13 +796,20 @@ def interpret_financial_text(text: str, default_speaker: str = "citizen_reported
                     obligation = "mandatory"
                 elif optional_positive:
                     obligation = "optional"
-                if concept == Concept.INSURANCE_OBLIGATION and obligation == "unknown" and re.search(r"not\s+mandatory|mandatory\s+nahi|अनिवार्य\s+नहीं", contextual, re.I):
+                if concept == Concept.INSURANCE_OBLIGATION and obligation == "unknown" and re.search(r"(?:not|n['’]t)\s+mandatory|mandatory\s+nahi|अनिवार्य\s+नहीं", contextual, re.I):
                     obligation, negated = "optional", True
 
             is_charge = concept in CHARGE_CONCEPTS
-            negated_free = bool(re.search(r"\b(?:not|never|no|nahi|nahin)\s+free\b|free\s+(?:nahi|nahin|नहीं)|मुफ्त\s+नहीं", contextual, re.I))
-            free_waiver = (not negated_free) and bool(re.search(r"\bfree\b|मुफ्त", raw_term + " " + contextual, re.I))
-            absence = free_waiver or bool(re.search(
+            negated_free = bool(re.search(r"\b(?:not|never|no|nahi|nahin|n['’]t)\s+free\b|free\s+(?:nahi|nahin|नहीं)|मुफ्त\s+नहीं", contextual, re.I))
+            free_waiver = (not negated_free) and bool(re.search(r"\bfree\b|मुफ्त", contextual, re.I))
+            # Compositional English/Hindi negation of charging/paying (excluding upfront-only timing).
+            no_charge_predicate = bool(re.search(
+                r"\b(?:won['’]t|will\s+not|don['’]t|do\s+not|doesn['’]t|does\s+not|needn['’]t|need\s+not|not\s+have\s+to)\s+(?:charge|pay|collect|levy|ask\s+for)\b"
+                r"|\bnothing\s+to\s+pay\b|\bno\s+need\s+to\s+pay\b",
+                contextual, re.I)) and not re.search(r"\b(?:upfront|advance|in\s+advance)\b", contextual, re.I)
+            if re.search(r"\b(?:don['’]t|do\s+not|needn['’]t|need\s+not)\s+have\s+to\s+pay\b.*\b(?:upfront|advance)\b", contextual, re.I):
+                timing = "not_upfront"
+            absence = free_waiver or no_charge_predicate or bool(re.search(
                 r"\b(?:no|zero|nil|waived|waive\s+hog[ai]|nahi|nahin|not applicable)\b|(?:नहीं|माफ|शून्य|मुक्त)",
                 contextual, re.I))
             disclosure_missing = bool(re.search(

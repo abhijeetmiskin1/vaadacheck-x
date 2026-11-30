@@ -69,34 +69,57 @@ _model_key: _ModelKey | None = None
 _model_error: tuple[_ModelKey, str] | None = None
 _model_lock = threading.Lock()
 
-# Strictly non-numeric, non-negation, non-conditional ASR garble patterns observed
-# in Indian-English speech for core domain nouns. Suggestions are ALWAYS exposed
-# separately as reviewable hints; raw transcript is NEVER silently overwritten.
-_DOMAIN_RECOVERY_PATTERNS: tuple[tuple[re.Pattern[str], str, str], ...] = (
-    (
-        re.compile(
-            r"\b(?:low\s+n[aei]grim\w*|low\s+necromanc\w*|low\s+agrim\w*|alone\s+agreement|lone\s+agreement|loan\s+agrim\w*)\b",
-            re.IGNORECASE,
-        ),
-        "loan agreement",
-        "Phonetic similarity to 'loan agreement'",
-    ),
-    (
-        re.compile(r"\b(?:prosessing|proccessing|processing\s+f[ie]{2}s?)\s+fee\b", re.IGNORECASE),
-        "processing fee",
-        "Phonetic similarity to 'processing fee'",
-    ),
-    (
-        re.compile(r"\b(?:adminstration|administation)\s+(?:fee|charge)\b", re.IGNORECASE),
-        "administration fee",
-        "Phonetic similarity to 'administration fee'",
-    ),
+# General non-destructive phonetic/edit-distance recovery targets (non-numeric
+# domain noun phrases only). Never hardcodes specific owner transcripts.
+_RECOVERY_TARGETS: tuple[str, ...] = (
+    "loan agreement",
+    "processing fee",
+    "administration fee",
+    "interest rate",
+    "loan principal",
 )
 
 _PROTECTED_FINANCIAL_TOKEN = re.compile(
     r"\d|₹|\b(?:inr|rupees?|rupaye|lakh|crore|thousand|hundred|percent|zero|no|not|free|waived|optional|mandatory|compulsory|nahi|nahin)\b",
     re.IGNORECASE,
 )
+
+
+def _phonetic_skeleton(text: str) -> str:
+    cleaned = re.sub(r"[^a-z]", "", text.casefold())
+    if not cleaned:
+        return ""
+    collapsed = re.sub(r"(.)\1+", r"\1", cleaned)
+    return collapsed[0] + re.sub(r"[aeiouhwy]", "", collapsed[1:])
+
+
+def _normalized_similarity(a: str, b: str) -> float:
+    a_norm = re.sub(r"[^a-z]", "", a.casefold())
+    b_norm = re.sub(r"[^a-z]", "", b.casefold())
+    if not a_norm or not b_norm:
+        return 0.0
+    dp = list(range(len(b_norm) + 1))
+    for i, ca in enumerate(a_norm, 1):
+        prev = dp[0]
+        dp[0] = i
+        for j, cb in enumerate(b_norm, 1):
+            cur = dp[j]
+            dp[j] = prev if ca == cb else 1 + min(prev, dp[j], dp[j - 1])
+            prev = cur
+    char_sim = 1.0 - dp[-1] / max(len(a_norm), len(b_norm))
+    sk_a, sk_b = _phonetic_skeleton(a_norm), _phonetic_skeleton(b_norm)
+    if not sk_a or not sk_b:
+        return char_sim
+    dp2 = list(range(len(sk_b) + 1))
+    for i, ca in enumerate(sk_a, 1):
+        prev = dp2[0]
+        dp2[0] = i
+        for j, cb in enumerate(sk_b, 1):
+            cur = dp2[j]
+            dp2[j] = prev if ca == cb else 1 + min(prev, dp2[j], dp2[j - 1])
+            prev = cur
+    phon_sim = 1.0 - dp2[-1] / max(len(sk_a), len(sk_b))
+    return 0.55 * char_sim + 0.45 * phon_sim
 
 
 class ModelAssetError(RuntimeError):
@@ -364,18 +387,20 @@ def analyze_audio_signal(
     }
 
 
-_LAKH_MISHEARING = re.compile(
-    r"\b(one|two|three|four|five|six|seven|eight|nine|ten|ek|do|teen|paanch)\s+(?:lack|lock)\s+(?:of\s+a\s+package|package|rupees?|rupaye)\b",
+# General Indian-English scale homophone detector: a small cardinal word followed
+# by 'lack' or 'lock' inside a reported loan-promise context (excluding 'lock-in').
+_SCALE_HOMOPHONE = re.compile(
+    r"\b(one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|fifty|ek|do|teen|char|paanch)\s+(?:lack|lock)(?!-?in\b)\b",
     re.IGNORECASE,
 )
-_LOAN_PROMISE_CONTEXT = re.compile(r"\b(?:promised|agent|lender|bank|loan)\b", re.IGNORECASE)
+_LOAN_PROMISE_CONTEXT = re.compile(r"\b(?:promised|told|said|agent|lender|bank|loan|amount|rupees?|rupaye)\b", re.IGNORECASE)
 
 
 def suggest_financial_clarification(transcript: str) -> str | None:
-    """Offer a reviewable clarification question for garbled Indian-English lakh amounts without mutating values."""
+    """Offer a reviewable clarification question for garbled Indian-English lakh homophones without mutating values."""
     if not transcript.strip() or not _LOAN_PROMISE_CONTEXT.search(transcript):
         return None
-    match = _LAKH_MISHEARING.search(transcript)
+    match = _SCALE_HOMOPHONE.search(transcript)
     if not match:
         return None
     qty = match.group(1).lower()
@@ -383,27 +408,33 @@ def suggest_financial_clarification(transcript: str) -> str | None:
 
 
 def suggest_domain_recovery(transcript: str) -> tuple[str | None, list[dict[str, str]]]:
-    """Suggest non-destructive recovery for garbled domain phrases without touching amounts/negation."""
+    """Suggest non-destructive recovery for garbled domain noun phrases via general phonetic similarity."""
     if not transcript.strip():
         return None, []
-    suggestions: list[dict[str, str]] = []
-    candidate = transcript
-    for pattern, replacement, reason in _DOMAIN_RECOVERY_PATTERNS:
-        match = pattern.search(candidate)
-        if not match:
-            continue
-        heard = match.group(0)
-        # Hard financial safety boundary: never touch a span containing numbers,
-        # currency markers, negation words, or contractual conditions.
+    tokens = list(re.finditer(r"[A-Za-z]+(?:'[A-Za-z]+)?", transcript))
+    if len(tokens) < 2:
+        return None, []
+    best: tuple[float, int, int, str, str] | None = None
+    for i in range(len(tokens) - 1):
+        span_start = tokens[i].start()
+        span_end = tokens[i + 1].end()
+        heard = transcript[span_start:span_end]
         if _PROTECTED_FINANCIAL_TOKEN.search(heard):
             continue
-        if heard.casefold() == replacement.casefold():
+        heard_clean = " ".join(heard.casefold().split())
+        if heard_clean in _RECOVERY_TARGETS:
             continue
-        candidate = pattern.sub(replacement, candidate, count=1)
-        suggestions.append({"heard": heard, "suggested": replacement, "reason": reason})
-    if not suggestions or candidate == transcript:
+        for target in _RECOVERY_TARGETS:
+            if abs(len(heard_clean) - len(target)) > 4:
+                continue
+            score = _normalized_similarity(heard_clean, target)
+            if score >= 0.72 and (best is None or score > best[0]):
+                best = (score, span_start, span_end, heard, target)
+    if best is None:
         return None, []
-    return candidate, suggestions
+    score, span_start, span_end, heard, target = best
+    candidate = transcript[:span_start] + target + transcript[span_end:]
+    return candidate, [{"heard": heard, "suggested": target, "reason": f"Phonetic similarity ({score:.2f}) to '{target}'"}]
 
 
 def _decode_recording_with_diagnostics(audio: bytes) -> tuple[Any, dict[str, Any]]:

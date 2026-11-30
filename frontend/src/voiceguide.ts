@@ -35,7 +35,7 @@ export type VoiceRevision = {
   current?: { value: string | null; evidence?: VoiceEvidence };
 };
 
-import { simplifyContextResponse, type ConversationTurn } from './conversationIntelligence.ts';
+import { classifySemanticFallback, simplifyContextResponse, type ConversationTurn } from './conversationIntelligence.ts';
 
 export type VoiceDocument = {
   id: string;
@@ -272,7 +272,6 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
   const unsupported = has(t, [
     'which bank', 'कौन सा बैंक', 'approve my loan', 'loan approve', 'loan approval', 'eligibility',
     'fraud', 'फ्रॉड', 'scam', 'धोखा', 'legally valid', 'valid agreement', 'कानूनी रूप से वैध',
-    'weather', 'tell me a joke', 'stock price', 'crypto', 'bitcoin', 'cricket score', 'who won the match',
   ]);
 
   if (!t || has(t, ['stop', 'रुकिए', 'band karo', 'बंद करो', 'बस करो', 'bas karo', 'enough']) && !has(t, ['do not stop', 'dont stop', 'stop mat', 'मत रोको']))
@@ -384,6 +383,8 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
   if (finishAfter && !reportWords) return { intent: 'finish_report', action: { type: 'request_confirmation' } };
   if (category && context.findings.length)
     return { intent: 'navigate_term', action: { type: 'navigate_term', category } };
+  const semantic = classifySemanticFallback(t, context);
+  if (semantic) return semantic;
   return { intent: 'unknown', action: { type: 'ask_clarification' } };
 }
 
