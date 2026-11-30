@@ -14,14 +14,14 @@ function sample(pause, level, from, through) {
   return events;
 }
 
-test('a pause after speech ends the turn without ending on a brief hesitation', () => {
+test('a pause after speech ends the turn while allowing a 1.6 second hesitation between clauses', () => {
   const pause = new RecordingPause(0);
   assert.deepEqual(sample(pause, quiet, 0, 400), []);
   assert.deepEqual(sample(pause, voice, 450, 650), []);
-  assert.deepEqual(sample(pause, quiet, 700, 1700), []);
-  assert.deepEqual(sample(pause, voice, 1750, 1950), []);
-  assert.deepEqual(sample(pause, quiet, 2000, 3350), []);
-  assert.equal(pause.observe(quiet, 3400), 'pause');
+  assert.deepEqual(sample(pause, quiet, 700, 2250), []);
+  assert.deepEqual(sample(pause, voice, 2300, 2500), []);
+  assert.deepEqual(sample(pause, quiet, 2550, 4300), []);
+  assert.equal(pause.observe(quiet, 4350), 'pause');
 });
 
 test('silence and a microphone pop do not create an utterance', () => {
@@ -36,6 +36,14 @@ test('quiet speech can end automatically without confusing background noise for 
   const pause = new RecordingPause(0);
   assert.deepEqual(sample(pause, 0.003, 0, 1100), []);
   assert.deepEqual(sample(pause, 0.014, 1150, 1300), []);
-  assert.deepEqual(sample(pause, 0.003, 1350, 2700), []);
-  assert.equal(pause.observe(0.003, 2750), 'pause');
+  assert.deepEqual(sample(pause, 0.003, 1350, 3100), []);
+  assert.equal(pause.observe(0.003, 3150), 'pause');
+});
+
+test('a short spoken command still ends automatically', () => {
+  const pause = new RecordingPause(0);
+  assert.deepEqual(sample(pause, quiet, 0, 350), []);
+  assert.deepEqual(sample(pause, voice, 400, 550), []);
+  assert.deepEqual(sample(pause, quiet, 600, 2350), []);
+  assert.equal(pause.observe(quiet, 2400), 'pause');
 });

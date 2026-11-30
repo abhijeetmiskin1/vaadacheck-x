@@ -8,7 +8,7 @@ import threading
 from functools import lru_cache
 from hashlib import sha256, file_digest
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 MODEL_PATH = Path(os.getenv("VAADACHECK_WHISPER_MODEL", "/models/whisper-tiny"))
 MODEL_REPO = "Systran/faster-whisper-tiny"
@@ -30,6 +30,7 @@ SUPPORTED_AUDIO_MEDIA_TYPES = {
 }
 WHISPER_SAMPLE_RATE = 16_000
 SUPPORTED_SPEECH_LANGUAGES = ("hi", "en")
+SpeechLanguage = Literal["auto", "hi", "en"]
 MIN_SEGMENT_LOG_PROBABILITY = -1.0
 MAX_SEGMENT_COMPRESSION_RATIO = 2.4
 TRANSCRIPTION_BEAM_SIZE = 3
@@ -212,7 +213,7 @@ def _decode_recording(audio: bytes):
     return np.frombuffer(decoded, dtype=np.int16).astype(np.float32) / 32768.0
 
 
-def transcribe_audio(audio: bytes) -> dict[str, Any]:
+def transcribe_audio(audio: bytes, language: SpeechLanguage = "auto") -> dict[str, Any]:
     """Transcribe a validated short audio file without any network provider."""
     if not audio:
         raise ValueError("The recording is empty.")
@@ -223,7 +224,8 @@ def transcribe_audio(audio: bytes) -> dict[str, Any]:
     model = _get_model()
     try:
         segments, info = model.transcribe(
-            samples, beam_size=TRANSCRIPTION_BEAM_SIZE, vad_filter=True,
+            samples, language=None if language == "auto" else language,
+            task="transcribe", beam_size=TRANSCRIPTION_BEAM_SIZE, vad_filter=True,
             condition_on_previous_text=False,
         )
         decoded = list(segments)
@@ -232,17 +234,22 @@ def transcribe_audio(audio: bytes) -> dict[str, Any]:
     transcript = " ".join(segment.text.strip() for segment in decoded).strip()
     if not transcript:
         raise ValueError("No speech was clear enough to transcribe. Try again or type instead.")
-    confidence = round(float(info.language_probability), 3)
     # Whisper's language score measures the language, not the decoded words.
-    # Apply the decoder's own fallback thresholds to its final segments too.
+    # For a configured language the SDK returns 1.0 without detecting it.
+    confidence = None
     reasons = []
-    if info.language_probability < 0.55:
-        reasons.append("language_unclear")
-    if info.language not in SUPPORTED_SPEECH_LANGUAGES:
-        reasons.append("unsupported_language")
+    if language == "auto":
+        confidence = round(float(info.language_probability), 3)
+        if info.language_probability < 0.55:
+            reasons.append("language_unclear")
+        if info.language not in SUPPORTED_SPEECH_LANGUAGES:
+            reasons.append("unsupported_language")
+    # Keep transcript-quality checks in all language modes.
     if any(segment.avg_logprob < MIN_SEGMENT_LOG_PROBABILITY for segment in decoded):
         reasons.append("low_segment_score")
-    if any(segment.compression_ratio > MAX_SEGMENT_COMPRESSION_RATIO for segment in decoded):
+    words = transcript.casefold().split()
+    repeated_word = len(words) >= 4 and len({word.strip(".,!?;:।॥…") for word in words}) == 1
+    if repeated_word or any(segment.compression_ratio > MAX_SEGMENT_COMPRESSION_RATIO for segment in decoded):
         reasons.append("repetitive_segment")
     return {
         "transcript": transcript,
@@ -250,7 +257,7 @@ def transcribe_audio(audio: bytes) -> dict[str, Any]:
         "language_probability": confidence,
         "uncertain": bool(reasons),
         "uncertainty_reasons": reasons,
-        "requested_language": "auto",
+        "requested_language": language,
         "engine": "faster-whisper-tiny-cpu-int8",
         "offline": True,
         "duration_seconds": round(float(decoded[-1].end), 2) if decoded else 0.0,

@@ -119,12 +119,14 @@ h1 { font-family: 'Avenir Next', system-ui, sans-serif; color: var(--ink); font-
 .capability-note, .engine-version { margin-top: 9px; }
 
 .conversation { display: flex; flex-direction: column; min-width: 0; padding: clamp(18px, 3vw, 33px); }
-.voiceguide-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.voiceguide-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .voiceguide-heading h2 { font-size: clamp(22px, 3.1vw, 34px); line-height: 1.12; letter-spacing: -.05em; }
 .voiceguide-heading p { margin-top: 6px; font-size: 14px; color: var(--muted); }
 select, textarea, input:not([type="checkbox"], [type="file"]) { min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: 9px; background: var(--raised); padding: 10px 12px; }
 select { max-width: 100%; }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+.voice-languages { display: flex; flex-wrap: wrap; gap: 8px; }
+.language-select { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
 .language-select select { min-width: 98px; background: var(--surface); font-size: 14px; }
 .voiceguide-log { display: flex; flex-direction: column; gap: 10px; min-height: 112px; max-height: 276px; overflow: auto; padding: 4px; margin: 16px -4px 12px; scrollbar-color: var(--sage) transparent; }
 .guide-message { display: flex; gap: 8px; align-items: flex-start; max-width: 94%; }
@@ -288,7 +290,6 @@ textarea { display: block; width: 100%; min-height: 88px; resize: vertical; line
   .case-mode { display: none; }
   .intro-aside { display: flex; max-width: none; }
   .intro-aside span { font-size: 12px; }
-  .voiceguide-heading { flex-wrap: wrap; }
   .voiceguide-heading h2 { font-size: 24px; }
   .language-select select { min-width: 88px; }
   .acquisition-actions { width: 100%; }

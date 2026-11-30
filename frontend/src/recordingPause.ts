@@ -1,7 +1,7 @@
 type TurnEnd = 'pause' | 'no-speech';
 
 const SPEECH_START_MS = 100;
-const SPEECH_PAUSE_MS = 1450;
+const SPEECH_PAUSE_MS = 1850;
 const NO_SPEECH_MS = 10000;
 const MIN_SPEECH_LEVEL = 0.007;
 

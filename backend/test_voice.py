@@ -91,34 +91,56 @@ def test_model_initialization_failure_is_visible_and_can_recover(model_files, mo
     assert model_status()["model_loaded"] is True
 
 
-@pytest.mark.parametrize(("language", "log_probability", "compression", "uncertain"), [
-    ("en", -0.4, 1.0, False),
-    ("hi", -1.4, 1.0, True),
-    ("hi", -0.4, 3.0, True),
-    ("ur", -0.4, 1.0, True),
+@pytest.mark.parametrize(("requested", "detected", "probability", "log_probability", "compression", "reasons"), [
+    ("auto", "en", 0.95, -0.4, 1.0, []),
+    ("auto", "ur", 0.95, -0.4, 1.0, ["unsupported_language"]),
+    ("auto", "en", 0.30, -0.4, 1.0, ["language_unclear"]),
+    ("en", "en", 1.0, -0.4, 1.0, []),
+    ("hi", "hi", 1.0, -1.4, 1.0, ["low_segment_score"]),
+    ("hi", "hi", 1.0, -0.4, 3.0, ["repetitive_segment"]),
 ])
-def test_transcript_quality_can_require_review_despite_high_language_confidence(
-    monkeypatch, language, log_probability, compression, uncertain,
+def test_transcript_quality_review_applies_to_detected_and_configured_language(
+    monkeypatch, requested, detected, probability, log_probability, compression, reasons,
 ):
     segment = SimpleNamespace(text="processing fee", avg_logprob=log_probability,
                               compression_ratio=compression, end=1.0)
-    info = SimpleNamespace(language=language, language_probability=0.95)
+    info = SimpleNamespace(language=detected, language_probability=probability)
+
     def transcribe(_samples, **kwargs):
-        assert kwargs == {"beam_size": 3, "vad_filter": True, "condition_on_previous_text": False}
+        assert kwargs == {"language": None if requested == "auto" else requested, "task": "transcribe",
+                          "beam_size": 3, "vad_filter": True, "condition_on_previous_text": False}
         return iter([segment]), info
 
     model = SimpleNamespace(transcribe=transcribe)
     monkeypatch.setattr(voice, "_decode_recording", lambda _: None)
     monkeypatch.setattr(voice, "_get_model", lambda: model)
-    result = transcribe_audio(b"recording")
-    assert result["uncertain"] is uncertain
-    assert bool(result["uncertainty_reasons"]) is uncertain
-    assert result["requested_language"] == "auto"
+    result = transcribe_audio(b"recording", requested)
+    assert result["transcript"] == "processing fee"
+    assert result["language"] == detected
+    assert result["uncertain"] is bool(reasons)
+    assert result["uncertainty_reasons"] == reasons
+    assert result["requested_language"] == requested
+    assert result["language_probability"] == (probability if requested == "auto" else None)
 
 
 def test_empty_recording_is_rejected_before_model_load():
     with pytest.raises(ValueError, match="empty"):
         transcribe_audio(b"")
+
+
+def test_repeated_one_word_hallucination_requires_review_even_below_compression_limit(monkeypatch):
+    text = "xtiqan. xtiqan. xtiqan. xtiqan. xtiqan."
+    segment = SimpleNamespace(text=text, avg_logprob=-0.4, compression_ratio=1.4, end=2.3)
+    info = SimpleNamespace(language="hi", language_probability=1.0)
+    model = SimpleNamespace(transcribe=lambda *_args, **_kwargs: (iter([segment]), info))
+    monkeypatch.setattr(voice, "_decode_recording", lambda _: None)
+    monkeypatch.setattr(voice, "_get_model", lambda: model)
+
+    result = transcribe_audio(b"recording", "hi")
+
+    assert result["transcript"] == text
+    assert result["uncertain"] is True
+    assert result["uncertainty_reasons"] == ["repetitive_segment"]
 
 
 def test_oversized_recording_is_rejected_before_decode():
@@ -150,11 +172,19 @@ def test_browser_audio_containers_pass_upload_validation_and_decode(monkeypatch,
             for packet in stream.encode(next_frame):
                 output.mux(packet)
 
-    monkeypatch.setattr(main, "transcribe_audio", lambda data: {"samples": len(voice._decode_recording(data))})
+    def read_recording(data, language):
+        return {"samples": len(voice._decode_recording(data)), "requested_language": language}
+
+    monkeypatch.setattr(main, "transcribe_audio", read_recording)
     with TestClient(main.app, base_url="http://localhost") as client:
-        response = client.post("/api/voice/transcribe", files={"file": ("recording", recording.getvalue(), media_type)})
-        assert response.status_code == 200, response.text
-        assert response.json()["samples"] > 0
+        files = {"file": ("recording", recording.getvalue(), media_type)}
+        for form, expected in (({}, "auto"), ({"language": "en"}, "en"), ({"language": "hi"}, "hi")):
+            response = client.post("/api/voice/transcribe", files=files, data=form)
+            assert response.status_code == 200, response.text
+            assert response.json()["samples"] > 0
+            assert response.json()["requested_language"] == expected
+        unsupported = client.post("/api/voice/transcribe", files=files, data={"language": "ar"})
+        assert unsupported.status_code == 422
         mismatch = client.post("/api/voice/transcribe", files={"file": ("recording", recording.getvalue(), "audio/wav")})
         assert mismatch.status_code == 415
 

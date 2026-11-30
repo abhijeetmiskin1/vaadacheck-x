@@ -62,11 +62,19 @@ function App(){
   const [doc,setDoc]=useState<{id:string;name:string;pages:{page:number;text:string;method?:string;quality?:number}[]}|null>(null);
   const [findings,setFindings]=useState<Finding[]>([]); const [selectedEvidencePage,setSelectedEvidencePage]=useState<number|null>(null); const [busy,setBusy]=useState(''); const [error,setError]=useState('');
   const [revisionChanges,setRevisionChanges]=useState<RevisionChange[]>([]); const [revisionSummary,setRevisionSummary]=useState('');
-  const [capabilityReport,setCapabilityReport]=useState<CapabilityReport|null>(null); const [capabilityState,setCapabilityState]=useState<'checking'|'ready'|'unavailable'>('checking'); const [ttsAvailable,setTtsAvailable]=useState(false); const [ttsHindiAvailable,setTtsHindiAvailable]=useState(false); const [playbackState,setPlaybackState]=useState<SpeechPhase|'idle'>('idle'); const [deviceVoices,setDeviceVoices]=useState<SpeechSynthesisVoice[]>([]); const [speechLanguage,setSpeechLanguage]=useState<'hi'|'en'>('hi'); const [speechEnabled,setSpeechEnabled]=useState(true); const [guidedSession,setGuidedSession]=useState(false); const [lastSpeechMessage,setLastSpeechMessage]=useState(''); const [speechDetail,setSpeechDetail]=useState(''); const speechController=useRef<SpeechOutputController|null>(null);
+  const [capabilityReport,setCapabilityReport]=useState<CapabilityReport|null>(null); const [capabilityState,setCapabilityState]=useState<'checking'|'ready'|'unavailable'>('checking');
+  const [playbackState,setPlaybackState]=useState<SpeechPhase|'idle'>('idle');
+  const [deviceVoices,setDeviceVoices]=useState<SpeechSynthesisVoice[]>([]);
+  const [speechLanguage,setSpeechLanguage]=useState<'hi'|'en'>('hi');
+  const [recognitionLanguage,setRecognitionLanguage]=useState<'auto'|'hi'|'en'>('auto');
+  const [speechEnabled,setSpeechEnabled]=useState(true); const [guidedSession,setGuidedSession]=useState(false);
+  const [latestReply,setLatestReply]=useState<{text:string;id:string;language:'hi'|'en'}|null>(null);
+  const [speechDetail,setSpeechDetail]=useState(''); const speechController=useRef<SpeechOutputController|null>(null);
+  const playbackSequence=useRef(0);
   const [listening,setListening]=useState(false); const [voiceStatus,setVoiceStatus]=useState('checking'); const [question,setQuestion]=useState(''); const [answer,setAnswer]=useState(''); const [understanding,setUnderstanding]=useState(''); const [understandingStatus,setUnderstandingStatus]=useState(''); const [receiptMessage,setReceiptMessage]=useState(''); const [checkId,setCheckId]=useState(''); const [selectedFinding,setSelectedFinding]=useState('');
   const [autoStopReady,setAutoStopReady]=useState(false);
-  const [transcriptNeedsReview,setTranscriptNeedsReview]=useState(false);
-  const [guideInput,setGuideInput]=useState(''); const [guideMessages,setGuideMessages]=useState<{id:number;role:'assistant'|'citizen';text:string}[]>([]); const [guidePaused,setGuidePaused]=useState(false); const [pendingGuideConfirmation,setPendingGuideConfirmation]=useState(false); const [cameraOpen,setCameraOpen]=useState(false); const guideMessageId=useRef(0); const lastGuideMessage=useRef('');
+  const [transcriptReview,setTranscriptReview]=useState<{purpose:'guide'|'promise'|'answer'|'navigation';warning:string}|null>(null);
+  const [guideInput,setGuideInput]=useState(''); const [guideMessages,setGuideMessages]=useState<{id:number;role:'assistant'|'citizen';text:string}[]>([]); const [guidePaused,setGuidePaused]=useState(false); const [pendingGuideConfirmation,setPendingGuideConfirmation]=useState(false); const [cameraOpen,setCameraOpen]=useState(false); const guideMessageId=useRef(0);
   const guideLog=useRef<HTMLDivElement>(null);
   const followGuide=useRef(true);
   const inputRef=useRef<HTMLInputElement>(null); const caseIdRef=useRef(''); const caseSwitchEpoch=useRef(0);
@@ -87,7 +95,31 @@ function App(){
   function cancelRecording(){if(recordingSession.current.cancel()){setListening(false);setBusy(status=>['Requesting microphone access','Transcribing audio'].includes(status)?'':status);}}
   async function refreshSavedCases(){const r=await fetch(`${API}/api/cases`);if(r.ok){const d=await r.json();setSavedCases(d.cases.filter((c:{privacy_mode:string})=>c.privacy_mode==='saved'));}}
   async function createTemporaryCase(){const epoch=caseSwitchEpoch.current;const r=await fetch(`${API}/api/cases`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({privacy_mode:'temporary'})});if(!r.ok)throw new Error('Could not start a private case.');const c=await r.json();if(epoch!==caseSwitchEpoch.current)return;caseIdRef.current=c.case_id;setCaseId(c.case_id);setCaseSaved(false);}
-  useEffect(()=>{const synth=window.speechSynthesis;const updateVoices=()=>{if(!synth){setTtsAvailable(false);setTtsHindiAvailable(false);return;}const voices=localVoices(synth.getVoices());setDeviceVoices(voices);setTtsAvailable(voices.length>0);setTtsHindiAvailable(voices.some(v=>/^hi(?:-|$)/i.test(v.lang)));if(voices.length)setPlaybackState(stage=>stage==='idle'?'VOICE_AVAILABLE':stage);};const visibility=()=>{if(document.visibilityState==='hidden')speechController.current?.cancel();};updateVoices();if(synth)synth.addEventListener('voiceschanged',updateVoices);document.addEventListener('visibilitychange',visibility);speechController.current=new SpeechOutputController({speak:u=>synth.speak(u),cancel:()=>synth.cancel()},result=>{setPlaybackState(result.phase);setSpeechDetail(result.detail||'');if(result.phase==='PLAYBACK_FAILED'||result.phase==='PLAYBACK_TIMEOUT')setReceiptMessage(`Voice playback ${result.phase.toLowerCase()}${result.detail?` (${result.detail})`:''}. Read or replay the text reply.`);},5000,30000);fetch(`${API}/api/capabilities`).then(async r=>{if(!r.ok)throw new Error('Runtime capabilities are unavailable.');return r.json();}).then((d:CapabilityReport)=>{setCapabilityReport(d);setCapabilityState('ready');const asr=d.capabilities?.local_asr;const available=typeof asr==='boolean'?asr:!!asr?.available;setVoiceStatus(available?'ready':'unavailable');}).catch(()=>{setCapabilityState('unavailable');fetch(`${API}/api/voice/status`).then(r=>r.json()).then(d=>setVoiceStatus(d.status==='ready'?'ready':'unavailable')).catch(()=>setVoiceStatus('unavailable'));});refreshSavedCases().then(()=>createTemporaryCase()).catch(e=>setError(String(e)));return()=>{speechController.current?.cancel();if(synth)synth.removeEventListener('voiceschanged',updateVoices);document.removeEventListener('visibilitychange',visibility);recordingSession.current.cancel();};},[]);
+  useEffect(()=>{
+    const synth=window.speechSynthesis;
+    if(!synth||typeof window.SpeechSynthesisUtterance!=='function')return;
+    const updateVoices=()=>{
+      const voices=localVoices(synth.getVoices());
+      setDeviceVoices(voices);
+      if(voices.length)setPlaybackState(stage=>stage==='idle'?'VOICE_AVAILABLE':stage);
+    };
+    const controller=new SpeechOutputController({speak:u=>{if(synth.paused)synth.resume();synth.speak(u);},cancel:()=>synth.cancel()},result=>{
+      setPlaybackState(result.phase);
+      setSpeechDetail(result.detail||'');
+    });
+    speechController.current=controller;
+    const visibility=()=>{if(document.visibilityState==='hidden')controller.cancel();};
+    updateVoices();
+    synth.addEventListener('voiceschanged',updateVoices);
+    document.addEventListener('visibilitychange',visibility);
+    return()=>{
+      controller.cancel();
+      speechController.current=null;
+      synth.removeEventListener('voiceschanged',updateVoices);
+      document.removeEventListener('visibilitychange',visibility);
+    };
+  },[]);
+  useEffect(()=>{fetch(`${API}/api/capabilities`).then(async r=>{if(!r.ok)throw new Error('Runtime capabilities are unavailable.');return r.json();}).then((d:CapabilityReport)=>{setCapabilityReport(d);setCapabilityState('ready');const asr=d.capabilities?.local_asr;const available=typeof asr==='boolean'?asr:!!asr?.available;setVoiceStatus(available?'ready':'unavailable');}).catch(()=>{setCapabilityState('unavailable');fetch(`${API}/api/voice/status`).then(r=>r.json()).then(d=>setVoiceStatus(d.status==='ready'?'ready':'unavailable')).catch(()=>setVoiceStatus('unavailable'));});refreshSavedCases().then(()=>createTemporaryCase()).catch(e=>setError(String(e)));return()=>{recordingSession.current.cancel();};},[]);
   async function parse(text=transcript, source:'typed'|'asr'='typed', target?:string, rawTranscript=text):Promise<Claim[]|null>{
     if(!caseId||caseIdRef.current!==caseId){setError('Starting your private case…');return null;}
     const requestCaseId=caseId, epoch=caseSwitchEpoch.current;
@@ -123,7 +155,8 @@ function App(){
     audioAcquisition.current=attempt;
     const current=()=>!signal.aborted&&caseIdRef.current===recordingCaseId&&caseSwitchEpoch.current===epoch;
     cancelSpeech();
-    setError('');setTranscriptNeedsReview(false);setBusy('Requesting microphone access');setAutoStopReady(false);voicePurpose.current=purpose;
+    setError('');setTranscriptReview(null);setPlaybackState('idle');setSpeechDetail('');
+    setBusy('Requesting microphone access');setAutoStopReady(false);voicePurpose.current=purpose;
     let stream:MediaStream|undefined, recorder:MediaRecorder|undefined, timer:number|undefined;
     let pauseMonitor:RecordingPauseMonitor|undefined;
     let noSpeech=false;
@@ -146,7 +179,7 @@ function App(){
       const mimeType=types.find(type=>MediaRecorder.isTypeSupported(type));
       const activeRecorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined);
       recorder=activeRecorder;recorderRef.current=activeRecorder;
-      const chunks:BlobPart[]=[];
+      const chunks:Blob[]=[];
       activeRecorder.ondataavailable=e=>{if(!signal.aborted&&e.data.size)chunks.push(e.data);};
       activeRecorder.onerror=()=>{
         if(!current())return;recordingSession.current.cancel();
@@ -161,24 +194,24 @@ function App(){
           setBusy('');setError('No speech was detected. Tap the microphone and try again, or type your words.');
           return;
         }
-        const blob=new Blob(chunks,{type:activeRecorder.mimeType||'audio/webm'});
+        const blob=new Blob(chunks,{type:activeRecorder.mimeType||chunks[0]?.type||mimeType});
         if(!blob.size){recordingSession.current.finish(attempt);setBusy('');setError('No audio was captured. Check the microphone and try again.');return;}
         setBusy('Transcribing audio');
         try{
-          const form=new FormData();form.append('file',blob,'promise-audio');
+          const form=new FormData();form.append('file',blob,'promise-audio');form.append('language',recognitionLanguage);
           const response=await fetch(`${API}/api/voice/transcribe`,{method:'POST',body:form,signal});
           const data=await response.json();
           if(!response.ok)throw new Error(data.detail||'Speech transcription failed.');
           if(!current())return;
           if(data.uncertain){
             const unsupported=Array.isArray(data.uncertainty_reasons)&&data.uncertainty_reasons.includes('unsupported_language');
-            const warning=unsupported
-              ?'The recorder could not identify the speech as Hindi or English. Review or correct the transcript before using it.'
-              :'Speech recognition is uncertain. Review or correct the transcript before using it.';
+            const warning=unsupported||data.uncertainty_reasons?.includes('language_unclear')
+              ?'Automatic recognition could not identify the language confidently. Choose English or Hindi and retry, or correct the transcript before using it.'
+              :'Speech recognition is uncertain. Try recording again or correct the transcript before using it.';
             if(purpose==='guide'||purpose==='navigation')setGuideInput(data.transcript);
             else if(purpose==='answer')setAnswer(data.transcript);
             else if(purpose==='promise')setTranscript(data.transcript);
-            setTranscriptNeedsReview(true);setError(warning);return;
+            setTranscriptReview({purpose,warning});return;
           }
           if(purpose==='answer')await assess(data.transcript);
           else if(purpose==='navigation')navigateToFinding(data.transcript);
@@ -211,8 +244,8 @@ function App(){
   function resetGuide(){
     resetDetails();
     ++guideRun.current;guideSpeechPaused.current=false;promptCategory.current=undefined;correctionCategory.current=undefined;
-    cancelSpeech();cancelRecording();setCameraOpen(false);setGuideMessages([]);setGuideInput('');setConfirmation(null);setTranscriptNeedsReview(false);
-    setLastSpeechMessage('');lastGuideMessage.current='';setSpeechDetail('');setReceiptMessage('');setGuidedSession(false);setGuidePaused(false);
+    cancelSpeech();cancelRecording();setCameraOpen(false);setGuideMessages([]);setGuideInput('');setConfirmation(null);setTranscriptReview(null);
+    setLatestReply(null);setPlaybackState('idle');setSpeechDetail('');setReceiptMessage('');setGuidedSession(false);setGuidePaused(false);
   }
   async function openSavedCase(id:string){
     const epoch=++caseSwitchEpoch.current;
@@ -321,15 +354,33 @@ function App(){
   function receiptText(){const lines:string[]=[];if(claims.length)lines.push(`What you reported: ${claims.map(c=>`${labels[c.category]||c.category}, ${c.value??'value needs review'} ${c.unit==='INR'?'rupees':c.unit==='percent'?'percent':''}`.trim()).join('; ')}.`);if(doc)lines.push(`Document reviewed: ${doc.name}.`);if(findings.length){lines.push('Comparison results:');for(const f of findings){lines.push(`${labels[f.category]||f.category}: ${statusText[f.status]||f.status}. ${f.explanation}${f.evidence?` Page ${f.evidence.page} says: ${f.evidence.text}`:''}`);}}else if(doc&&claims.length)lines.push('The comparison has not been run for the current document.');if(revisionChanges.length)lines.push(`Agreement revision: ${revisionSummary}`);if(understandingStatus)lines.push(`Understanding check: ${understandingStatus}. ${understanding}`);const questions=findings.filter(f=>['CONTRADICTED','AMBIGUOUS','CONDITIONAL','NOT_FOUND'].includes(f.status)).map(f=>labels[f.category]||f.category);const newTerms=revisionChanges.filter(c=>c.category==='NEW_ADDITIONAL_TERM').map(c=>labels[c.key]||c.key.replace(/_/g,' '));if(questions.length)lines.push(`Before agreeing, ask for written clarification about ${questions.join(', ')}.`);if(newTerms.length)lines.push(`Ask the lender whether the new ${newTerms.join(', ')} term is mandatory and how it changes the amount paid to you.`);return lines.join('\n');}
   async function copyReceipt(){try{await navigator.clipboard.writeText(receiptText());setReceiptMessage('Summary copied.');}catch{setReceiptMessage('Copy is unavailable here. Use Download .txt or read the summary aloud.');}}
   function cancelSpeech(){speechController.current?.cancel();}
-  function say(text:string,messageId=`message-${guideMessageId.current}`,language=speechLanguage){if(audioAcquisition.current||!text.trim())return;const voice=chooseLocalVoice(deviceVoices,language);if(!window.speechSynthesis||!voice){setPlaybackState('PLAYBACK_FAILED');const detail=`No device-local ${language==='hi'?'Hindi':'English'} voice found.`;setSpeechDetail(detail);setReceiptMessage(`${detail} The explanation remains available as text.`);return;}setLastSpeechMessage(text);setReceiptMessage('');speechController.current?.speak(formatFinancialSpeech(text,language),voice,{caseId:caseIdRef.current,epoch:caseSwitchEpoch.current,conversationRevision:guideMessageId.current,messageId,language,playbackId:`${Date.now()}-${messageId}`});}
+  function say(text:string,messageId=`message-${guideMessageId.current}`,language=speechLanguage){
+    if(audioAcquisition.current||!text.trim())return;
+    const controller=speechController.current;
+    const voices=window.speechSynthesis?.getVoices()||[];
+    const voice=chooseLocalVoice(voices.length?voices:deviceVoices,language);
+    if(!controller||!voice){
+      cancelSpeech();
+      setPlaybackState('PLAYBACK_FAILED');
+      setSpeechDetail(!controller?'Speech playback is unavailable in this browser.':`No device-local ${language==='hi'?'Hindi':'English'} voice found.`);
+      return;
+    }
+    setReceiptMessage('');
+    controller.speak(formatFinancialSpeech(text,language),voice,{
+      caseId:caseIdRef.current,epoch:caseSwitchEpoch.current,conversationRevision:guideMessageId.current,
+      messageId,language,playbackId:String(++playbackSequence.current),
+    });
+  }
   function addGuideMessage(role:'assistant'|'citizen',text:string,speak=false,language=speechLanguage){
     if(role==='citizen')followGuide.current=true;
     const id=++guideMessageId.current;
     setGuideMessages(old=>[...old,{id,role,text}].slice(-30));
+    const messageId=`guide-${id}`;
     if(role==='assistant'){
-      lastGuideMessage.current=text;
-      if(speak&&speechEnabled&&!guideSpeechPaused.current)say(text,`guide-${id}`,language);
+      setLatestReply({text,id:messageId,language});
+      if(speak&&speechEnabled&&!guideSpeechPaused.current)say(text,messageId,language);
     }
+    return messageId;
   }
   function reviewPrompt(items:Claim[]){
     const included=items.filter(c=>c.selected!==false);
@@ -360,7 +411,7 @@ function App(){
       stopGuidance();addGuideMessage('assistant','Okay. Voice guidance is paused. Tap Resume when you are ready.');return;
     }
     guideSpeechPaused.current=false;setGuidePaused(false);
-    if(result.intent==='repeat')response=lastGuideMessage.current||'Tell me what you were promised to begin.';
+    if(result.intent==='repeat')response=latestReply?.text||'Tell me what you were promised to begin.';
     else if(action.type==='start_promise_capture'){
       const target=correctionCategory.current;
       setTranscript(text);
@@ -561,10 +612,10 @@ function App(){
   const phase=listening?{key:'listening',title:'Listening',detail:recordingStatus}
     :busy==='Transcribing audio'?{key:'transcribing',title:'Transcribing',detail:'Turning your recording into text on this device.'}
     :busy?{key:'processing',title:'Processing',detail:busy}
-    :transcriptNeedsReview?{key:'review',title:'Needs review',detail:'Check the editable transcript and send it when it reads correctly.'}
-    :error?{key:'error',title:'Needs attention',detail:'Read the message below to continue.'}
     :isSpeaking?{key:'speaking',title:'Speaking',detail:'Tap Stop voice playback to interrupt.'}
     :playbackState==='PLAYBACK_REQUESTED'?{key:'processing',title:'Starting playback',detail:'Waiting for the device voice.'}
+    :transcriptReview?{key:'review',title:'Review required',detail:'Check the editable transcript before using it.'}
+    :error?{key:'error',title:'Needs attention',detail:'Read the message below to continue.'}
     :playbackFailed?{key:'error',title:'Playback unavailable',detail:'Read the reply or use Replay last reply.'}
     :voiceStage==='promise_review'||voiceStage==='promise_confirmation'?{key:'review',title:'Needs review',detail:'Check the proposed values and confirm the ones you reported.'}
     :voiceStage==='document_upload'?{key:'idle',title:'Ready for your agreement',detail:'Add the agreement file or take photos of the pages.'}
@@ -576,7 +627,7 @@ function App(){
   function startConversation(){
     setGuidedSession(true);guideSpeechPaused.current=false;setGuidePaused(false);
     const greeting=speechLanguage==='hi'?'नमस्ते। मैं वादाचेक हूँ। लोन एजेंट ने आपको क्या बताया था?':'Hello. Tell me what your loan agent promised you.';
-    addGuideMessage('assistant',greeting,false);say(greeting,'guided-welcome');
+    say(greeting,addGuideMessage('assistant',greeting,false));
   }
   return <main className="shell" id="main-content">
     <a className="skip-link" href="#voiceguide-title">Skip to conversation</a>
@@ -638,7 +689,7 @@ function App(){
             </div>)}
             <div className="capability-item"><span>Saved case storage</span><strong>{capabilityReport?.storage?.ready?'Ready':capabilityReport?.storage?.ready===false?'Unavailable':capabilityState==='checking'?'Checking':'Status unknown'}</strong></div>
           </div>
-          {!ttsHindiAvailable&&ttsAvailable&&<p className="capability-note">Hindi playback needs an installed Hindi voice. You can read replies on screen.</p>}
+          {!chooseLocalVoice(deviceVoices,'hi')&&deviceVoices.length>0&&<p className="capability-note">Hindi playback needs an installed Hindi voice. You can read replies on screen.</p>}
           <p className="capability-note">Microphone recording {typeof navigator.mediaDevices?.getUserMedia==='function'&&typeof window.MediaRecorder==='function'?'is supported by this browser':'is unavailable in this browser'}. VaadaCheck requests permission when you use the microphone or camera.</p>
           {capabilityReport?.app_version&&<p className="engine-version">VaadaCheck {capabilityReport.app_version}</p>}
         </details>
@@ -649,12 +700,20 @@ function App(){
             <h2 id="voiceguide-title" tabIndex={-1}>Let’s check this together</h2>
             <p>Speak naturally or type your message.</p>
           </div>
-          <label className="language-select">
-            <span className="sr-only">Spoken reply language</span>
-            <select aria-label="Spoken reply language" value={speechLanguage} onChange={e=>setSpeechLanguage(e.target.value as 'hi'|'en')}>
-              <option value="hi" lang="hi">हिन्दी</option><option value="en" lang="en">English</option>
-            </select>
-          </label>
+          <div className="voice-languages">
+            <label className="language-select">
+              Speech recognition language
+              <select value={recognitionLanguage} onChange={e=>setRecognitionLanguage(e.target.value as typeof recognitionLanguage)} disabled={!!busy||listening}>
+                <option value="auto">Automatic</option><option value="en">English</option><option value="hi" lang="hi">हिन्दी</option>
+              </select>
+            </label>
+            <label className="language-select">
+              Spoken reply language
+              <select aria-label="Spoken reply language" value={speechLanguage} onChange={e=>setSpeechLanguage(e.target.value as 'hi'|'en')}>
+                <option value="hi" lang="hi">हिन्दी</option><option value="en" lang="en">English</option>
+              </select>
+            </label>
+          </div>
         </div>
         <div className="voiceguide-log" ref={guideLog} role="log" tabIndex={0}
           aria-live="polite" aria-relevant="additions" aria-label="Conversation"
@@ -673,11 +732,21 @@ function App(){
         {pendingGuideConfirmation&&<button className="inline-action" type="button" onClick={()=>document.getElementById('claim-review')?.focus()}>
           <Check size={16} aria-hidden="true"/> Review proposed promises <ArrowDown size={16} aria-hidden="true"/>
         </button>}
-        <form className="guide-composer" onSubmit={e=>{e.preventDefault();setTranscriptNeedsReview(false);void handleGuideTurn(guideInput);}}>
+        <form className="guide-composer" onSubmit={e=>{
+          e.preventDefault();
+          if(!guideInput.trim())return;
+          if(transcriptReview?.purpose==='navigation'){
+            setTranscriptReview(null);setGuideInput('');navigateToFinding(guideInput);
+          }else{
+            if(transcriptReview?.purpose==='guide')setTranscriptReview(null);
+            void handleGuideTurn(guideInput);
+          }
+        }}>
           <input value={guideInput} onChange={e=>setGuideInput(e.target.value)} aria-label="Say or type a message to Vaada VoiceGuide"
-            placeholder={transcriptNeedsReview?'Edit your transcript…':'Type a message…'} dir="auto" disabled={!!busy||listening}/>
+            placeholder={transcriptReview?.purpose==='guide'||transcriptReview?.purpose==='navigation'?'Edit your transcript…':'Type a message…'} dir="auto" disabled={!!busy||listening}/>
           <button className="primary" type="submit" aria-label="Send" disabled={!guideInput.trim()||!!busy||listening}><Send size={16} aria-hidden="true"/><span>Send</span></button>
         </form>
+        {transcriptReview&&<div className="alert" role="alert"><CircleAlert size={19} aria-hidden="true"/><span>{transcriptReview.warning}</span></div>}
         {error&&<div className="alert" role="alert"><CircleAlert size={19} aria-hidden="true"/><span>{error}</span><button onClick={()=>setError('')} aria-label="Dismiss error">×</button></div>}
         <div className="guide-actions">
           {!guidedSession&&<button className="quiet-button conversation-start" type="button" disabled={!!busy||listening} onClick={startConversation}><Volume2 size={16} aria-hidden="true"/> Start voice conversation</button>}
@@ -688,10 +757,10 @@ function App(){
             <summary>Voice options <ChevronDown size={16} aria-hidden="true"/></summary>
             <div className="voice-settings-content">
               <button className="quiet-button" type="button" onClick={()=>{cancelSpeech();guideSpeechPaused.current=true;setGuidePaused(true);}}>Stop voice playback</button>
-              <button className="quiet-button" type="button" disabled={!(lastSpeechMessage||lastGuideMessage.current)||listening} onClick={()=>say(lastSpeechMessage||lastGuideMessage.current,'replay')}>Replay last reply</button>
+              <button className="quiet-button" type="button" disabled={!latestReply||listening||!!busy} onClick={()=>{if(latestReply)say(latestReply.text,latestReply.id,latestReply.language);}}>Replay last reply</button>
               {playbackState==='PLAYBACK_COMPLETED'&&<button className="quiet-button" type="button" onClick={()=>setSpeechDetail('You confirmed you can hear the selected voice.')}>I can hear it</button>}
               <button className="quiet-button" type="button" onClick={()=>{if(speechEnabled)cancelSpeech();setSpeechEnabled(v=>!v);}}>{speechEnabled?'Continue with text':'Enable spoken replies'}</button>
-              <button className="quiet-button" type="button" disabled={listening} onClick={()=>say(speechLanguage==='hi'?'नमस्ते। क्या आप मेरी आवाज़ सुन पा रहे हैं?':'Hello. Can you hear my voice?','speaker-test')}>Test speaker</button>
+              <button className="quiet-button" type="button" disabled={listening||!!busy} onClick={()=>say(speechLanguage==='hi'?'नमस्ते। क्या आप मेरी आवाज़ सुन पा रहे हैं?':'Hello. Can you hear my voice?','speaker-test')}>Test speaker</button>
               <p className="helper">{voiceStatus==='ready'?'Microphone: offline transcription ready.':'Microphone: offline transcription unavailable or checking.'} Reply voice: {selectedSpeechVoice?`${selectedSpeechVoice.name} (${selectedSpeechVoice.lang}, device-local)`:'none found'}</p>
             </div>
           </details>
@@ -719,7 +788,7 @@ function App(){
           <button className={`record ${listening?'recording':''}`} onClick={()=>listening?recorderRef.current?.stop():void capture('promise')} disabled={!!busy} aria-pressed={listening}><span className="record-icon" aria-hidden="true"><Mic size={21}/></span><span>{listening?'Tap to finish':'Tap to tell us'}</span><span className="record-hint">{busy==='Transcribing audio'?'Offline transcription…':listening?(autoStopReady?'Pause to finish automatically':'Tap to finish'):voiceStatus==='ready'?'Offline voice ready':'Type or save a recording to try again'}</span></button>
           <p className="voice-state" role="status">{voiceStatus==='ready'?'Local Whisper model ready · audio is processed in this app':voiceStatus==='checking'?'Checking local speech model…':'Offline speech unavailable · typed input still works'}</p>
           <div className="or"><span>or type it here</span></div><textarea aria-label="Your spoken promise" placeholder="For example: Agent ne bola ek lakh ka loan milega, processing fee zero hai…" value={transcript} onChange={e=>setTranscript(e.target.value)} dir="auto" />
-          <div className="panel-footer"><span className="subtle"><ShieldCheck size={15}/> Your words are your report of what was said</span><button className="primary" disabled={!transcript.trim()||!!busy||listening} onClick={()=>{setTranscriptNeedsReview(false);void parse();}}>{claims.length?'Update promises':'Find my promises'}<ChevronRight size={16}/></button></div>
+          <div className="panel-footer"><span className="subtle"><ShieldCheck size={15}/> Your words are your report of what was said</span><button className="primary" disabled={!transcript.trim()||!!busy||listening} onClick={()=>{if(transcriptReview?.purpose==='promise')setTranscriptReview(null);void parse();}}>{claims.length?'Update promises':'Find my promises'}<ChevronRight size={16}/></button></div>
         </article>
           {claims.length>0&&<article className="panel claims-panel"><div className="section-title"><h2 id="claim-review" tabIndex={-1}>Your promises</h2><span className="count">{claims.length}</span></div><p className="helper">Review each proposed value. Edit any that need a correction, then confirm the terms you want to compare.</p><div className="claim-list">{claims.map(c=><div className="claim" key={c.id}><label className="claim-select"><input type="checkbox" aria-label={`Include ${labels[c.category]||c.category} in confirmation`} checked={c.selected!==false} disabled={!!busy||listening} onChange={e=>toggleClaim(c.id,e.target.checked)}/></label><div className="claim-description"><span className="claim-label">{labels[c.category]||c.category}</span><small>{c.segment}{(c.revision||1)>1?` · corrected ${c.revision} times`:''}</small>{c.ambiguity_indicators?.length? <div className="claim-ambiguity" role="status"><strong>Needs your review.</strong> The audio may be unclear. Heard: “{c.source_reference?.raw_transcript||transcript}”{c.candidate_interpretation?.text?` · Possible meaning: ${c.candidate_interpretation.text}`:''}. Enter the value you meant before confirming.</div>:null}</div><input id={`claim-value-${c.id}`} aria-label={`Correct ${labels[c.category]||c.category}`} value={c.value??''} placeholder="Review value" disabled={!!busy||listening} onChange={e=>updateClaim(c.id,e.target.value)}/></div>)}</div><button className={`confirm-claims ${promisesConfirmed?'confirmed':''}`} onClick={()=>void confirmPromises()} disabled={!!busy||listening}><Check size={15}/>{promisesConfirmed?'Promises confirmed':'I confirm these reported promises'}</button></article>}
       </div>
@@ -798,7 +867,7 @@ function App(){
           </div>
         </article>;
       })}</div>
-      <div className="consent panel" id="understanding"><div className="consent-mark"><Volume2 size={20}/></div><div className="consent-body"><h3>What is understood</h3><p className="helper">Explain an important term in your own words.</p>{!question?<button className="text-button" onClick={()=>void ask()} disabled={!!busy||listening}>Start a quick understanding check <ChevronRight size={16}/></button>:<><p className="question" dir="auto" lang={/[\u0900-\u097f]/.test(question)?'hi':'en'}>{question}</p><div className="answer-row"><input id="understanding-answer" value={answer} onChange={e=>setAnswer(e.target.value)} placeholder="Tell us what you understand…" aria-label="Explain your understanding"/><button className="primary" onClick={()=>assess()} disabled={!answer.trim()||!!busy||listening}>Check my answer</button><button className="mic-small" aria-label="Speak answer" onClick={()=>void capture('answer')} disabled={!!busy}><Mic size={17}/></button></div>{understanding&&<div className="understanding" role="status">{understanding} <button onClick={()=>say(understanding)}>Listen</button></div>}</>}</div></div>
+      <div className="consent panel" id="understanding"><div className="consent-mark"><Volume2 size={20}/></div><div className="consent-body"><h3>What is understood</h3><p className="helper">Explain an important term in your own words.</p>{!question?<button className="text-button" onClick={()=>void ask()} disabled={!!busy||listening}>Start a quick understanding check <ChevronRight size={16}/></button>:<><p className="question" dir="auto" lang={/[\u0900-\u097f]/.test(question)?'hi':'en'}>{question}</p><div className="answer-row"><input id="understanding-answer" value={answer} onChange={e=>setAnswer(e.target.value)} placeholder="Tell us what you understand…" aria-label="Explain your understanding"/><button className="primary" onClick={()=>{if(transcriptReview?.purpose==='answer')setTranscriptReview(null);void assess();}} disabled={!answer.trim()||!!busy||listening}>Check my answer</button><button className="mic-small" aria-label="Speak answer" onClick={()=>void capture('answer')} disabled={!!busy}><Mic size={17}/></button></div>{understanding&&<div className="understanding" role="status">{understanding} <button onClick={()=>say(understanding)}>Listen</button></div>}</>}</div></div>
     </section>}
     {!findings.length&&<section className="consent panel" id="understanding">
       <div className="consent-mark"><Check size={22} aria-hidden="true"/></div>

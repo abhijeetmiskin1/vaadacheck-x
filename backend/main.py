@@ -41,7 +41,7 @@ from portable_evidence import DEFAULT_SECTIONS, Section, build_evidence_package
 from security_boundary import LoopbackBoundary
 from revision import (ClauseEvidence as RevisionEvidence, DocumentTerm,
                       ReportedClaim, RevisionCategory, compare_revisions, compare_term_to_claim)
-from voice import (MAX_AUDIO_UPLOAD, SUPPORTED_AUDIO_MEDIA_TYPES, model_status,
+from voice import (MAX_AUDIO_UPLOAD, SUPPORTED_AUDIO_MEDIA_TYPES, SpeechLanguage, model_status,
                    recording_format, transcribe_audio)
 
 APP_VERSION = os.getenv("VAADACHECK_APP_VERSION", "1.0.0-rc.3-voiceguide-2.1")
@@ -962,7 +962,7 @@ def voice_status() -> dict[str, Any]:
 
 
 @app.post("/api/voice/transcribe")
-async def transcribe(file: UploadFile = File(...)) -> dict[str, Any]:
+async def transcribe(file: UploadFile = File(...), language: SpeechLanguage = Form("auto")) -> dict[str, Any]:
     media_type = (file.content_type or "").split(";", 1)[0].strip().lower()
     if media_type not in SUPPORTED_AUDIO_MEDIA_TYPES:
         raise HTTPException(415, "Use a WebM, Ogg, WAV, MP4, MP3, or AAC audio recording.")
@@ -972,7 +972,7 @@ async def transcribe(file: UploadFile = File(...)) -> dict[str, Any]:
     if audio and recording_format(audio) != SUPPORTED_AUDIO_MEDIA_TYPES[media_type]:
         raise HTTPException(415, "The recording contents do not match the declared audio type.")
     try:
-        return await to_thread.run_sync(transcribe_audio, audio, limiter=speech_worker)
+        return await to_thread.run_sync(transcribe_audio, audio, language, limiter=speech_worker)
     except RuntimeError as exc:
         raise HTTPException(503, str(exc)) from exc
     except ValueError as exc:

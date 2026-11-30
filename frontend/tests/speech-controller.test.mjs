@@ -49,3 +49,114 @@ test('financial spoken text expands INR and percentages using Indian scales',()=
   assert.equal(formatFinancialSpeech('INR 100000 and 12.5%', 'en'),'one lakh rupees and twelve point five percent');
   assert.equal(formatFinancialSpeech('100000 rupees', 'hi'),'एक लाख रुपये');
 });
+
+test('replay starts a new utterance after completion, manual stop, and failure', () => {
+  const { controller, spoken, phases, cancels } = setup();
+  const context = { caseId: 'case', epoch: 3, messageId: 'reply', language: 'hi' };
+  const reply = 'प्रोसेसिंग फ़ीस तीन हज़ार रुपये है।';
+  const play = playbackId => controller.speak(reply, voice, { ...context, playbackId });
+
+  play('original');
+  spoken[0].onstart();
+  spoken[0].onend();
+  play('after-completion');
+  spoken[1].onstart();
+  controller.cancel();
+  play('after-stop');
+  spoken[1].onerror({ error: 'interrupted' });
+  spoken[1].onend();
+  spoken[2].onerror({ error: 'not-allowed' });
+  play('after-failure');
+  spoken[2].onstart();
+  spoken[3].onstart();
+  spoken[3].onend();
+
+  assert.deepEqual(spoken.map(item => item.text), Array(4).fill(reply));
+  assert.equal(cancels.length, 1);
+  assert.deepEqual(phases.map(({ phase, context }) => [phase, context.playbackId]), [
+    ['PLAYBACK_REQUESTED', 'original'], ['PLAYBACK_STARTED', 'original'], ['PLAYBACK_COMPLETED', 'original'],
+    ['PLAYBACK_REQUESTED', 'after-completion'], ['PLAYBACK_STARTED', 'after-completion'], ['PLAYBACK_CANCELLED', 'after-completion'],
+    ['PLAYBACK_REQUESTED', 'after-stop'], ['PLAYBACK_FAILED', 'after-stop'],
+    ['PLAYBACK_REQUESTED', 'after-failure'], ['PLAYBACK_STARTED', 'after-failure'], ['PLAYBACK_COMPLETED', 'after-failure'],
+  ]);
+});
+
+test('rapid replay neither cancels nor overlaps the current copy of a reply', () => {
+  const { controller, spoken, phases, cancels } = setup();
+  const context = { caseId: 'case', epoch: 0, messageId: 'latest', language: 'hi' };
+  controller.speak('latest reply', voice, { ...context, playbackId: '1' });
+  controller.speak('latest reply', voice, { ...context, playbackId: '2' });
+  spoken[0].onstart();
+  controller.speak('latest reply', voice, { ...context, playbackId: '3' });
+  spoken[0].onend();
+
+  assert.equal(spoken.length, 1);
+  assert.equal(cancels.length, 0);
+  assert.deepEqual(phases.map(item => item.phase), ['PLAYBACK_REQUESTED', 'PLAYBACK_STARTED', 'PLAYBACK_COMPLETED']);
+});
+
+test('end without start is a visible failure and allows a retry', () => {
+  const { controller, spoken, phases } = setup();
+  const context = { caseId: 'case', epoch: 0, messageId: 'latest' };
+  controller.speak('latest reply', voice, context);
+  spoken[0].onend();
+  assert.equal(phases.at(-1).phase, 'PLAYBACK_FAILED');
+  assert.match(phases.at(-1).detail, /without a start event/);
+
+  controller.speak('latest reply', voice, context);
+  spoken[1].onstart();
+  spoken[1].onend();
+  assert.equal(phases.at(-1).phase, 'PLAYBACK_COMPLETED');
+});
+
+test('native cancellation failure blocks a new utterance from overlapping until the queue resets', () => {
+  const spoken = [];
+  const phases = [];
+  let canCancel = false;
+  const controller = new SpeechOutputController({
+    speak: utterance => spoken.push(utterance),
+    cancel: () => { if (!canCancel) throw new Error('native cancel failed'); },
+    createUtterance: text => new Utterance(text),
+  }, result => phases.push(result));
+  const context = { caseId: 'case', epoch: 0, messageId: 'first' };
+  controller.speak('first', voice, context);
+  spoken[0].onstart();
+  controller.cancel();
+  controller.speak('second', voice, { ...context, messageId: 'second' });
+  assert.equal(spoken.length, 1);
+  assert.equal(phases.at(-1).phase, 'PLAYBACK_FAILED');
+  assert.match(phases.at(-1).detail, /native cancel failed/);
+
+  canCancel = true;
+  controller.speak('second', voice, { ...context, messageId: 'second' });
+  spoken[0].onend();
+  spoken[1].onstart();
+  spoken[1].onend();
+  assert.equal(phases.at(-1).phase, 'PLAYBACK_COMPLETED');
+  assert.equal(phases.at(-1).context.messageId, 'second');
+});
+
+test('native utterance creation failure is visible and leaves playback retryable', () => {
+  const spoken = [];
+  const phases = [];
+  let available = false;
+  const controller = new SpeechOutputController({
+    speak: utterance => spoken.push(utterance),
+    cancel: () => {},
+    createUtterance: text => {
+      if (!available) throw new Error('SpeechSynthesisUtterance unavailable');
+      return new Utterance(text);
+    },
+  }, result => phases.push(result));
+  const context = { caseId: 'case', epoch: 0, messageId: 'latest' };
+  controller.speak('latest reply', voice, context);
+  assert.deepEqual(phases.map(({ phase }) => phase), ['PLAYBACK_FAILED']);
+  assert.match(phases[0].detail, /Utterance unavailable/);
+  assert.equal(spoken.length, 0);
+
+  available = true;
+  controller.speak('latest reply', voice, context);
+  spoken[0].onstart();
+  spoken[0].onend();
+  assert.equal(phases.at(-1).phase, 'PLAYBACK_COMPLETED');
+});
