@@ -1,0 +1,778 @@
+{
+  "repayments": {
+    "baseline": {
+      "emi": "8884.88",
+      "total": "106618.55",
+      "schedule": {
+        "classification": "ESTIMATE",
+        "method": "fixed_rate_monthly_reducing_balance",
+        "rounding": "Round principal, the regular installment and monthly interest half up to the nearest paise. The last installment settles the remaining principal and that month's interest. Its rounding adjustment is limited to one paisa per scheduled installment in total.",
+        "inputs": {
+          "repayment_principal": {
+            "key": "repayment_principal",
+            "value": "100000",
+            "unit": "INR",
+            "condition": null,
+            "timing": null,
+            "collection_method": null,
+            "confidence": 1,
+            "evidence": {
+              "document_id": "e92f9e5d-f957-4fdc-b4d8-432050f9ee1d",
+              "document_hash": "a53d7d211b5e2467011399dd579962c81f88cdf56d5b828d33e53af96f99e4ba",
+              "page": 1,
+              "text": "Principal used to calculate installments: INR 100000.",
+              "method": "pdf_text",
+              "start_offset": null,
+              "end_offset": null
+            }
+          },
+          "repayment_structure": {
+            "key": "repayment_structure",
+            "value": "fixed_rate_monthly_reducing_balance",
+            "unit": null,
+            "condition": null,
+            "timing": null,
+            "collection_method": null,
+            "confidence": 1,
+            "evidence": {
+              "document_id": "e92f9e5d-f957-4fdc-b4d8-432050f9ee1d",
+              "document_hash": "a53d7d211b5e2467011399dd579962c81f88cdf56d5b828d33e53af96f99e4ba",
+              "page": 1,
+              "text": "Repayment schedule: fixed-rate, equal monthly reducing balance; starts month 1; no grace or balloon.",
+              "method": "pdf_text",
+              "start_offset": null,
+              "end_offset": null
+            }
+          },
+          "interest_rate": {
+            "key": "interest_rate",
+            "value": "12",
+            "unit": "percent",
+            "condition": null,
+            "timing": null,
+            "collection_method": null,
+            "confidence": 1,
+            "evidence": {
+              "document_id": "e92f9e5d-f957-4fdc-b4d8-432050f9ee1d",
+              "document_hash": "a53d7d211b5e2467011399dd579962c81f88cdf56d5b828d33e53af96f99e4ba",
+              "page": 1,
+              "text": "Nominal annual interest rate: 12%.",
+              "method": "pdf_text",
+              "start_offset": null,
+              "end_offset": null
+            }
+          },
+          "interest_rate_period": {
+            "key": "interest_rate_period",
+            "value": "annual_nominal",
+            "unit": null,
+            "condition": null,
+            "timing": null,
+            "collection_method": null,
+            "confidence": 1,
+            "evidence": {
+              "document_id": "e92f9e5d-f957-4fdc-b4d8-432050f9ee1d",
+              "document_hash": "a53d7d211b5e2467011399dd579962c81f88cdf56d5b828d33e53af96f99e4ba",
+              "page": 1,
+              "text": "Nominal annual interest rate: 12%.",
+              "method": "pdf_text",
+              "start_offset": null,
+              "end_offset": null
+            }
+          },
+          "repayment_duration": {
+            "key": "repayment_duration",
+            "value": "12",
+            "unit": "month",
+            "condition": null,
+            "timing": null,
+            "collection_method": null,
+            "confidence": 1,
+            "evidence": {
+              "document_id": "e92f9e5d-f957-4fdc-b4d8-432050f9ee1d",
+              "document_hash": "a53d7d211b5e2467011399dd579962c81f88cdf56d5b828d33e53af96f99e4ba",
+              "page": 1,
+              "text": "Repayment duration: 12 months.",
+              "method": "pdf_text",
+              "start_offset": null,
+              "end_offset": null
+            }
+          },
+          "installment_due_date_1": {
+            "key": "installment_due_date_1",
+            "value": "2027-01-15",
+            "unit": "date",
+            "condition": null,
+            "timing": null,
+            "collection_method": null,
+            "confidence": 1,
+            "evidence": {
+              "document_id": "e92f9e5d-f957-4fdc-b4d8-432050f9ee1d",
+              "document_hash": "a53d7d211b5e2467011399dd579962c81f88cdf56d5b828d33e53af96f99e4ba",
+              "page": 1,
+              "text": "Installment 1 due date: 2027-01-15.",
+              "method": "pdf_text",
+              "start_offset": null,
+              "end_offset": null
+            }
+          },
+          "installment_due_date_2": {
+            "key": "installment_due_date_2",
+            "value": "2027-02-15",
+            "unit": "date",
+            "condition": null,
+            "timing": null,
+            "collection_method": null,
+            "confidence": 1,
+            "evidence": {
+              "document_id": "e92f9e5d-f957-4fdc-b4d8-432050f9ee1d",
+              "document_hash": "a53d7d211b5e2467011399dd579962c81f88cdf56d5b828d33e53af96f99e4ba",
+              "page": 1,
+              "text": "Installment 2 due date: 2027-02-15.",
+              "method": "pdf_text",
+              "start_offset": null,
+              "end_offset": null
+            }
+          }
+        },
+        "total_amount": "106618.53",
+        "total_interest": "6618.53",
+        "installments": [
+          {
+            "number": 1,
+            "amount": "8884.88",
+            "principal": "7884.88",
+            "interest": "1000.00",
+            "outstanding_principal": "92115.12",
+            "due_date": "2027-01-15"
+          },
+          {
+            "number": 2,
+            "amount": "8884.88",
+            "principal": "7963.73",
+            "interest": "921.15",
+            "outstanding_principal": "84151.39",
+            "due_date": "2027-02-15"
+          },
+          {
+            "number": 3,
+            "amount": "8884.88",
+            "principal": "8043.37",
+            "interest": "841.51",
+            "outstanding_principal": "76108.02",
+            "due_date": null
+          },
+          {
+            "number": 4,
+            "amount": "8884.88",
+            "principal": "8123.80",
+            "interest": "761.08",
+            "outstanding_principal": "67984.22",
+            "due_date": null
+          },
+          {
+            "number": 5,
+            "amount": "8884.88",
+            "principal": "8205.04",
+            "interest": "679.84",
+            "outstanding_principal": "59779.18",
+            "due_date": null
+          },
+          {
+            "number": 6,
+            "amount": "8884.88",
+            "principal": "8287.09",
+            "interest": "597.79",
+            "outstanding_principal": "51492.09",
+            "due_date": null
+          },
+          {
+            "number": 7,
+            "amount": "8884.88",
+            "principal": "8369.96",
+            "interest": "514.92",
+            "outstanding_principal": "43122.13",
+            "due_date": null
+          },
+          {
+            "number": 8,
+            "amount": "8884.88",
+            "principal": "8453.66",
+            "interest": "431.22",
+            "outstanding_principal": "34668.47",
+            "due_date": null
+          },
+          {
+            "number": 9,
+            "amount": "8884.88",
+            "principal": "8538.20",
+            "interest": "346.68",
+            "outstanding_principal": "26130.27",
+            "due_date": null
+          },
+          {
+            "number": 10,
+            "amount": "8884.88",
+            "principal": "8623.58",
+            "interest": "261.30",
+            "outstanding_principal": "17506.69",
+            "due_date": null
+          },
+          {
+            "number": 11,
+            "amount": "8884.88",
+            "principal": "8709.81",
+            "interest": "175.07",
+            "outstanding_principal": "8796.88",
+            "due_date": null
+          },
+          {
+            "number": 12,
+            "amount": "8884.85",
+            "principal": "8796.88",
+            "interest": "87.97",
+            "outstanding_principal": "0.00",
+            "due_date": null
+          }
+        ]
+      }
+    },
+    "reconciliation": {
+      "records": [
+        {
+          "document_id": "9a5375f6-a621-49bf-ac2f-71665c1a4ff3",
+          "related_document_id": "e92f9e5d-f957-4fdc-b4d8-432050f9ee1d",
+          "installment_number": 1,
+          "amount": "8884.88",
+          "payment_date": "2027-01-15",
+          "reason": "The receipt amount matches the estimated installment amount.",
+          "evidence": {
+            "document_id": "9a5375f6-a621-49bf-ac2f-71665c1a4ff3",
+            "document_hash": "eba96c54b01ed0d27faca78c203d6e752cd75bf9fbddd7ebabdce954d0719a8b",
+            "document_version": 1,
+            "page": 1,
+            "text": "Payment amount: INR 8884.88.",
+            "method": "pdf_text",
+            "bbox": [
+              60.94599914550781,
+              151.10198974609375,
+              213.11996459960938,
+              161.343017578125
+            ],
+            "quality": 1
+          },
+          "provenance": {
+            "receipt_fields": {
+              "status": {
+                "document_id": "9a5375f6-a621-49bf-ac2f-71665c1a4ff3",
+                "document_hash": "eba96c54b01ed0d27faca78c203d6e752cd75bf9fbddd7ebabdce954d0719a8b",
+                "document_version": 1,
+                "page": 1,
+                "text": "Payment status: completed.",
+                "method": "pdf_text",
+                "bbox": [
+                  60.94599914550781,
+                  126.10198974609375,
+                  194.77198791503906,
+                  136.343017578125
+                ],
+                "quality": 1
+              },
+              "amount": {
+                "document_id": "9a5375f6-a621-49bf-ac2f-71665c1a4ff3",
+                "document_hash": "eba96c54b01ed0d27faca78c203d6e752cd75bf9fbddd7ebabdce954d0719a8b",
+                "document_version": 1,
+                "page": 1,
+                "text": "Payment amount: INR 8884.88.",
+                "method": "pdf_text",
+                "bbox": [
+                  60.94599914550781,
+                  151.10198974609375,
+                  213.11996459960938,
+                  161.343017578125
+                ],
+                "quality": 1
+              },
+              "installment_number": {
+                "document_id": "9a5375f6-a621-49bf-ac2f-71665c1a4ff3",
+                "document_hash": "eba96c54b01ed0d27faca78c203d6e752cd75bf9fbddd7ebabdce954d0719a8b",
+                "document_version": 1,
+                "page": 1,
+                "text": "Installment number: 1.",
+                "method": "pdf_text",
+                "bbox": [
+                  61.000999450683594,
+                  176.10198974609375,
+                  167.86599731445312,
+                  184.15399169921875
+                ],
+                "quality": 1
+              },
+              "payment_date": {
+                "document_id": "9a5375f6-a621-49bf-ac2f-71665c1a4ff3",
+                "document_hash": "eba96c54b01ed0d27faca78c203d6e752cd75bf9fbddd7ebabdce954d0719a8b",
+                "document_version": 1,
+                "page": 1,
+                "text": "Payment date: 2027-01-15.",
+                "method": "pdf_text",
+                "bbox": [
+                  60.94599914550781,
+                  201.10198974609375,
+                  192.34097290039062,
+                  211.343017578125
+                ],
+                "quality": 1
+              }
+            },
+            "conflicting_receipt_fields": {},
+            "agreement": {
+              "document_id": "e92f9e5d-f957-4fdc-b4d8-432050f9ee1d",
+              "document_hash": "a53d7d211b5e2467011399dd579962c81f88cdf56d5b828d33e53af96f99e4ba",
+              "document_version": 3
+            },
+            "schedule_classification": "ESTIMATE",
+            "schedule_method": "fixed_rate_monthly_reducing_balance",
+            "due_date_evidence": {
+              "document_id": "e92f9e5d-f957-4fdc-b4d8-432050f9ee1d",
+              "document_hash": "a53d7d211b5e2467011399dd579962c81f88cdf56d5b828d33e53af96f99e4ba",
+              "document_version": 3,
+              "page": 1,
+              "text": "Installment 1 due date: 2027-01-15.",
+              "method": "pdf_text",
+              "bbox": [
+                61.000999450683594,
+                351.10198974609375,
+                232.699951171875,
+                359.197998046875
+              ],
+              "quality": 1
+            },
+            "conflicting_document_ids": []
+          },
+          "status": "MATCHES",
+          "expected_amount": "8884.88",
+          "difference": "0.00",
+          "due_date": "2027-01-15",
+          "issue_id": null,
+          "agreement_evidence": {
+            "document_id": "e92f9e5d-f957-4fdc-b4d8-432050f9ee1d",
+            "document_hash": "a53d7d211b5e2467011399dd579962c81f88cdf56d5b828d33e53af96f99e4ba",
+            "document_version": 3,
+            "page": 1,
+            "text": "Repayment schedule: fixed-rate, equal monthly reducing balance; starts month 1; no grace or balloon.",
+            "method": "pdf_text",
+            "bbox": [
+              60.96799850463867,
+              325.99200439453125,
+              554.8900146484375,
+              336.40899658203125
+            ],
+            "quality": 1
+          }
+        },
+        {
+          "document_id": "12f7ba33-ff13-44dc-9664-851b7e17c3a5",
+          "related_document_id": "e92f9e5d-f957-4fdc-b4d8-432050f9ee1d",
+          "installment_number": 2,
+          "amount": "8500.00",
+          "payment_date": "2027-02-15",
+          "reason": "The receipt amount is below the estimated installment amount. The reason for the difference is unverified.",
+          "evidence": {
+            "document_id": "12f7ba33-ff13-44dc-9664-851b7e17c3a5",
+            "document_hash": "a50ce34425b630070e53db169f4d7d219c45caa7a6526d7ee732baf62cbd13af",
+            "document_version": 1,
+            "page": 1,
+            "text": "Payment amount: INR 8500.",
+            "method": "pdf_text",
+            "bbox": [
+              60.94599914550781,
+              151.10198974609375,
+              197.82997131347656,
+              161.343017578125
+            ],
+            "quality": 1
+          },
+          "provenance": {
+            "receipt_fields": {
+              "status": {
+                "document_id": "12f7ba33-ff13-44dc-9664-851b7e17c3a5",
+                "document_hash": "a50ce34425b630070e53db169f4d7d219c45caa7a6526d7ee732baf62cbd13af",
+                "document_version": 1,
+                "page": 1,
+                "text": "Payment status: completed.",
+                "method": "pdf_text",
+                "bbox": [
+                  60.94599914550781,
+                  126.10198974609375,
+                  194.77198791503906,
+                  136.343017578125
+                ],
+                "quality": 1
+              },
+              "amount": {
+                "document_id": "12f7ba33-ff13-44dc-9664-851b7e17c3a5",
+                "document_hash": "a50ce34425b630070e53db169f4d7d219c45caa7a6526d7ee732baf62cbd13af",
+                "document_version": 1,
+                "page": 1,
+                "text": "Payment amount: INR 8500.",
+                "method": "pdf_text",
+                "bbox": [
+                  60.94599914550781,
+                  151.10198974609375,
+                  197.82997131347656,
+                  161.343017578125
+                ],
+                "quality": 1
+              },
+              "installment_number": {
+                "document_id": "12f7ba33-ff13-44dc-9664-851b7e17c3a5",
+                "document_hash": "a50ce34425b630070e53db169f4d7d219c45caa7a6526d7ee732baf62cbd13af",
+                "document_version": 1,
+                "page": 1,
+                "text": "Installment number: 2.",
+                "method": "pdf_text",
+                "bbox": [
+                  61.000999450683594,
+                  176.10198974609375,
+                  167.86599731445312,
+                  184.15399169921875
+                ],
+                "quality": 1
+              },
+              "payment_date": {
+                "document_id": "12f7ba33-ff13-44dc-9664-851b7e17c3a5",
+                "document_hash": "a50ce34425b630070e53db169f4d7d219c45caa7a6526d7ee732baf62cbd13af",
+                "document_version": 1,
+                "page": 1,
+                "text": "Payment date: 2027-02-15.",
+                "method": "pdf_text",
+                "bbox": [
+                  60.94599914550781,
+                  201.10198974609375,
+                  192.34097290039062,
+                  211.343017578125
+                ],
+                "quality": 1
+              }
+            },
+            "conflicting_receipt_fields": {},
+            "agreement": {
+              "document_id": "e92f9e5d-f957-4fdc-b4d8-432050f9ee1d",
+              "document_hash": "a53d7d211b5e2467011399dd579962c81f88cdf56d5b828d33e53af96f99e4ba",
+              "document_version": 3
+            },
+            "schedule_classification": "ESTIMATE",
+            "schedule_method": "fixed_rate_monthly_reducing_balance",
+            "due_date_evidence": {
+              "document_id": "e92f9e5d-f957-4fdc-b4d8-432050f9ee1d",
+              "document_hash": "a53d7d211b5e2467011399dd579962c81f88cdf56d5b828d33e53af96f99e4ba",
+              "document_version": 3,
+              "page": 1,
+              "text": "Installment 2 due date: 2027-02-15.",
+              "method": "pdf_text",
+              "bbox": [
+                61.000999450683594,
+                376.10198974609375,
+                232.699951171875,
+                384.197998046875
+              ],
+              "quality": 1
+            },
+            "conflicting_document_ids": []
+          },
+          "status": "PARTIAL",
+          "expected_amount": "8884.88",
+          "difference": "-384.88",
+          "due_date": "2027-02-15",
+          "issue_id": "d8f43963-71fd-5fee-a6c1-1e606914960f",
+          "agreement_evidence": {
+            "document_id": "e92f9e5d-f957-4fdc-b4d8-432050f9ee1d",
+            "document_hash": "a53d7d211b5e2467011399dd579962c81f88cdf56d5b828d33e53af96f99e4ba",
+            "document_version": 3,
+            "page": 1,
+            "text": "Repayment schedule: fixed-rate, equal monthly reducing balance; starts month 1; no grace or balloon.",
+            "method": "pdf_text",
+            "bbox": [
+              60.96799850463867,
+              325.99200439453125,
+              554.8900146484375,
+              336.40899658203125
+            ],
+            "quality": 1
+          }
+        }
+      ],
+      "missing_evidence_count": 10
+    },
+    "duplicateReused": true,
+    "scenario": {
+      "emi": "4707.35",
+      "installments": 24
+    },
+    "baselineUnchanged": true
+  },
+  "voice": {
+    "transcript": "My agent said my loan amount is 100,000 rupees, the processing fee is zero, insurance is optional.",
+    "localPlaybackStarted": true,
+    "released": true,
+    "clipEndToProposalMs": 1885
+  },
+  "workflow": {
+    "v2_findings": [
+      {
+        "category": "principal",
+        "status": "MATCHED",
+        "document_value": "100000"
+      },
+      {
+        "category": "processing_fee",
+        "status": "MATCHED",
+        "document_value": "0"
+      },
+      {
+        "category": "insurance",
+        "status": "CONTRADICTED",
+        "document_value": "required"
+      },
+      {
+        "category": "administration_fee",
+        "status": "ADDITIONAL_TERM",
+        "document_value": "500"
+      }
+    ],
+    "deduction_teach_back": true,
+    "clarification_events": [
+      "generated",
+      "edited",
+      "shared",
+      "responded"
+    ],
+    "export": {
+      "bytes": 31573,
+      "modifiedBytesRejected": true,
+      "selectedSections": [
+        "claims",
+        "documents",
+        "findings",
+        "repayments",
+        "timeline"
+      ]
+    }
+  },
+  "viewport_widths": [
+    320,
+    390,
+    768,
+    1280,
+    1440
+  ],
+  "network": {
+    "negativeControlBlocked": true,
+    "externalApplicationRequests": 0,
+    "pageErrors": 0
+  },
+  "relay_timings": {
+    "costs": {
+      "samplesMs": [
+        13.68,
+        6.44,
+        7.98,
+        7.45,
+        7.18
+      ],
+      "medianMs": 7.45,
+      "maxMs": 13.68
+    },
+    "lifecycle": {
+      "samplesMs": [
+        13.26,
+        13.07,
+        12.42,
+        12.08,
+        11.77
+      ],
+      "medianMs": 12.42,
+      "maxMs": 13.26
+    },
+    "package": {
+      "samplesMs": [
+        11.19,
+        10.79,
+        9.97,
+        9.8,
+        10.12
+      ],
+      "medianMs": 10.12,
+      "maxMs": 11.19
+    },
+    "scenario": {
+      "samplesMs": [
+        6.05,
+        5.33,
+        4.96,
+        4.97,
+        5.21
+      ],
+      "medianMs": 5.21,
+      "maxMs": 6.05
+    }
+  },
+  "restart": {
+    "restarted": true,
+    "saved_lifecycle_identical": true,
+    "exact_export_bytes_unchanged": true,
+    "original_supporting_hashes_verified": 4,
+    "retained_repayments": 2,
+    "test_case_deleted": true
+  },
+  "profile": {
+    "before": {
+      "fixture_sha256": "a53d7d211b5e2467011399dd579962c81f88cdf56d5b828d33e53af96f99e4ba",
+      "measurements": {
+        "cost_calculation": {
+          "n": 25,
+          "median_ms": 3.073,
+          "max_ms": 3.258,
+          "samples_ms": [
+            3.048,
+            3.022,
+            3.017,
+            3.119,
+            2.978,
+            3.087,
+            3.138,
+            2.952,
+            2.985,
+            3.137,
+            3.032,
+            3.019,
+            3.184,
+            2.992,
+            3.026,
+            3.073,
+            3.197,
+            3.028,
+            3.097,
+            3.213,
+            3.065,
+            3.121,
+            3.258,
+            3.087,
+            3.103
+          ]
+        },
+        "scenario_processing_fee": {
+          "n": 25,
+          "median_ms": 3.047,
+          "max_ms": 3.598,
+          "samples_ms": [
+            3.051,
+            3.598,
+            3.002,
+            3.141,
+            3.088,
+            3.08,
+            3.03,
+            2.957,
+            3.047,
+            3.025,
+            2.985,
+            3.044,
+            3.201,
+            2.928,
+            3.061,
+            3.02,
+            3.105,
+            3.014,
+            3.027,
+            3.011,
+            2.985,
+            3.075,
+            3.103,
+            3.301,
+            3.052
+          ]
+        }
+      }
+    },
+    "after": {
+      "fixture_sha256": "a53d7d211b5e2467011399dd579962c81f88cdf56d5b828d33e53af96f99e4ba",
+      "measurements": {
+        "cost_calculation": {
+          "n": 25,
+          "median_ms": 3.138,
+          "max_ms": 3.339,
+          "samples_ms": [
+            3.164,
+            3.107,
+            3.339,
+            3.15,
+            3.106,
+            3.15,
+            3.216,
+            3.195,
+            3.111,
+            3.182,
+            3.07,
+            3.131,
+            3.201,
+            3.057,
+            3.126,
+            3.151,
+            3.025,
+            3.072,
+            3.282,
+            3.288,
+            3.215,
+            3.138,
+            3.099,
+            3.097,
+            3.095
+          ]
+        },
+        "scenario_processing_fee": {
+          "n": 25,
+          "median_ms": 3.207,
+          "max_ms": 3.38,
+          "samples_ms": [
+            3.283,
+            3.258,
+            3.294,
+            3.115,
+            3.175,
+            3.22,
+            3.069,
+            3.175,
+            3.191,
+            3.076,
+            3.164,
+            3.225,
+            3.108,
+            3.188,
+            3.246,
+            3.036,
+            3.132,
+            3.207,
+            3.121,
+            3.256,
+            3.306,
+            3.38,
+            3.283,
+            3.244,
+            3.233
+          ]
+        }
+      }
+    }
+  },
+  "bundle_bytes": {
+    "directive21": {
+      "raw": 328016,
+      "gzip": 98579
+    },
+    "directive22": {
+      "raw": 349733,
+      "gzip": 104331
+    }
+  }
+}

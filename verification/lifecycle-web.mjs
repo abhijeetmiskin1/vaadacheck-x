@@ -71,7 +71,7 @@ const turn = async text => {
   await input.fill(text);
   await input.press('Enter');
 };
-const fixture = type => `fixtures/fictional-lifecycle-${type}.pdf`;
+const fixture = type => `fixtures/fictional-${type.startsWith('repayment-') ? type : `lifecycle-${type}`}.pdf`;
 const capture = (name, where) => where.screenshot({ path: join(output, `${name}.png`) });
 const report = {};
 let savedCase;
@@ -132,7 +132,9 @@ try {
   await capture('unknown-costs-desktop', costPanel);
 
   const supporting = async (type, sourceType, relationship) => {
-    await page.getByText('Add a supporting document', { exact: true }).click();
+    if (!await page.locator('#add-supporting-document').evaluate(element => element.open)) {
+      await page.getByText('Add a supporting document', { exact: true }).click();
+    }
     await page.getByRole('combobox', { name: 'Source type', exact: true }).selectOption(sourceType);
     await page.getByRole('combobox', { name: 'Relationship to the agreement', exact: true }).selectOption(relationship);
     await page.getByLabel('Supporting file', { exact: true }).setInputFiles(fixture(type));
@@ -163,7 +165,7 @@ try {
 
   await page.getByText('Test a what-if scenario', { exact: true }).click();
   await page.getByLabel('Processing fee (₹)', { exact: true }).fill('2000');
-  await page.getByRole('combobox', { name: 'How the fee is collected', exact: true }).selectOption('deducted_from_disbursement');
+  await page.getByRole('combobox', { name: 'How the processing fee is collected', exact: true }).selectOption('deducted_from_disbursement');
   const scenarioResponse = responseFor(`/api${prefix}/scenarios`);
   await button('Calculate scenario').click();
   const hypothetical = await json(await scenarioResponse);
@@ -216,7 +218,71 @@ try {
   await turn('What should I ask my agent?');
   await visible(log.getByText(/clarify the Insurance term/i).last());
 
+  const [repaymentDocument, verifiedRepayment] = await upload('repayment-agreement');
+  assert.equal(repaymentDocument.parent_document_id, v2.id);
+  const currentCosts = await costs();
+  const schedule = currentCosts.repayment.schedule;
+  assert.equal(currentCosts.repayment.emi, '8884.88');
+  assert.equal(schedule.classification, 'ESTIMATE');
+  assert.equal(schedule.installments.length, 12);
+  assert.equal(schedule.installments[0].due_date, '2027-01-15');
+  assert.equal(schedule.installments[1].due_date, '2027-02-15');
+  assert.equal(schedule.installments[2].due_date, null);
+  assert.equal(Number(schedule.installments.at(-1).outstanding_principal), 0);
+  await turn('How much will I repay?');
+  await visible(log.getByText(/total repayment.*1,?06,?618|total repayment.*106618|total repayment.*lakh/i).last());
+
+  const matchedReceipt = await supporting('repayment-match', 'payment_receipt', 'records_event');
+  const partialReceipt = await supporting('repayment-partial', 'payment_receipt', 'records_event');
+  const duplicateReceipt = await supporting('repayment-partial', 'payment_receipt', 'records_event');
+  assert.equal(duplicateReceipt.duplicate, true);
+  assert.equal(duplicateReceipt.document.id, partialReceipt.document.id);
+  const afterPayments = await lifecycle();
+  const byInstallment = Object.fromEntries(afterPayments.repayments.records.map(record => [record.installment_number, record]));
+  assert.equal(byInstallment[1].status, 'MATCHES');
+  assert.equal(byInstallment[1].document_id, matchedReceipt.document.id);
+  assert.equal(byInstallment[2].status, 'PARTIAL');
+  assert.equal(Number(byInstallment[2].difference), -384.88);
+  assert.equal(byInstallment[2].expected_amount, '8884.88');
+  assert.equal(byInstallment[2].evidence.document_id, partialReceipt.document.id);
+  assert.ok(afterPayments.repayments.missing_evidence.length > 0);
+  await turn("Why was this month's payment different?");
+  await visible(log.getByText(/partial|receipt|repayment evidence/i).last());
+  const repayments = page.locator('#repayment-evidence');
+  await visible(repayments.getByText(/partial/i).first());
+  await capture('repayment-reconciliation-desktop', repayments);
+
+  const beforeScenario = await get(prefix);
+  await turn('What if I repay over two years?');
+  const tenure = page.getByLabel('Tenure (months)', { exact: true });
+  await tenure.fill('24');
+  const extendedScenario = responseFor(`/api${prefix}/scenarios`);
+  await button('Calculate scenario').click();
+  const alternative = (await json(await extendedScenario)).scenario;
+  assert.equal(alternative.repayment.schedule.installments.length, 24);
+  assert.equal(alternative.repayment.emi, '4707.35');
+  assert.ok(alternative.repayment.schedule.installments.every(installment => installment.due_date === null));
+  await capture('repayment-scenario-desktop', costPanel);
+  await button('Reset to agreement').click();
+  assert.equal(await tenure.inputValue(), '');
+  assert.deepEqual((await costs()).repayment, currentCosts.repayment);
+  assert.deepEqual(await claims(), confirmed);
+  const afterScenario = await get(prefix);
+  for (const section of ['claims', 'findings', 'understanding_checks', 'revisions', 'documents']) {
+    assert.deepEqual(afterScenario[section], beforeScenario[section]);
+  }
+  assert.equal(verifiedRepayment.findings.find(item => item.category === 'insurance').status, 'CONTRADICTED');
+  assert.deepEqual((await lifecycle()).repayments.records, afterPayments.repayments.records);
+  report.repayments = {
+    baseline: { emi: currentCosts.repayment.emi, total: currentCosts.repayment.value, schedule },
+    reconciliation: afterPayments.repayments, duplicateReused: true,
+    scenario: { emi: alternative.repayment.emi, installments: alternative.repayment.schedule.installments.length },
+    baselineUnchanged: true,
+  };
+
   await docPanel.getByText('Export case evidence', { exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Case timeline', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Repayment evidence', exact: true }).check();
   const packageDownload = page.waitForEvent('download');
   await button('Download evidence JSON').click();
   const downloaded = await readFile(await (await packageDownload).path());
@@ -226,10 +292,13 @@ try {
   assert.equal(hash(downloaded), await digest.inputValue());
   assert.notEqual(hash(Buffer.concat([downloaded, Buffer.from(' ')])), await digest.inputValue());
   const evidence = JSON.parse(downloaded);
-  assert.deepEqual(evidence.sections, ['claims', 'documents', 'findings']);
+  assert.deepEqual(evidence.sections, ['claims', 'documents', 'findings', 'repayments', 'timeline']);
   assert.equal(evidence.clarifications, undefined);
   assert.ok(evidence.documents.every(item => item.sha256 && !('filename' in item) && !('pages' in item)));
   assert.ok(evidence.findings.every(item => !item.evidence?.text));
+  assert.equal(evidence.repayments.records.length, 2);
+  assert.ok(evidence.repayments.records.every(record => !record.evidence?.text));
+  assert.ok(evidence.timeline.length >= 4);
   await writeFile(join(output, 'fictional-evidence-package.json'), downloaded);
   await writeFile(join(output, 'fictional-evidence-package.sha256'), (await digest.inputValue()) + '\n');
   report.workflow = { v1: { fee: fee.document_value, cost: firstCosts.net_disbursement },
@@ -237,7 +306,7 @@ try {
       cost: secondCosts.net_disbursement }, disclosureLinked: Boolean(disclosure), observedLinked: Boolean(observed),
     difference: gap, hypothetical: hypothetical.scenario, timelineEvents: timeline.timeline.map(item => item.kind),
     practicalTeachBack: true, clarificationEvents: clarification.events.map(item => item.kind),
-    evidencePackage: { bytes: downloaded.length, modifiedBytesRejected: true, defaultSections: evidence.sections } };
+    evidencePackage: { bytes: downloaded.length, modifiedBytesRejected: true, selectedSections: evidence.sections } };
 
   for (const width of [320, 390, 768, 1280, 1440]) {
     await page.setViewportSize({ width, height: 950 });

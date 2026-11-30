@@ -1,4 +1,102 @@
-# Directive 21 local financial lifecycle
+# VaadaCheck X local financial lifecycle
+
+## Directive 22 repayment checkpoint
+
+The experimental worktree is `vaadacheck-x-directive22` on
+`directive-22-repayment`, based on `cd1ac4d`. The [isolated repayment preview](http://127.0.0.1:49241/)
+uses API `060c594` and web `f4801e3`. The existing competition, Directive
+20 and Directive 21 previews were healthy at their recorded API revisions.
+Android remains paused at `9e4ac9e`.
+
+### Competition and owner acceptance
+
+**EXTERNAL** The owner confirmed the H1–H13 checks and recording are pending.
+The existing nine-page deck, 170-second script, and reviewed private source
+package remain the competition materials. Use the protected build and the
+existing script for a genuine English walkthrough. Check the exported file is
+at most 180 seconds. The previously checked participant brief said November 30
+at 11:59 p.m. without displaying a timezone. The publication hold applies.
+[Owner worksheet](final-human-acceptance.md) · [Demo script](../submission/demo-script.md) · [Submission details](../submission/metadata-draft.md)
+
+### Contracts and boundaries
+
+- `costs.repayment.schedule` is an estimate for a source-supported fixed-rate,
+  equal monthly reducing-balance convention. It contains payment, principal,
+  interest, remaining modeled principal, rounding and cited inputs. A date
+  appears only where an explicit source line names that installment and date.
+  The summary retains the unrounded-series estimate. The cent schedule rounds
+  interest half-up each period and adjusts the final installment to close at zero.
+- `POST /scenarios` adds installment principal, annual nominal rate, tenure,
+  administration fee and insurance cost assumptions. The response is stateless.
+  It has its own schedule and omits baseline dates. Original amounts, charges,
+  findings, understanding, and receipts remain available when the scenario resets.
+- A `payment_receipt` is a completed supporting record with case and agreement
+  version confirmation. The comparison requires an explicit installment ID and
+  amount. Exact duplicate bytes reuse the existing record. Competing sources
+  require review. Differences retain citations and the cause remains open.
+  The missing-evidence register describes payment status as unknown. No observed
+  principal balance is inferred from incomplete payment history.
+- The selectable export adds timeline and repayment sections. Receipt amounts,
+  IDs, document hashes, method and optional quotations remain separately scoped.
+  The existing verifier compares exact export bytes against a separately retained
+  digest. Raw agreements, receipt files and transaction identifiers stay out.
+
+The shared [repayment fixture](../fixtures/financial-repayments-v1.json) defines
+the source amounts, independent formula references and expected receipt outcomes
+for future Android parity. The original Directive 21 financial fixture remains.
+
+### Verified results
+
+- The source supports a 12-month ₹8,884.88 EMI estimate. The rounded schedule
+  totals ₹1,06,618.53 with zero modeled principal remaining. The unrounded-series
+  total is ₹1,06,618.55. Explicit due dates are cited for the first two rows.
+  The 24-month what-if estimates ₹4,707.35 and leaves the case unchanged.
+  Rounding-edge cases retain the formula estimate and withhold distorted
+  installment rows.
+- The first ₹8,884.88 receipt matched the estimated installment. The second
+  ₹8,500 receipt was ₹384.88 lower. Repeat bytes reused one receipt. Ten remaining
+  installments lack comparable receipts. Their payment status remains unknown.
+- The end-to-end browser check preserved V1 and V2 results, pause-to-finish,
+  explicit confirmation, cited clarification, selectable export and five
+  viewport widths. The selective JSON was 31,573 bytes. A modified copy failed
+  digest verification. The isolated API restart kept the saved schedule,
+  two reconciliations, clarification history, four file hashes and exact export
+  bytes. The synthetic case was deleted afterward.
+- 149 targeted backend tests passed with networking disabled. All 26 frontend
+  tests and the production build passed. The Docker bridge stayed internal and
+  isolated, with read-only roots, no published ports, dropped capabilities and
+  no new privileges. A direct API-container egress check returned network
+  unreachable. The browser reported zero external application requests and
+  blocked its deliberate control request. Host and speech-daemon network activity
+  were outside this test.
+- 25 same-fixture samples per image put median cost calculation at
+  3.073 → 3.138 ms and fee scenario recomputation at 3.047 → 3.207 ms. Five warm
+  relay samples gave medians of 7.45 ms for costs, 12.42 ms for lifecycle,
+  10.12 ms for export and 5.21 ms for a scenario. These samples describe the
+  tested workload. Fresh OCR and ASR benchmark comparisons were outside this run.
+
+[Repayment and offline evidence](repayment-verification.json)
+
+### Execution and remaining work
+
+`/root/repay22math` owned Decimal mathematics and independent reference tests.
+`/root/repay22evidence` owned payment evidence, case reuse and clarification
+dependencies, and independently found the rounded-schedule edge cases.
+`/root/repay22product` owned the coordinated frontend views and voice actions.
+All three ran concurrently before handoff. The lead integrated source clauses,
+API contracts, selective export, shared fixtures, deployment and acceptance.
+Source landed in `4e53694`, the rounding and citation review in `060c594`,
+and the browser-discovered consecutive upload fix in `f4801e3`.
+
+**DEFERRED** Flat, variable, irregular and fully dated arbitrary schedule
+interpretation, observed allocation and current principal balance, reminder
+delivery, bank connections, and advanced regulatory interpretation. Android
+implementation and distribution remain paused or subject to their existing gates.
+
+**BLOCKED** Managed Deep Scan, four inherited Debian findings, unresolved
+PyAV/FFmpeg redistribution obligations, and Android dependency clearance. The
+experimental candidate stays private. Competition publication and submission
+require applicable clearance and authorization.
 
 ## Checkpoints
 
