@@ -1106,6 +1106,17 @@ def _term_evidence(doc: dict[str, Any], term: DocumentTerm) -> dict[str, Any] | 
             "method": source.method, "bbox": box, "quality": term.confidence}
 
 
+_EXPLICITLY_UNSPECIFIED_RE = re.compile(
+    r"\b(?:not|never)\s+(?:been\s+)?(?:specified|disclosed|stated|mentioned|provided|included)\b|"
+    r"\bunspecified\b|(?:उल्लेख|निर्दिष्ट)\s+नहीं",
+    re.I,
+)
+
+
+def _is_explicitly_unspecified(text: str) -> bool:
+    return bool(_EXPLICITLY_UNSPECIFIED_RE.search(text))
+
+
 def _document_terms(doc: dict[str, Any]) -> list[DocumentTerm]:
     """Extract normalized financial concepts while retaining versioned evidence."""
     category_map = {
@@ -1150,9 +1161,17 @@ def _document_terms(doc: dict[str, Any]) -> list[DocumentTerm]:
                     if mention.negated and value == "optional":
                         value = "not_required"
                     unit = "condition"
+                # Ignore bare heading/label mentions with no value, obligation, timing,
+                # condition, or explicit non-disclosure statement.
+                if (mention.certainty == "insufficient" and value is None and not condition
+                        and not mention.timing and not mention.collection_method
+                        and not _is_explicitly_unspecified(line)):
+                    continue
                 evidence = RevisionEvidence(document_id=doc["id"], document_hash=doc["sha256"],
                     page=page["page"], text=line.strip(), method=page.get("method", "pdf_text"))
                 confidence = max(0.0, min(1.0, float(page.get("quality", 1.0))))
+                if mention.certainty == "conflicting":
+                    confidence *= 0.5
                 collection = mention.collection_method
                 if mention.concept in CHARGE_CONCEPTS and not condition and explicitly_paid_separately(line.strip()):
                     collection = "paid_separately"
@@ -1247,10 +1266,14 @@ def verify_claim(claim: dict[str, Any], doc: dict[str, Any],
             condition=claim.get("condition"), timing=claim.get("timing"),
             collection_method=claim.get("collection_method"), confirmed=claim.get("confirmed", True))
         conflicts = compare_term_to_claim(term, reported)
+        explicitly_unspecified = (term.value is None and not term.condition and term.evidence is not None
+                                  and _is_explicitly_unspecified(term.evidence.text))
         if conflicts is True:
             status = "CONTRADICTED"
         elif conflicts is False:
             status = "MATCHED"
+        elif explicitly_unspecified:
+            status = "NOT_FOUND"
         elif (term.condition or reported.condition) and term.confidence >= 0.75:
             status = "CONDITIONAL"
         else:
@@ -1258,6 +1281,7 @@ def verify_claim(claim: dict[str, Any], doc: dict[str, Any],
         explanation = {
             "MATCHED": "The extracted clause supports the reported promise.",
             "CONTRADICTED": "The extracted clause differs from the reported promise.",
+            "NOT_FOUND": "This agreement explicitly states that this term is not specified. Ask the lender to confirm it in writing.",
             "AMBIGUOUS": "The clause or its extraction needs a closer review before drawing a conclusion.",
             "CONDITIONAL": "The term depends on a condition. Ask the lender whether it applies to this agreement.",
         }[status]
@@ -1298,13 +1322,24 @@ def verify(payload: VerifyInput) -> dict[str, Any]:
         if term.key in claimed_categories or term.key not in CHARGE_CONCEPTS:
             continue
         confidence_clear = term.value is not None and term.confidence >= 0.75 and not term.condition
+        explicitly_unspecified = (term.value is None and not term.condition and not term.timing
+                                  and not term.collection_method and term.evidence is not None
+                                  and _is_explicitly_unspecified(term.evidence.text))
         conditions = list(dict.fromkeys(x for x in (term.condition, term.timing, term.collection_method) if x))
+        if confidence_clear:
+            extra_status = "ADDITIONAL_TERM"
+            extra_explanation = "This financial charge appears in the agreement but was not captured in the reported promises."
+        elif explicitly_unspecified:
+            extra_status = "NOT_FOUND"
+            extra_explanation = "This agreement explicitly states that this amount is not specified. Ask the lender for the written figure before agreeing."
+        else:
+            extra_status = "AMBIGUOUS"
+            extra_explanation = "A possible additional financial term could not be read confidently. Review its source text."
         findings.append({"finding_id": str(uuid.uuid4()), "claim_id": None, "term_category": term.key,
-            "category": term.key, "status": "ADDITIONAL_TERM" if confidence_clear else "AMBIGUOUS",
+            "category": term.key, "status": extra_status,
             "promised_value": None, "document_value": str(term.value) if term.value is not None else None,
             "unit": term.unit, "document_unit": term.unit, "evidence": _term_evidence(doc, term), "conditions": conditions,
-            "explanation": ("This financial charge appears in the agreement but was not captured in the reported promises."
-                if confidence_clear else "A possible additional financial term could not be read confidently. Review its source text.")})
+            "explanation": extra_explanation})
     case_after = _get_case(case_id)
     current_snapshot = {item.claim_id: item for item in _claims_for_case(case_id) if item.confirmed}
     if case_after is None or case_after.active_document_id != payload.document_id or claim_snapshot != current_snapshot:

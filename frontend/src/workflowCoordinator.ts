@@ -383,21 +383,45 @@ export function buildSpokenVerificationSummary(
       : 'Comparison finished, but no comparable terms were found.';
   }
   const b = summarizeFindingsBreakdown(findings);
+  const notSpecified = b.uncertainOrMissing.filter(f => f.status === 'NOT_FOUND');
+  const needsReview = b.uncertainOrMissing.filter(f => f.status !== 'NOT_FOUND');
   const parts: string[] = [];
 
   if (lang === 'hi') {
     const counts: string[] = [];
-    if (b.matched.length) counts.push(`${b.matched.length} शर्तें मिलती हैं`);
     if (b.contradicted.length) counts.push(`${b.contradicted.length} में अंतर है`);
     if (b.additional.length) counts.push(`${b.additional.length} अतिरिक्त शर्त मिली`);
-    if (b.uncertainOrMissing.length) counts.push(`${b.uncertainOrMissing.length} की जानकारी अधूरी या जाँच योग्य है`);
+    if (notSpecified.length) counts.push(`${notSpecified.length} शर्त दस्तावेज़ में दर्ज नहीं है`);
+    if (needsReview.length) counts.push(`${needsReview.length} जाँच योग्य है`);
+    if (b.matched.length) counts.push(`${b.matched.length} शर्तें मिलती हैं`);
     parts.push(`तुलना पूरी हुई: ${counts.join(', ')}।`);
-    for (const f of b.contradicted.slice(0, 3)) {
+    for (const f of b.contradicted.slice(0, 6)) {
       const term = labelFor(f.category, 'hi');
       const rep = spokenValue(f.promised_value, f.category, f.unit, 'hi');
       const docVal = spokenValue(f.document_value, f.category, f.document_unit ?? f.unit, 'hi');
       const page = f.evidence ? ` (पेज ${f.evidence.page})` : '';
       parts.push(`${term} में अंतर है: आपने ${rep} बताया, जबकि दस्तावेज़ में ${docVal}${page}।`);
+    }
+    if (b.contradicted.length > 6) {
+      parts.push(`${b.contradicted.length - 6} और शर्तों में अंतर है।`);
+    }
+    for (const f of b.additional.slice(0, 4)) {
+      const term = labelFor(f.category, 'hi');
+      const docVal = spokenValue(f.document_value, f.category, f.document_unit ?? f.unit, 'hi');
+      const page = f.evidence ? ` (पेज ${f.evidence.page})` : '';
+      parts.push(`अतिरिक्त शर्त: ${term} ${docVal}${page}।`);
+    }
+    if (notSpecified.length) {
+      const names = joinNatural(notSpecified.map(f => labelFor(f.category, 'hi')), 'hi');
+      parts.push(`दस्तावेज़ में दर्ज नहीं है: ${names}।`);
+    }
+    if (needsReview.length) {
+      const names = joinNatural(needsReview.map(f => labelFor(f.category, 'hi')), 'hi');
+      parts.push(`जाँच योग्य शर्तें: ${names}।`);
+    }
+    if (b.matched.length) {
+      const matchedNames = joinNatural(b.matched.map(f => labelFor(f.category, 'hi')), 'hi');
+      parts.push(`मिलती शर्तें: ${matchedNames}।`);
     }
     if (b.contradicted.length || b.additional.length || b.uncertainOrMissing.length) {
       parts.push('आप किसी शर्त को समझाने, प्रमाण पेज दिखाने, समझ जाँचने या स्पष्टीकरण तैयार करने के लिए कह सकते हैं।');
@@ -406,13 +430,14 @@ export function buildSpokenVerificationSummary(
   }
 
   const countParts: string[] = [];
-  if (b.matched.length) countParts.push(`${b.matched.length} ${b.matched.length === 1 ? 'term matches' : 'terms match'}`);
   if (b.contradicted.length) countParts.push(`${b.contradicted.length} ${b.contradicted.length === 1 ? 'contradiction' : 'contradictions'}`);
   if (b.additional.length) countParts.push(`${b.additional.length} additional ${b.additional.length === 1 ? 'charge' : 'charges'}`);
-  if (b.uncertainOrMissing.length) countParts.push(`${b.uncertainOrMissing.length} ${b.uncertainOrMissing.length === 1 ? 'term needs review or is missing' : 'terms need review or are missing'}`);
+  if (notSpecified.length) countParts.push(`${notSpecified.length} ${notSpecified.length === 1 ? 'term not specified' : 'terms not specified'}`);
+  if (needsReview.length) countParts.push(`${needsReview.length} ${needsReview.length === 1 ? 'term needs review' : 'terms need review'}`);
+  if (b.matched.length) countParts.push(`${b.matched.length} ${b.matched.length === 1 ? 'term matches' : 'terms match'}`);
   parts.push(`Comparison complete: ${joinNatural(countParts, 'en')}.`);
 
-  for (const f of b.contradicted.slice(0, 3)) {
+  for (const f of b.contradicted.slice(0, 6)) {
     const term = labelFor(f.category, 'en');
     const rep = spokenValue(f.promised_value, f.category, f.unit, 'en');
     const docVal = spokenValue(f.document_value, f.category, f.document_unit ?? f.unit, 'en');
@@ -423,15 +448,26 @@ export function buildSpokenVerificationSummary(
       parts.push(`For ${term}, you reported ${rep}, while the agreement says ${docVal}${page}.`);
     }
   }
-  for (const f of b.additional.slice(0, 2)) {
+  if (b.contradicted.length > 6) {
+    parts.push(`${b.contradicted.length - 6} more terms also differ from what you reported.`);
+  }
+  for (const f of b.additional.slice(0, 4)) {
     const term = labelFor(f.category, 'en');
     const docVal = spokenValue(f.document_value, f.category, f.document_unit ?? f.unit, 'en');
     const page = f.evidence ? ` on page ${f.evidence.page}` : '';
     parts.push(`An additional ${term} of ${docVal} appears${page}.`);
   }
-  if (b.uncertainOrMissing.length) {
-    const missingNames = joinNatural(b.uncertainOrMissing.map(f => labelFor(f.category, 'en')), 'en');
-    parts.push(`Missing or unclear in the agreement: ${missingNames}.`);
+  if (notSpecified.length) {
+    const names = joinNatural(notSpecified.map(f => labelFor(f.category, 'en')), 'en');
+    parts.push(`Not specified in the agreement: ${names}.`);
+  }
+  if (needsReview.length) {
+    const names = joinNatural(needsReview.map(f => labelFor(f.category, 'en')), 'en');
+    parts.push(`Needs closer review: ${names}.`);
+  }
+  if (b.matched.length) {
+    const matchedNames = joinNatural(b.matched.map(f => labelFor(f.category, 'en')), 'en');
+    parts.push(`Matching terms: ${matchedNames}.`);
   }
   if (b.contradicted.length || b.additional.length || b.uncertainOrMissing.length) {
     parts.push('Would you like me to explain the first issue, show the evidence page, check your understanding, or prepare a clarification?');

@@ -72,11 +72,13 @@ test('dynamic spoken verification summary accurately reflects matches, contradic
   assert.equal(breakdown.uncertainOrMissing.length, 1);
 
   const summary = buildSpokenVerificationSummary(mixedFindings, 'en');
-  assert.match(summary, /1 term matches, 2 contradictions and 1 term needs review or is missing/i);
+  assert.match(summary, /2 contradictions, 1 term not specified and 1 term matches/i);
   assert.match(summary, /₹4,500 on page 1/);
   assert.match(summary, /insurance.*mandatory on page 2/i);
-  assert.match(summary, /Missing or unclear.*interest rate/i);
+  assert.match(summary, /Not specified in the agreement: interest rate/i);
+  assert.match(summary, /Matching terms: loan amount/i);
   assert.match(summary, /explain the first issue.*evidence page.*understanding.*clarification/i);
+  assert.doesNotMatch(summary, /\b(MATCHED|CONTRADICTED|AMBIGUOUS|NOT_FOUND|ADDITIONAL_TERM|CONDITIONAL)\b/);
 
   // Scenario I: Document with no contradictions
   const cleanSummary = buildSpokenVerificationSummary([mixedFindings[0]], 'en');

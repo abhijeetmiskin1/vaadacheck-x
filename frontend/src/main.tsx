@@ -937,7 +937,7 @@ function App(){
             <div className="values">
               <span><small>You reported</small><b>{displayTerm(f.promised_value,f.unit,'Not reported')}</b></span>
               <ChevronRight size={16} aria-hidden="true"/>
-              <span><small>Agreement says</small><b>{displayTerm(f.document_value,f.document_unit??f.unit,'Not clearly stated')}</b></span>
+              <span><small>Agreement says</small><b>{displayTerm(f.document_value,f.document_unit??f.unit,f.status==='NOT_FOUND'?'Not specified':'Not clearly stated')}</b></span>
             </div>
             {f.evidence&&<blockquote><div><FileText size={14} aria-hidden="true"/> Page {f.evidence.page}</div><p>“{f.evidence.text}”</p></blockquote>}
             <div className="finding-actions">
@@ -1017,7 +1017,7 @@ function App(){
             <div className="values">
               <span><small>You were told</small><b>{displayTerm(f.promised_value,f.unit,'Not captured')}</b></span>
               <ChevronRight size={16} aria-hidden="true"/>
-              <span><small>Agreement says</small><b>{displayTerm(f.document_value,f.document_unit??f.unit,'Could not read a value')}</b></span>
+              <span><small>Agreement says</small><b>{displayTerm(f.document_value,f.document_unit??f.unit,f.status==='NOT_FOUND'?'Not specified':'Could not read a value')}</b></span>
             </div>
             {f.evidence&&<blockquote>
               <div><FileText size={14} aria-hidden="true"/> Page {f.evidence.page} · {f.evidence.method==='ocr'?'local OCR':'PDF text'} evidence</div><p>“{f.evidence.text}”</p>

@@ -218,12 +218,26 @@ def _parse_words(tokens: list[str], start: int = 0) -> tuple[Decimal, int] | Non
     current = Decimal(0)
     consumed = 0
     saw_number = False
-    for token in tokens[start: start + 8]:
-        word = token.casefold()
+    idx = start
+    limit = min(len(tokens), start + 10)
+    while idx < limit:
+        word = tokens[idx].casefold()
         if word in {"and", "aur"}:
             if not saw_number:
                 break
+            if (idx + 2 < limit and tokens[idx + 1].casefold() == "a"
+                    and tokens[idx + 2].casefold() == "half"):
+                current += Decimal("0.5")
+                consumed += 3
+                idx += 3
+                continue
+            if idx + 1 < limit and tokens[idx + 1].casefold() == "half":
+                current += Decimal("0.5")
+                consumed += 2
+                idx += 2
+                continue
             consumed += 1
+            idx += 1
             continue
         if word in _SMALL:
             number = Decimal(_SMALL[word])
@@ -236,6 +250,7 @@ def _parse_words(tokens: list[str], start: int = 0) -> tuple[Decimal, int] | Non
                 current += number
             saw_number = True
             consumed += 1
+            idx += 1
             continue
         if word in _SCALES:
             scale = Decimal(_SCALES[word])
@@ -246,6 +261,7 @@ def _parse_words(tokens: list[str], start: int = 0) -> tuple[Decimal, int] | Non
                 current = Decimal(0)
             saw_number = True
             consumed += 1
+            idx += 1
             continue
         break
     if saw_number:
@@ -256,8 +272,12 @@ def _parse_words(tokens: list[str], start: int = 0) -> tuple[Decimal, int] | Non
 def normalize_number(text: str) -> Decimal | None:
     """Parse a supported standalone number phrase exactly, else abstain."""
     raw = unicodedata.normalize("NFC", _ascii_digits(text)).strip().casefold().rstrip(".!?।॥").rstrip()
+    raw = re.sub(r"/-$", "", raw).strip()
+    raw = re.sub(r"\s*(?:\bonly\b|मात्र|केवल)\s*$", "", raw)
     raw = re.sub(r"^(?:inr|rs\.?|rupees?|rupe\b|rupaye?|₹|रुपये?|रु\.?|रूपये?)\s*", "", raw)
     raw = re.sub(r"\s*(?:inr|rs\.?|rupees?|\brupe|rupaye?|₹|रुपये?|रु\.?|रूपये?)$", "", raw)
+    raw = re.sub(r"\s*(?:\bonly\b|मात्र|केवल)\s*$", "", raw)
+    raw = re.sub(r"/-$", "", raw).strip()
     raw = raw.replace("₹", "").strip()
     raw = re.sub(r"\s+", " ", raw)
     if not raw:
@@ -555,12 +575,80 @@ _PRINCIPAL_VALUE_START = re.compile(
 _DURATION_UNIT_START = re.compile(rf"(?:{'|'.join(_DURATION_UNITS)})(?![{_WORD_CHARS}])", re.I)
 
 
+_CLAUSE_NUMBER_PREFIX = re.compile(
+    r"^\s*(?:"
+    r"(?:clause|section|article|item|point|part|schedule|annexure?|para(?:graph)?|sub-?clause)\s+"
+    r"(?:no\.?\s*)?\d+(?:\.\d+)*\s*[:.)\-]?\s*"
+    r"|\(\s*(?:\d+(?:\.\d+)*|[a-z]|[ivxlcdm]+)\s*\)\s*[:.\-]?\s*"
+    r"|\d+(?:\.\d+)*\s*[.)]\s+"
+    r"|\d+\.\d+\.\d+\s+"
+    r")",
+    re.I,
+)
+_INLINE_CLAUSE_NUMBER_SUFFIX = re.compile(
+    r"(?:^|[.!?;]\s+)(?:"
+    r"(?:clause|section|article|item|point|part|schedule|annexure?|para(?:graph)?|sub-?clause)\s+"
+    r"(?:no\.?\s*)?\d+(?:\.\d+)*\s*[:.)\-]?\s*"
+    r"|\(\s*(?:\d+(?:\.\d+)*|[a-z]|[ivxlcdm]+)\s*\)\s*[:.\-]?\s*"
+    r"|\d+(?:\.\d+)*\s*[.)]\s+"
+    r")$",
+    re.I,
+)
+_PAREN_AFTER_AMOUNT = re.compile(
+    r"^\s*(?:(?:inr|rs\.?|rupees?|rupaye?|only|%|percent(?:age)?|per\s+cent)\s*)*\(\s*([^()]{1,90})\s*\)",
+    re.I,
+)
+
+
+def _strip_clause_numbering(before: str, at_clause_start: bool, concept: Concept) -> str:
+    cleaned = before
+    if at_clause_start:
+        while True:
+            updated = _CLAUSE_NUMBER_PREFIX.sub("", cleaned, count=1)
+            if updated == cleaned:
+                break
+            cleaned = updated
+        if (concept not in {Concept.INTEREST_RATE, Concept.APR, Concept.REPAYMENT_DURATION}
+                and re.fullmatch(r"\s*\d+\.\d+\s*", cleaned)):
+            return ""
+    return _INLINE_CLAUSE_NUMBER_SUFFIX.sub("", cleaned)
+
+
+def _check_parenthetical_amount(region: str, amount: ParsedQuantity,
+                                concept: Concept) -> tuple[ParsedQuantity | None, str | None]:
+    for match in _quantity_matches(region, amount):
+        tail = region[match.end():match.end() + 120]
+        paren = _PAREN_AFTER_AMOUNT.match(tail)
+        if not paren:
+            continue
+        inner = paren.group(1).strip()
+        if not inner:
+            continue
+        if amount.unit == "percent":
+            parsed = normalize_percentage(inner)
+        elif concept == Concept.REPAYMENT_DURATION:
+            parsed = normalize_duration(inner)
+        else:
+            val = normalize_number(inner)
+            parsed = ParsedQuantity(val, "INR", inner) if val is not None else None
+        if parsed is None:
+            continue
+        if parsed.unit == amount.unit and parsed.value == amount.value:
+            return amount, None
+        return None, "Conflicting written values appear in the same clause; confirm which amount applies."
+    return amount, None
+
+
 def _extract_quantity(clause: str, start: int, end: int, concept: Concept, *,
                       allow_before: bool = True) -> ParsedQuantity | None:
+    if concept == Concept.INSURANCE_OBLIGATION:
+        return None
     # Prefer immediate post-term quantity, then a short pre-term phrase. Do not
     # scan the whole utterance: unrelated amounts must not be attached by proximity.
     after = clause[end:min(len(clause), end + 55)]
-    before = clause[max(0, start - 36):start] if allow_before else ""
+    before_start = max(0, start - 36)
+    before = (_strip_clause_numbering(clause[before_start:start], before_start == 0, concept)
+              if allow_before else "")
     condition = _CONDITION.search(after)
     if condition:
         after = after[:condition.start()]
@@ -841,6 +929,11 @@ def interpret_financial_text(text: str, default_speaker: str = "citizen_reported
                         and not detect_concepts(replacement) and not _amount_is_rejected(replacement, revised)):
                     amount = revised
                     applied_correction = True
+            parenthetical_conflict = None
+            if amount is not None:
+                amount, parenthetical_conflict = _check_parenthetical_amount(region, amount, concept)
+                if parenthetical_conflict:
+                    condition = parenthetical_conflict
             rejected_amount = bool(amount and not applied_correction and _amount_is_rejected(region, amount))
             rejected_value = amount.value if amount and rejected_amount else None
             if rejected_amount:
@@ -908,12 +1001,14 @@ def interpret_financial_text(text: str, default_speaker: str = "citizen_reported
                 r"\b(?:no|zero|nil|waived|waive\s+hog[ai]|nahi|nahin|not applicable)\b|(?:नहीं|माफ|शून्य|मुक्त)",
                 contextual, re.I))
             disclosure_missing = bool(re.search(
-                r"\b(?:not|nothing|never)\s+(?:been\s+)?(?:disclosed|stated|discussed|shared|quoted|mentioned)|"
-                r"\b(?:nahi|nahin)\s+(?:batay[aei]|bol[aei]|kah[aei])\b|नहीं\s+(?:बताया|बताए|कहा)", contextual, re.I))
+                r"\b(?:not|nothing|never)\s+(?:been\s+)?(?:disclosed|stated|discussed|shared|quoted|mentioned|specified)|"
+                r"\bunspecified\b|"
+                r"\b(?:nahi|nahin)\s+(?:batay[aei]|bol[aei]|kah[aei])\b|नहीं\s+(?:बताया|बताए|कहा)|"
+                r"(?:उल्लेख|निर्दिष्ट)\s+नहीं", contextual, re.I))
             upfront_only = timing == "not_upfront"
             if is_charge:
                 if (absence and not _DENIED_WAIVER.search(contextual) and not disclosure_missing and not upfront_only
-                        and not rejected_amount and not negated_deduction and (value is None or value == 0)):
+                        and not rejected_amount and not negated_deduction and not parenthetical_conflict and (value is None or value == 0)):
                     obligation, negated = "absent", True
                     if value is None:
                         value = Decimal(0)
@@ -933,7 +1028,7 @@ def interpret_financial_text(text: str, default_speaker: str = "citizen_reported
             if is_charge and collection and obligation == "unknown":
                 obligation = "mandatory"
             has_relevant = value is not None or obligation != "unknown" or timing or (condition and not _DENIED_WAIVER.search(contextual))
-            certainty = "explicit" if has_relevant else "insufficient"
+            certainty = "conflicting" if parenthetical_conflict else ("explicit" if has_relevant else "insufficient")
             mentions.append(FinancialMention(
                 concept=concept, raw_text=text[span_start:span_end], start=span_start, end=span_end,
                 source=clause.strip(), speaker=speaker, value=value, unit=unit,
