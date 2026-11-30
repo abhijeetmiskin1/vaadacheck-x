@@ -73,6 +73,7 @@ export type VoiceIntent =
   | 'affirm'
   | 'deny'
   | 'correction'
+  | 'agreement_help'
   | 'choose_camera'
   | 'choose_upload'
   | 'explain'
@@ -315,6 +316,8 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
   }
   if (has(t, ['selected', 'this finding', 'चुना हुआ', 'यह वाला', 'ye wala', 'selected term']))
     return { intent: 'navigate_selected', action: { type: 'navigate_selected_finding' } };
+  const agreementHelp = /^(?:(?:hello|hi|hey) )?(?:(?:i (?:need|want) (?:a )?help (?:with|checking|reviewing|understanding)|(?:can|could|would) you (?:please )?help me (?:with|(?:to )?(?:check|review|understand))|(?:please )?(?:check|review)) (?:my |this |the )?(?:loan )?agreement)(?: please)?$/u;
+  if (agreementHelp.test(t)) return { intent: 'agreement_help', action: { type: 'no_action' } };
   if (context.question && !context.pendingConfirmation)
     return { intent: 'teach_back_answer', action: { type: 'answer_teach_back' } };
   if (has(t, ['review my promises', 'review the promises', 'review promises', 'summarize my promises', 'show what i reported', 'promises dikhao']))
@@ -365,6 +368,13 @@ function groundedResponse(intent: VoiceIntent, action: VoiceAction, stage: Voice
     case 'correction': return (action as Extract<VoiceAction, { type: 'edit_claim' }>).category
       ? `You can correct the ${(action as Extract<VoiceAction, { type: 'edit_claim' }>).category} value. The case will change only after you review and save it.`
       : 'Which reported term should be corrected?';
+    case 'agreement_help':
+      if (!context.document) return 'I can help you check your loan agreement. Tap “Choose agreement file” for a PDF or “Take agreement photos” for paper.';
+      if (context.findings.length) return 'I’ve compared this agreement with your reported promises. Which term would you like help with, such as the processing fee or insurance?';
+      if (!context.claims.length) return 'Your agreement is ready. Tell me what your lender promised so I can compare it with the written terms.';
+      return context.promisesConfirmed
+        ? 'Your agreement is ready. Tap “Compare promises with agreement” to check the written terms.'
+        : 'Your agreement is ready. Review and confirm your reported promises so I can compare them.';
     case 'choose_camera': return 'You chose the camera option. The app can offer its available document capture controls; no camera permission has been granted.';
     case 'choose_upload': return 'Choose the agreement file to upload when you’re ready.';
     case 'explain': {

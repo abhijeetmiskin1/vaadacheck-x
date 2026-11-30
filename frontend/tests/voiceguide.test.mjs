@@ -179,3 +179,15 @@ test('repayment replies use current agreement receipt evidence and leave unobser
   assert.equal(clarification.target, 'repayment-issue-receipt-issue');
   assert.match(clarification.text, /Draft a clarification question/);
 });
+
+test('plain loan agreement help offers safe next steps', () => {
+  const phrase = 'Hello, I need help with my loan agreement.';
+  for (const text of [phrase, 'Can you help me to check my loan agreement?']) {
+    const result = guideVoice(text, empty);
+    assert.equal(result.intent, 'agreement_help');
+    assert.equal(result.action.type, 'no_action');
+    assert.match(result.response, /Choose agreement file.*Take agreement photos/);
+  }
+  assert.match(guideVoice(phrase, compared).response, /Which term/);
+  assert.equal(guideVoice('Can you approve my loan agreement?', empty).intent, 'unsupported');
+});
