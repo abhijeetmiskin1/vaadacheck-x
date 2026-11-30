@@ -44,9 +44,20 @@ function termLabel(category:string,language:'hi'|'en'){
 }
 function displayVoiceValue(value:string|null,category:string,unit:string,language:'hi'|'en'){
   if(value===null)return language==='hi'?'जाँच बाकी है':'needs review';
-  if(language==='hi'&&category==='insurance')return ({optional:'वैकल्पिक',required:'ज़रूरी',not_required:'ज़रूरी नहीं',absent:'नहीं है'} as Record<string,string>)[value]||value;
+  if(category==='insurance'){
+    if(language==='hi')return ({optional:'वैकल्पिक है',required:'अनिवार्य है',not_required:'अनिवार्य नहीं है',absent:'नहीं है'} as Record<string,string>)[value]||value;
+    return ({optional:'is optional',required:'is compulsory',not_required:'is not required',absent:'is not included'} as Record<string,string>)[value]||value;
+  }
+  if(value==='0'&&unit==='INR')return language==='hi'?'शून्य रुपये':'zero rupees';
   if(!/^\d+(?:\.\d+)?$/.test(value))return value;
-  return value+(unit==='INR'?' INR':unit==='percent'?'%':'');
+  return unit==='INR'?(language==='hi'?`${value} रुपये`:`₹${amountFormat.format(BigInt(value.split('.')[0]))}${value.includes('.')?'.'+value.split('.')[1]:''}`):unit==='percent'?`${value}%`:value;
+}
+function naturalClaimPhrase(claim:Claim,language:'hi'|'en'){
+  const label=termLabel(claim.category,language);
+  const val=displayVoiceValue(claim.value,claim.category,claim.unit,language);
+  if(language==='hi')return claim.category==='insurance'?`${label} ${val}`:`${label} ${val} है`;
+  if(claim.category==='insurance')return `${label.toLowerCase()} ${val}`;
+  return `the ${label.toLowerCase()} is ${val}`;
 }
 function describeFinding(f:Finding,language:'hi'|'en'){
   if(language==='en')return `${termLabel(f.category,language)}: ${f.explanation}${f.evidence?` Page ${f.evidence.page} says: ${f.evidence.text}`:''}`;
@@ -227,11 +238,13 @@ function App(){
             const unsupported=reasons.includes('unsupported_language');
             const sigWarnings:string[]=Array.isArray(data.audio_diagnostics?.warnings)?data.audio_diagnostics.warnings:[];
             const micHint=sigWarnings.includes('input_very_quiet')?' Microphone audio was very quiet — check input gain or Microphone check.':sigWarnings.includes('input_clipping')?' Microphone audio clipped — move slightly back from the mic.':'';
-            const warning=data.suggested_transcript
-              ?`Heard: “${data.transcript}”. Did you mean “${data.suggested_transcript}”? Review or edit before sending.${micHint}`
-              :unsupported||reasons.includes('language_unclear')
-                ?`Automatic recognition could not identify the language confidently. Choose English or Hindi and retry, or correct the transcript before using it.${micHint}`
-                :`Speech recognition is uncertain (heard: “${data.transcript}”). Try recording again or correct the transcript before using it.${micHint}`;
+            const warning=data.clarification_prompt
+              ?`Heard: “${data.transcript}”. ${data.clarification_prompt} Review or edit the transcript before sending.${micHint}`
+              :data.suggested_transcript
+                ?`Heard: “${data.transcript}”. Did you mean “${data.suggested_transcript}”? Review or edit before sending.${micHint}`
+                :unsupported||reasons.includes('language_unclear')
+                  ?`Automatic recognition could not identify the language confidently. Choose English or Hindi and retry, or correct the transcript before using it.${micHint}`
+                  :`Speech recognition is uncertain (heard: “${data.transcript}”). Try recording again or correct the transcript before using it.${micHint}`;
             if(purpose==='guide'||purpose==='navigation')setGuideInput(data.transcript);
             else if(purpose==='answer')setAnswer(data.transcript);
             else if(purpose==='promise')setTranscript(data.transcript);
@@ -409,11 +422,12 @@ function App(){
     return messageId;
   }
   function reviewPrompt(items:Claim[]){
-    const included=items.filter(c=>c.selected!==false);
-    if(!included.length){setConfirmation(null);return 'Select at least one reported term to review.';}
+    const included=items.filter(c=>c.selected!==false&&c.category!=='reported_promise'&&c.value!==null);
+    if(!included.length){setConfirmation(null);return 'Select at least one clear reported term to review.';}
     setConfirmation(items);
-    if(speechLanguage==='hi')return `आपने बताया: ${included.map(c=>`${termLabel(c.category,'hi')} ${displayVoiceValue(c.value,c.category,c.unit,'hi')}`).join('। ')}। हर बात जाँच लें। क्या ये सही है?`;
-    return `Here is what you reported: ${included.map(c=>`${termLabel(c.category,'en')} ${displayVoiceValue(c.value,c.category,c.unit,'en')}`).join('; ')}. Please review each value. Is this correct?`;
+    if(speechLanguage==='hi')return `मैंने सुना कि ${included.map(c=>naturalClaimPhrase(c,'hi')).join(' और ')}। क्या यह सही है?`;
+    const joined=included.length===1?naturalClaimPhrase(included[0],'en'):`${included.slice(0,-1).map(c=>naturalClaimPhrase(c,'en')).join(', ')} and ${naturalClaimPhrase(included[included.length-1],'en')}`;
+    return `I heard that ${joined}. ${included.length===1?'Is that correct?':'Are these correct?'}`;
   }
   function stopGuidance(){
     ++guideRun.current;guideSpeechPaused.current=true;

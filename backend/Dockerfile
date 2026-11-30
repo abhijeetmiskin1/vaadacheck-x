@@ -7,8 +7,9 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-RUN python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='Systran/faster-whisper-tiny', revision='d90ca5fe260221311c53c58e660288d3deb8d356', local_dir='/models/whisper-tiny', allow_patterns=['config.json','model.bin','tokenizer.json','vocabulary.txt'])"
-ENV VAADACHECK_WHISPER_MODEL=/models/whisper-tiny
+ARG VAADACHECK_ASR_VARIANT=tiny
+RUN python -c "import os; from huggingface_hub import snapshot_download; variant=os.environ.get('VAADACHECK_ASR_VARIANT','tiny'); cfg={'tiny':('Systran/faster-whisper-tiny','d90ca5fe260221311c53c58e660288d3deb8d356','/models/whisper-tiny'),'base':('Systran/faster-whisper-base',None,'/models/whisper-base'),'small':('Systran/faster-whisper-small',None,'/models/whisper-small')}[variant]; kw={'repo_id':cfg[0],'local_dir':cfg[2],'allow_patterns':['config.json','model.bin','tokenizer.json','vocabulary.txt','vocabulary.json']}; (kw.update({'revision':cfg[1]}) if cfg[1] else None); snapshot_download(**kw)"
+ENV VAADACHECK_WHISPER_MODEL=/models/whisper-${VAADACHECK_ASR_VARIANT} VAADACHECK_WHISPER_MODEL_NAME="${VAADACHECK_ASR_VARIANT} multilingual"
 ARG VAADACHECK_APP_VERSION=1.0.0-rc.3-voiceguide-2.1
 ARG VAADACHECK_SOURCE_COMMIT=unknown
 ENV VAADACHECK_APP_VERSION=${VAADACHECK_APP_VERSION} VAADACHECK_SOURCE_COMMIT=${VAADACHECK_SOURCE_COMMIT}

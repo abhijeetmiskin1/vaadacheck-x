@@ -372,7 +372,7 @@ _ONTOLOGY: dict[Concept, tuple[str, ...]] = {
     Concept.PRINCIPAL: ("loan principal", "principal amount", "loan amount", "principal", "मूलधन", "लोन की मूल राशि", "लोन की राशि", "लोन राशि", "ऋण राशि", *_GENERIC_LOANS),
     Concept.DISBURSED_AMOUNT: ("disbursed amount", "amount disbursed", "वितरित राशि", "जारी राशि"),
     Concept.NET_DISBURSEMENT: ("net disbursement", "net amount received", "amount credited", "खाते में मिलने वाली राशि", "हाथ में मिलने वाली राशि"),
-    Concept.PROCESSING_FEE: ("processing fee", "processing fees", "processing charge", "processing charges", "प्रोसेसिंग फीस", "प्रोसेसिंग फ़ीस", "प्रोसेसिंग फी", "processing shulk", "प्रोसेसिंग शुल्क"),
+    Concept.PROCESSING_FEE: ("processing fee", "processing fees", "processing charge", "processing charges", "processing is free", "processing was free", "प्रोसेसिंग फीस", "प्रोसेसिंग फ़ीस", "प्रोसेसिंग फी", "processing shulk", "प्रोसेसिंग शुल्क"),
     Concept.DOCUMENTATION_FEE: ("documentation fee", "documentation charge", "दस्तावेज़ शुल्क", "दस्तावेज शुल्क"),
     Concept.ADMINISTRATION_FEE: ("administration fee", "administration charge", "administrative fee", "administrative charge", "admin fee", "admin charge", "प्रशासनिक शुल्क"),
     Concept.PLATFORM_FEE: ("platform fee", "platform charge", "प्लेटफॉर्म फीस"),
@@ -506,6 +506,43 @@ def detect_speech_ambiguities(text: str) -> list[SpeechAmbiguity]:
             raw_text=text[span_start:raw_end], start=span_start, end=raw_end,
             candidate_text=candidate_text, candidate_value=candidate_value,
             reason="The recognized word 'lock' is unusual beside a currency marker; 'lakh' may be intended.",
+            concept=next(iter(concepts)) if len(concepts) == 1 else None,
+        ))
+    lack_after = re.compile(r"^\s*(?:rupees?|rupaye|rupay|rupee|INR\b|Rs\.?\b|₹|of\s+a\s+package|package)", re.I)
+    for match in re.finditer(r"\black\b", text, re.I):
+        after = text[match.end():match.end() + 36]
+        suffix = lack_after.search(after)
+        if not suffix:
+            continue
+        before = text[max(0, match.start() - 48):match.start()]
+        tokens = list(token_re.finditer(before))
+        amount_phrase = None
+        amount_value = None
+        span_start = match.start()
+        for count in range(min(5, len(tokens)), 0, -1):
+            phrase = " ".join(token[0] for token in tokens[-count:])
+            value = normalize_number(phrase)
+            if value is not None:
+                amount_phrase, amount_value = phrase, value
+                span_start = match.start() - len(before) + tokens[-count].start()
+                break
+        if amount_value is None:
+            continue
+        raw_end = match.end() + suffix.end()
+        local = (_SPEECH_TERM_BREAK.split(text[:span_start])[-1] + text[span_start:raw_end]
+                 + _SPEECH_TERM_BREAK.split(text[raw_end:], maxsplit=1)[0])
+        concepts = {concept for concept, start, end, term in detect_concepts(local)
+                    if not _is_referential_term(local, start, end, term)}
+        if not concepts and _speaker(local, "citizen_reported") == "reported_agent":
+            concepts.add(Concept.PRINCIPAL)
+        if not concepts:
+            continue
+        results.append(SpeechAmbiguity(
+            kind="currency_lakh_lack_confusion",
+            raw_text=text[span_start:raw_end], start=span_start, end=raw_end,
+            candidate_text=f"{amount_phrase} lakh rupees",
+            candidate_value=(amount_value * _SCALES["lakh"] if amount_value < 1000 else None),
+            reason="The recognized word 'lack' in a loan-promise context may be 'lakh'; please confirm before recording.",
             concept=next(iter(concepts)) if len(concepts) == 1 else None,
         ))
     return results
@@ -755,7 +792,9 @@ def interpret_financial_text(text: str, default_speaker: str = "citizen_reported
                     obligation, negated = "optional", True
 
             is_charge = concept in CHARGE_CONCEPTS
-            absence = bool(re.search(
+            negated_free = bool(re.search(r"\b(?:not|never|no|nahi|nahin)\s+free\b|free\s+(?:nahi|nahin|नहीं)|मुफ्त\s+नहीं", contextual, re.I))
+            free_waiver = (not negated_free) and bool(re.search(r"\bfree\b|मुफ्त", raw_term + " " + contextual, re.I))
+            absence = free_waiver or bool(re.search(
                 r"\b(?:no|zero|nil|waived|waive\s+hog[ai]|nahi|nahin|not applicable)\b|(?:नहीं|माफ|शून्य|मुक्त)",
                 contextual, re.I))
             disclosure_missing = bool(re.search(

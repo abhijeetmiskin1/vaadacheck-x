@@ -26,6 +26,11 @@ MODEL_ASSETS = {
     "tokenizer.json": (2_203_239, "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"),
     "vocabulary.txt": (459_861, "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"),
 }
+MODEL_VARIANTS = {
+    "tiny": "Systran/faster-whisper-tiny",
+    "base": "Systran/faster-whisper-base",
+    "small": "Systran/faster-whisper-small",
+}
 DOMAIN_VOCABULARY = (
     "loan agreement",
     "processing fee",
@@ -359,6 +364,24 @@ def analyze_audio_signal(
     }
 
 
+_LAKH_MISHEARING = re.compile(
+    r"\b(one|two|three|four|five|six|seven|eight|nine|ten|ek|do|teen|paanch)\s+(?:lack|lock)\s+(?:of\s+a\s+package|package|rupees?|rupaye)\b",
+    re.IGNORECASE,
+)
+_LOAN_PROMISE_CONTEXT = re.compile(r"\b(?:promised|agent|lender|bank|loan)\b", re.IGNORECASE)
+
+
+def suggest_financial_clarification(transcript: str) -> str | None:
+    """Offer a reviewable clarification question for garbled Indian-English lakh amounts without mutating values."""
+    if not transcript.strip() or not _LOAN_PROMISE_CONTEXT.search(transcript):
+        return None
+    match = _LAKH_MISHEARING.search(transcript)
+    if not match:
+        return None
+    qty = match.group(1).lower()
+    return f"Did you mean a loan amount of {qty} lakh rupees?"
+
+
 def suggest_domain_recovery(transcript: str) -> tuple[str | None, list[dict[str, str]]]:
     """Suggest non-destructive recovery for garbled domain phrases without touching amounts/negation."""
     if not transcript.strip():
@@ -517,12 +540,16 @@ def transcribe_audio(audio: bytes, language: SpeechLanguage = "auto") -> dict[st
 
     asr_ms = round((time.perf_counter() - asr_start) * 1000.0, 1)
     suggested_transcript, recovery_suggestions = suggest_domain_recovery(transcript)
+    clarification_prompt = suggest_financial_clarification(transcript)
     if recovery_suggestions and "domain_recovery_suggested" not in reasons:
         reasons.append("domain_recovery_suggested")
+    if clarification_prompt and "financial_speech_clarification_needed" not in reasons:
+        reasons.append("financial_speech_clarification_needed")
 
     return {
         "transcript": transcript,
         "suggested_transcript": suggested_transcript,
+        "clarification_prompt": clarification_prompt,
         "recovery_suggestions": recovery_suggestions,
         "language": info.language,
         "language_probability": confidence,

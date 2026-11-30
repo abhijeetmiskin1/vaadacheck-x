@@ -471,6 +471,10 @@ def extract_promises(transcript: str, transcript_source: str = "typed") -> list[
     for mention in mentions:
         if mention.speaker not in {"reported_agent", "citizen_reported", "reported_seller"}:
             continue
+        # Do not create unsupported financial claims from bare term mentions
+        # that have no value, obligation, timing, or condition.
+        if mention.certainty == "insufficient":
+            continue
         category = category_map[mention.concept]
         if mention.concept == Concept.INSURANCE_PREMIUM:
             category = "insurance_premium"
@@ -482,6 +486,8 @@ def extract_promises(transcript: str, transcript_source: str = "typed") -> list[
             value = {"mandatory": "required", "optional": "optional", "absent": "absent"}.get(mention.base_obligation)
             if mention.negated and value == "optional":
                 value = "not_required"
+            if value is None and not mention.condition:
+                continue
         claim = _claim(category, mention.source, value, unit, 0.8 if mention.certainty == "explicit" else 0.45)
         claim.update({"negated": mention.negated,
                       "conditions": [x for x in (mention.condition, mention.timing, mention.collection_method) if x],
@@ -526,13 +532,7 @@ def extract_promises(transcript: str, transcript_source: str = "typed") -> list[
         prior.update(value=None, certainty=0.1)
         prior["ambiguity_indicators"] = list(dict.fromkeys(
             [*prior["ambiguity_indicators"], "conflicting_values"]))
-    if found:
-        found = list(by_category.values())
-    else:
-        fallback = _claim("reported_promise", text, None, "unclassified", 0.35)
-        fallback["source_reference"] = {"raw_transcript": transcript, "transcript_source": transcript_source}
-        found.append(fallback)
-    return found
+    return list(by_category.values())
 
 
 def _ocr_status() -> dict[str, Any]:
