@@ -1,78 +1,84 @@
 # VaadaCheck X
 
-**Hear it. Understand it. Then agree.**
+![VaadaCheck X. Hear it. Understand it. Then agree. The app compares a zero-fee promise with a processing fee of INR 3,000 and cites page 1 of the fictional agreement.](submission/screenshots/github-hero.png)
 
-VaadaCheck X helps a borrower compare reported loan promises with written terms and check what they understood. The current VoiceGuide 2.1 evaluation runs on [port 13005](http://127.0.0.1:13005). Its source and image identities are recorded in the [release audit](verification/sol-audit.md).
+**A voice-first loan agreement check for borrowers who want to verify what they were told before signing.** Tell VaadaCheck what the agent promised, upload the written agreement, and see which terms match, differ, or need clarification. Each supported finding links back to its source page.
 
-VaadaCheck is a single-user prototype for local evaluation. It does not provide legal or financial advice.
+[Run locally](#run-locally) · [Try the guided demo](#try-the-guided-demo) · [Pitch deck (PDF)](submission/pitch-deck.pdf) · [Offline setup](verification/offline-edition.md)
 
-## Start
+Built for **India Runs on Voice | Wispr Flow × Scaler**, in the **Everyday access for all** track.
 
-Requirements: Docker Desktop or Docker Engine with the Compose plugin.
+## Why it matters
+
+A promise like “there’s no processing fee” is easy to remember and harder to check in a multi-page agreement. RBI’s Key Facts Statement framework calls for covered lenders to explain key terms in a language the borrower understands. VaadaCheck focuses on the borrower’s next step: comparing what they heard with what is in writing and preparing questions before agreeing. The [pitch deck](submission/pitch-deck.pdf) includes the RBI sources and recent complaint data.
+
+## Run locally
+
+You’ll need Docker Desktop or Docker Engine with the Compose plugin, plus a browser. The first build needs internet access to download dependencies and the speech model.
 
 ```sh
+git clone https://github.com/abhijeetmiskin1/vaadacheck-x.git
+cd vaadacheck-x
 docker compose up --build
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The default port binds to loopback. No API key or existing `.env` file is required. The API image includes the pinned CPU Whisper model and Tesseract OCR; the first clean build downloads the speech model and may take several minutes. Stop containers with `Ctrl+C` or `docker compose stop`. Saved case data remains in the named SQLite volume. Do not remove the volume unless you intend to permanently erase saved cases and documents.
+Open **[http://localhost:3000](http://localhost:3000)** after the services start. You can complete the demo by typing. For voice input, choose **Start voice conversation**, then **Tap to respond**, and grant microphone access when prompted. Spoken replies use available device-local browser voices.
 
-## Run offline after provisioning
+Use `Ctrl+C` to stop the attached session. Cases you explicitly save remain in the local SQLite volume. The [offline setup guide](verification/offline-edition.md) covers running with prebuilt images and an isolated local relay.
 
-Use the [offline setup and verification guide](verification/offline-edition.md)
-to provision the Docker images, start the isolated containers without building
-or pulling, and connect your browser through the local relay on port 13015.
-Python 3 on the host runs the relay using the local Docker CLI. Choose an
-installed Hindi or English voice for spoken replies. Text remains available
-when your device has no matching local voice.
+## Try the guided demo
 
-## Try the workflow
+Use this fictional case to see a mismatch, a revised agreement, and a teach-back check in one session.
 
-1. Start with “Start voice conversation” to hear the selected device-local browser voice, then tap “Tap to respond” to start a microphone turn. You can also type instead. Browser playback events do not prove that a person heard the voice; use the explicit speaker test and confirm audibility yourself.
-2. Say “that’s all” or “bas itna hi” to review the claims. Confirm the values after inspecting them. If ASR reports “one lock rupees,” VaadaCheck keeps that raw wording, shows “one lakh rupees” only as a suggestion, and leaves the amount unconfirmed until you resolve or skip it.
-3. Use “Take agreement photos” for camera capture after the browser asks for permission, or upload one of the fictional agreements in `fixtures/`. Compare only promises you confirmed.
-4. Inspect the cited page text and extraction method. Scanned pages use local OCR.
-5. Start an understanding check, explain the term, and review the feedback. A correct answer does not clear a document contradiction.
-6. Use the finding's page link to locate extracted page text or open the original document. Upload the V2 fixture to compare revisions.
-7. Copy the case summary or download a plain-text receipt. Save a case only if you want it retained in the local SQLite volume.
+| Step | What to do | What to look for |
+| --- | --- | --- |
+| **1. Capture the promise** | Say or type “My agent promised no processing fee and said insurance was optional.” Then say or type “That’s all.” | Review the extracted terms. Correct unclear wording and confirm the fee and insurance claims. |
+| **2. Compare the first agreement** | Upload [Agreement V1](fixtures/fictional-loan-agreement-v1.pdf). Select **Compare promises with agreement** if results haven’t appeared. | A **₹3,000 processing fee** and **mandatory insurance** differ from the confirmed promises. Open the cited page to read the wording. |
+| **3. Explain the fee** | Start the understanding check for the processing fee and answer in your own words. | “₹3,000 will be deducted” reflects the first agreement. Understanding the written fee leaves the original discrepancy open. |
+| **4. Compare a revision** | Upload [Agreement V2](fixtures/fictional-loan-agreement-v2.pdf) in the same case. | The fee is reduced to **₹0**, insurance is still mandatory, and a new **₹500 administration fee** appears. |
+| **5. Keep the record** | Select **Download .txt** in the case summary. | The receipt includes the reported promises, findings, page evidence, and questions to ask. |
 
-The repository includes fictional agreements at `fixtures/fictional-loan-agreement-v1.pdf`, `fixtures/fictional-loan-agreement-v2.pdf`, and the two-page camera/OCR fixture `fixtures/fictional-camera-agreement-v1.pdf`. The camera fixture is a generated selectable-text PDF for print/display during owner-led physical camera acceptance; it is not evidence of a real camera test.
+To try local OCR, repeat the first comparison with the [scanned V1 fixture](fixtures/fictional-loan-agreement-scan.pdf). See the [full demo script](submission/final/demo-script.md) for a narrated walkthrough.
 
-## Current candidate
+## Product walkthrough
 
-The browser screenshot shows the revised fictional agreement, the processing fee resolution, and the remaining insurance and administration terms.
+| Page-level evidence | Agreement revision |
+| --- | --- |
+| <img src="submission/screenshots/voiceguide-ocr-finding.png" width="356" alt="The processing fee differs: zero reported versus INR 3,000 in the agreement, with local OCR text from page 1."> | <img src="submission/screenshots/rc2-agreement-revision.png" width="470" alt="The agreement history shows the processing fee resolved, mandatory insurance unchanged, and an INR 500 administration fee added."> |
+| The finding links to extracted text and the original page. | Compare the two versions and see which questions remain open. |
 
-![VaadaCheck X current agreement revision](submission/screenshots/voiceguide-revision.png)
+[See the understanding check](submission/screenshots/voiceguide-understanding.png) · [See a case receipt](submission/screenshots/rc2-case-receipt.png)
 
-## What is implemented
+## How it works
 
-- Local multilingual faster-whisper tiny transcription with financial vocabulary hotwords and a typed fallback.
-- Optional device-local browser speech output with explicit playback states, replay, timeout recovery, and a text fallback. Voice availability is not the same as confirmed audibility.
-- Raw transcript provenance, candidate interpretation, correction history, revision-bound claim confirmation, and explicit skip behavior.
-- Local pypdfium2 PDF text extraction and Tesseract OCR for English and Hindi pages and images, with page evidence and OCR quality metadata.
-- Temporary cases expire after four hours without activity and are also cleared when the API restarts. Saved cases remain in SQLite until deleted.
-- Case-scoped original-document preview, page-level evidence navigation, clipboard copy, and plain-text receipt download.
-- Deterministic financial term normalization and source-grounded comparison for the supported terms.
-- Teach-back checks tied to the current agreement version, including stale-check rejection.
-- VoiceAction can locate and read a matching page-level finding; original-document navigation is also available from each finding.
-- Source commit and build fingerprint are available in the device-readiness panel and API health response.
+| Stage | What runs locally |
+| --- | --- |
+| **Voice and text** | Whisper transcribes speech. The borrower reviews the transcript and confirms terms before comparison. |
+| **Document reading** | PDFium extracts PDF text. Tesseract handles scanned pages and images in English and Hindi. |
+| **Comparison and teach-back** | Rules compare supported terms using page evidence. ConsentLoop checks the borrower’s explanation against the active agreement version. |
+| **Export and storage** | A plain-text receipt can be downloaded. The case stays temporary unless the borrower saves it. |
 
-## Limits and acceptance
+The browser interface uses React and TypeScript. FastAPI runs the local processing pipeline, with SQLite for saved cases. Docker Compose binds the app to loopback by default and the core workflow needs no cloud AI key.
 
-The parser supports a bounded set of English, Hindi, and Hinglish terms; it may abstain or misclassify unsupported phrasing. ASR and OCR can be wrong, and the user must inspect the raw transcript, claim values, and cited clauses. The synthetic speech and scanned-page checks in `verification/acceptance-report.md` are small engineering checks, not representative accuracy studies. Real human microphone acceptance, device-specific Hindi playback, mobile hardware acceptance, and a screen-reader review must be completed on the intended presentation device before making those claims.
+## Verification and limits
 
-Browser recording requests microphone access only after the user activates “Tap to respond” or another microphone control. Recorded audio is sent to this app's local API for offline transcription. Browser text-to-speech selects only voices the browser marks as device-local; no browser voice is bundled in the API image.
+VaadaCheck X is a single-user prototype for local evaluation. It provides page evidence and comprehension feedback. Regulatory determinations and financial or legal advice are outside its scope. Speech recognition and OCR can make mistakes, so check the transcript, extracted values, and original page. Human microphone, physical camera, device-specific playback, and screen-reader acceptance are tracked in the [human acceptance sheet](verification/final-human-acceptance.md).
 
-Human microphone, spoken confirmation and correction, spoken teach-back, physical camera capture, audible output and screen-reader acceptance still need an owner session. See the [owner acceptance sheet](verification/final-human-acceptance.md) and the [release audit](verification/sol-audit.md) for the verified checks and distribution gates.
+<details>
+<summary>Developer checks</summary>
 
-The API has no account authentication or multi-user isolation. Compose binds the web port to loopback by default; do not expose it to a LAN or public network. Temporary case data exists in process memory until deletion, four hours of inactivity, or API restart. Saved cases and uploaded document blobs are stored in the local named volume until deleted. Core verification does not call a cloud AI provider. The API image is built without the test runner or pip installer; use the separate `test` build target for backend checks.
-
-## Checks
+Run from the repository root.
 
 ```sh
 docker build --target test -t vaadacheck-x-api-tests:local backend
-docker run --rm --mount type=bind,src="$PWD/fixtures",dst=/fixtures,readonly -e VAADACHECK_DB_PATH=/tmp/vaadacheck-tests.sqlite3 vaadacheck-x-api-tests:local
-cd frontend && npm ci && npm run build
+docker run --rm --mount type=bind,src="$PWD/fixtures",dst=/fixtures,readonly \
+  -e VAADACHECK_DB_PATH=/tmp/vaadacheck-tests.sqlite3 vaadacheck-x-api-tests:local
+cd frontend
+npm ci
+npm run build
 node --experimental-strip-types --test tests/*.test.mjs
 ```
 
-The [release audit](verification/sol-audit.md) records the tested runtime and sample sizes.
+</details>
+
+[Release audit](verification/sol-audit.md) · [Dependencies](DEPENDENCIES.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [MIT license](LICENSE)
