@@ -19,10 +19,16 @@ You’ll need Docker Desktop or Docker Engine with the Compose plugin, plus a br
 ```sh
 git clone https://github.com/abhijeetmiskin1/vaadacheck-x.git
 cd vaadacheck-x
-docker compose up --build
+VAADACHECK_SOURCE_COMMIT="$(git rev-parse --short HEAD)" docker compose up --build
 ```
 
 Open **[http://localhost:3000](http://localhost:3000)** after the services start. You can complete the demo by typing. For voice input, choose **Start voice conversation**, then **Tap to respond**, and grant microphone access when prompted. Spoken replies use available device-local browser voices.
+
+From a second terminal, confirm the API is ready and serving the commit you built. The response should include `"status":"ok"`, `"storage":"ready"`, and the short commit SHA in `source_commit`.
+
+```sh
+curl -fsS http://localhost:3000/api/health
+```
 
 Use `Ctrl+C` to stop the attached session. Cases you explicitly save remain in the local SQLite volume. The [offline setup guide](verification/offline-edition.md) covers running with prebuilt images and an isolated local relay.
 
@@ -30,15 +36,20 @@ Use `Ctrl+C` to stop the attached session. Cases you explicitly save remain in t
 
 Use this fictional case to see a mismatch, a revised agreement, and a teach-back check in one session.
 
-| Step | What to do | What to look for |
-| --- | --- | --- |
-| **1. Capture the promise** | Say or type “My agent promised no processing fee and said insurance was optional.” Then say or type “That’s all.” | Review the extracted terms. Correct unclear wording and confirm the fee and insurance claims. |
-| **2. Compare the first agreement** | Upload [Agreement V1](fixtures/fictional-loan-agreement-v1.pdf). Select **Compare promises with agreement** if results haven’t appeared. | A **₹3,000 processing fee** and **mandatory insurance** differ from the confirmed promises. Open the cited page to read the wording. |
-| **3. Explain the fee** | Start the understanding check for the processing fee and answer in your own words. | “₹3,000 will be deducted” reflects the first agreement. Understanding the written fee leaves the original discrepancy open. |
-| **4. Compare a revision** | Upload [Agreement V2](fixtures/fictional-loan-agreement-v2.pdf) in the same case. | The fee is reduced to **₹0**, insurance is still mandatory, and a new **₹500 administration fee** appears. |
-| **5. Keep the record** | Select **Download .txt** in the case summary. | The receipt includes the reported promises, findings, page evidence, and questions to ask. |
+**Before presenting:** Start the app, open a fresh temporary case, and have both fixture PDFs ready. For a live voice demo, use **Microphone check** and **Test speaker** before the timer starts. If the mic is unavailable or the transcript misses a term, type the same line and verify the extracted promises before confirming.
 
-To try local OCR, repeat the first comparison with the [scanned V1 fixture](fixtures/fictional-loan-agreement-scan.pdf). See the [full demo script](submission/final/demo-script.md) for a narrated walkthrough.
+| Time | What to do | What to show |
+| --- | --- | --- |
+| **0:00–0:15** | Open with “The agent said there was no processing fee. What does the agreement actually say?” | Introduce the reported promise and the agreement as the two sources the app compares. |
+| **0:15–0:45** | Say or type “My agent promised no processing fee and said insurance was optional.” Then say or type “That’s all.” Review and confirm both promises. | Point to the confirmed **₹0 processing fee** and **optional insurance**. |
+| **0:45–1:15** | Upload [Agreement V1](fixtures/fictional-loan-agreement-v1.pdf). Select **Compare promises with agreement** if the results haven’t appeared. Open the processing fee evidence. | The written **₹3,000 processing fee** and **mandatory insurance** differ from the promises. Show the fee on **page 1**. |
+| **1:15–1:45** | Start the processing fee understanding check. Answer “Zero rupees,” then try again with “₹3,000 will be deducted.” | The second answer reflects the written fee. The discrepancy stays open until the agreement changes. |
+| **1:45–2:20** | Upload [Agreement V2](fixtures/fictional-loan-agreement-v2.pdf) in the same case. | The fee is now **₹0**, insurance is still mandatory, and a **₹500 administration fee** appears. |
+| **2:20–2:50** | Ask “What should I ask the agent now?” and select **Download .txt** in the case summary. | Open the receipt and point out the page evidence and the questions to take back to the lender. |
+
+**OCR variation:** Use the [scanned V1 fixture](fixtures/fictional-loan-agreement-scan.pdf) in the comparison step to show that the page citation also works for an image-only PDF.
+
+**Offline presentation:** Build the images while connected, then start the isolated Compose profile and its loopback relay before the demo. The [offline runtime guide](verification/offline-edition.md#provision-once-then-start-without-internet) includes the setup, readiness checks, and shutdown commands.
 
 ## Product walkthrough
 
