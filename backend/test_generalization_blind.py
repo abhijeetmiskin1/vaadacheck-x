@@ -176,6 +176,34 @@ def test_property_based_invariants():
         amb_text = f"My lender promised {word} lack something unclear."
         assert _explicit(amb_text) == []
         assert voice.suggest_financial_clarification(amb_text) == f"Did you mean a loan amount of {word} lakh rupees?"
+
+    # General implied-principal extraction for affirmative lender promises (varied amounts & languages)
+    for phrase, expected in (
+        ("My agent promised me one lakh rupees.", Decimal(100000)),
+        ("The lender offered me two lakh fifty thousand rupees.", Decimal(250000)),
+        ("He promised me ₹75,000.", Decimal(75000)),
+        ("I was promised 4 lakh.", Decimal(400000)),
+        ("Agent ne mujhe do lakh rupaye dene ka vaada kiya.", Decimal(200000)),
+        ("एजेंट ने मुझे डेढ़ लाख रुपये देने का वादा किया।", Decimal(150000)),
+    ):
+        mentions = _explicit(phrase)
+        assert len(mentions) == 1 and mentions[0].concept == fi.Concept.PRINCIPAL and mentions[0].value == expected, (phrase, mentions)
+        assert phrase[mentions[0].start:mentions[0].end] == mentions[0].raw_text
+        checked += 1
+
+    # Ambiguous, negated, charge-verb, or document-speaker unlabeled amounts MUST abstain
+    for unsafe_phrase in (
+        "Ek lakh rupaye.",
+        "He did not promise one lakh rupees.",
+        "He promised to charge one lakh rupees.",
+        "The agent said 3000 rupees.",
+        "एजेंट ने कहा पचास हजार जमा कर दो।",
+        "What if my agent promised two lakh rupees?",
+    ):
+        assert _explicit(unsafe_phrase) == [], (unsafe_phrase, _explicit(unsafe_phrase))
+        checked += 1
+    assert fi.interpret_financial_text("The lender promised 100000 rupees.", default_speaker="document") == []
+    checked += 1
     return checked
 
 

@@ -681,6 +681,92 @@ def _amount_is_rejected(region: str, amount: ParsedQuantity) -> bool:
     return False
 
 
+_PROMISED_DISBURSEMENT_RE = re.compile(
+    r"\b(?:agent|lender|bank|representative|he|she|they)\s+"
+    r"(?:promised|offered|sanctioned|approved|agreed\s+to\s+(?:give|lend|provide)|"
+    r"said\s+(?:i\s+(?:will|would|can)\s+get|they\s+(?:will|would)\s+(?:give|lend|offer|provide|sanction))|"
+    r"told\s+me\s+i\s+(?:will|would|can)\s+get)\b"
+    r"|\bi\s+was\s+(?:promised|offered|approved\s+for|sanctioned)\b"
+    r"|\b(?:promised|offered)\s+me\b"
+    r"|(?:agent|lender|bank(?:\s+wale)?|एजेंट|बैंक\s+वाले|उन्होंने|उसने)\s+(?:ne|ने)\s+"
+    r"(?:mujhe\s+|मुझे\s+)?(?:[\s\S]{0,40})?(?:vaada|wada|वादा|dene\s+(?:ka|ko)|denge|milega|milenge|देने\s+(?:का|को)|देंगे|मिलेगा|मिलेंगे)",
+    re.I,
+)
+_NON_PRINCIPAL_ACTION_RE = re.compile(
+    r"\b(?:charge|charges|charged|charging|fee|fees|cost|deduct\w*|pay|paid|paying|repay\w*|"
+    r"install?ment|emi|premium|fine|penalty|deposit|tax|gst|cut|per\s+month|monthly|every\s+month|"
+    r"did\s+not|didn['’]t|never|not|no|nahi|nahin)\b|शुल्क|फीस|कटौती|कटेग|किस्त|चुकाना|जमा|नहीं",
+    re.I,
+)
+_EXPLICIT_CURRENCY_OR_SCALE_RE = re.compile(
+    r"₹|\b(?:inr|rs\.?|rupees?|rupaye?|rupay|lakh|lac|crore)\b|रुपये|रुपए|रु\.?|लाख|करोड़|करोड",
+    re.I,
+)
+
+
+def _infer_promised_principal(clause: str, clause_start: int, text: str,
+                              local_mentions: list[tuple[Concept, int, int, str]],
+                              default_speaker: str) -> FinancialMention | None:
+    """Infer an implicit loan principal only for affirmative lender disbursement promises
+    with an explicit currency/scale amount and no competing charge/negation predicate."""
+    if default_speaker == "document" or "?" in clause:
+        return None
+    if any(concept == Concept.PRINCIPAL for concept, _, _, _ in local_mentions):
+        return None
+    lead_end = local_mentions[0][1] if local_mentions else len(clause)
+    lead = clause[:lead_end]
+    lead_sub = _TERM_BREAK.split(lead, maxsplit=1)[0]
+    if not _PROMISED_DISBURSEMENT_RE.search(lead_sub):
+        return None
+    if _NON_PRINCIPAL_ACTION_RE.search(lead_sub):
+        return None
+    if not _EXPLICIT_CURRENCY_OR_SCALE_RE.search(lead_sub):
+        return None
+    tokens = list(_TOKEN_RE.finditer(lead_sub))
+    amount: ParsedQuantity | None = None
+    span_start = span_end = 0
+    for idx in range(len(tokens)):
+        start_pos = tokens[idx].start()
+        if start_pos > 0 and lead_sub[start_pos - 1] == "₹":
+            start_pos -= 1
+        for stop in range(min(len(tokens), idx + 6), idx, -1):
+            candidate = lead_sub[start_pos:tokens[stop - 1].end()]
+            if not _EXPLICIT_CURRENCY_OR_SCALE_RE.search(candidate):
+                continue
+            val = normalize_number(candidate)
+            if val is not None and val > 0:
+                amount = ParsedQuantity(val, "INR", candidate)
+                span_start = clause_start + start_pos
+                span_end = clause_start + tokens[stop - 1].end()
+                break
+        if amount is not None:
+            break
+    if amount is None or _amount_is_rejected(lead_sub, amount):
+        return None
+    tail = lead_sub[span_end - clause_start:].lstrip()
+    if _PERCENT_MARKER.match(tail) or _DURATION_UNIT_START.match(tail):
+        return None
+    condition = _condition(lead_sub)
+    return FinancialMention(
+        concept=Concept.PRINCIPAL,
+        raw_text=text[span_start:span_end],
+        start=span_start,
+        end=span_end,
+        source=clause.strip(),
+        speaker=_speaker(lead_sub, "reported_agent"),
+        value=amount.value,
+        unit="INR",
+        obligation="unknown",
+        base_obligation="unknown",
+        negated=False,
+        condition=condition,
+        timing=None,
+        collection_method=None,
+        certainty="explicit",
+        rejected_value=None,
+    )
+
+
 def interpret_financial_text(text: str, default_speaker: str = "citizen_reported") -> list[FinancialMention]:
     """Extract conservative contextual candidates from short English/Hindi/Hinglish text.
 
@@ -703,7 +789,12 @@ def interpret_financial_text(text: str, default_speaker: str = "citizen_reported
                           if not _is_referential_term(clause, row[1], row[2], row[3])]
         if not local_mentions and last_clause_concept is not None and re.search(r"\b(?:it|them)\b", clause, re.I):
             local_mentions = [(last_clause_concept, 0, 0, last_clause_concept.value)]
-        last_clause_concept = local_mentions[0][0] if len(local_mentions) == 1 else None
+        inferred_principal = _infer_promised_principal(clause, clause_start, text, local_mentions, default_speaker)
+        if inferred_principal is not None:
+            mentions.append(inferred_principal)
+        last_clause_concept = local_mentions[0][0] if len(local_mentions) == 1 else (
+            Concept.PRINCIPAL if inferred_principal is not None and not local_mentions else None
+        )
         speaker = _speaker(clause, default_speaker)
         previous_amount = None
         for index, (concept, local_start, local_end, raw_term) in enumerate(local_mentions):

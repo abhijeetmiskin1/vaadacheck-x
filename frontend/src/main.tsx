@@ -469,7 +469,9 @@ function App(){
           const heard=parsed.filter(c=>c.category!=='reported_promise').map(c=>`${labels[c.category]||c.category.replace(/_/g,' ')}${c.value===null?' needs review':`: ${c.value}${c.unit==='INR'?' rupees':c.unit==='percent'?' percent':''}`}`).join('; ');
           response=speechLanguage==='hi'?`मैंने समझा: ${parsed.filter(c=>c.category!=='reported_promise').map(c=>`${termLabel(c.category,'hi')} ${displayVoiceValue(c.value,c.category,c.unit,'hi')}`).join('। ')}। क्या एजेंट ने ${termLabel(next[0],'hi')} के बारे में कुछ कहा? सब बताने के बाद कहें, ‘बस इतना ही’।`:`I noted ${heard}. Did the agent say anything about ${next[1]}? You can say “that’s all” to review.`;
         }
-      }else response='I could not identify a financial value. Tell me the full term and value the lender or agent reported.';
+      }else response=/\d|\b(?:lakh|lac|crore|thousand|hazaar|hazar|rupees?|rupaye?|inr|rs|percent)\b|₹|लाख|करोड़|हजार|हज़ार|रुपये/i.test(text)
+        ?(speechLanguage==='hi'?'मैंने एक राशि सुनी, लेकिन यह साफ़ नहीं है कि वह किस शर्त की है। क्या वह लोन की राशि, प्रोसेसिंग शुल्क, किस्त या कोई और शुल्क है?':'I heard a financial amount, but it’s not clear which term it belongs to. Was that the loan amount, processing fee, EMI, or another charge?')
+        :'I could not identify a financial value. Tell me the full term and value the lender or agent reported.';
     }
     else if(action.type==='review_promises'){
       const included=claims.filter(c=>c.selected!==false&&c.category!=='reported_promise');

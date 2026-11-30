@@ -185,7 +185,7 @@ const TERM_ALIASES: Record<string, readonly string[]> = {
 const FINISH = /(?:[,;.!?]?[\s]+(?:aur |and |और )?|^)(?:bas itna hi|बस इतना ही|that[’']?s all|that is all|nothing else|aur kuch nahi|और कुछ नहीं|no more|done)(?:[,।.!?\s]+(?:ab summary batao|अब सारांश बताओ|summari[sz]e my promises))?[.!?।\s]*$/iu;
 const AFFIRM = /^(?:yes|yeah|yep|haan|han|हाँ|हां|जी हाँ|जी हां|जी)(?: (?:ji|जी|bilkul|बिल्कुल|that is right|thats right|that is correct|thats correct|correct|sahi hai|सही है|theek hai|ठीक है)){0,3}$|^(?:bilkul sahi hai|बिल्कुल सही है|sahi hai|सही है|theek hai|ठीक है|correct|confirm|i confirm|i confirm these promises|these are correct)$/u;
 const DENY = /^(?:no|nahi|nahin|नहीं|no thats wrong|nahi galat hai|नहीं गलत है|do not confirm|dont confirm|मत करना|पुष्टि मत करो)$/u;
-const NUMERIC_VALUE = /\p{N}|\b(?:zero|ek|dedh|derh|dhai|do|teen|char|chaar|paanch|one|two|three|five|ten|twelve|saade|sade|baarah|barah)\b|शून्य|हज़ार|हजार|लाख|करोड़|(?:^|[^\p{L}\p{M}])(?:एक|दो|तीन|चार|पाँच|पांच|छह|सात|आठ|नौ|दस|ग्यारह|बारह|सौ|साढ़े|डेढ़|ढाई)(?=$|[^\p{L}\p{M}])/iu;
+const NUMERIC_VALUE = /\p{N}|\b(?:zero|ek|dedh|derh|dhai|do|teen|char|chaar|paanch|panch|chhe|saat|aath|nau|das|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|sau|thousand|hazaar|hazar|lakh|lac|crore|saade|sade|sava|sawa|paune|baarah|barah)\b|शून्य|हज़ार|हजार|लाख|करोड़|(?:^|[^\p{L}\p{M}])(?:एक|दो|तीन|चार|पाँच|पांच|छह|सात|आठ|नौ|दस|ग्यारह|बारह|बीस|तीस|चालीस|पचास|साठ|सत्तर|अस्सी|नब्बे|सौ|साढ़े|डेढ़|ढाई|सवा|पौने)(?=$|[^\p{L}\p{M}])/iu;
 const TERM_STATUS = /\b(?:free|optional|mandatory|required|compulsory|no|not|nahi|nahin|waive[ds]?|deduct(?:ed)?)\b|नहीं|मुफ्त|वैकल्पिक|अनिवार्य|ज़रूरी|जरूरी|माफ|कटेग[ाी]/iu;
 
 function findCategories(text: string, context: VoiceGuideContext): string[] {
@@ -408,7 +408,7 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
     ...Object.values(TERM_ALIASES).flat(), 'loan', 'लोन', 'कर्ज', 'राशि', 'rupees', 'रुपये', 'lakh', 'लाख', 'crore', 'करोड़',
     'fee', 'fees', 'फीस', 'शुल्क', 'emi', 'किस्त',
   ]);
-  const reporting = has(reportWords, ['promised', 'told me', 'agent ne', 'bank wale', 'mujhe kaha', 'mujhe bataya', 'bola', 'bataya tha', 'बताया', 'कहा था']);
+  const reporting = has(reportWords, ['promised', 'offered', 'sanctioned', 'approved', 'told me', 'agent ne', 'bank wale', 'mujhe kaha', 'mujhe bataya', 'bola', 'bataya tha', 'बताया', 'कहा था', 'वादा']);
   const hasValue = NUMERIC_VALUE.test(reportWords) || TERM_STATUS.test(reportWords);
   if (!report.includes('?') && (financialTerm && (hasValue || reporting) || reporting && hasValue))
     return { intent: 'promise', action: { type: 'start_promise_capture', transcript: report, finishAfter } };
