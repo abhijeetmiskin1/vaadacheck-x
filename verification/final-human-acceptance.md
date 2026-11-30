@@ -1,5 +1,101 @@
 # VoiceGuide final human acceptance session
 
+## Directive 24A voice repair retest
+
+Open [the separate corrected candidate](http://127.0.0.1:62565/) at `7f2a7cf`.
+The original case on port 58727 and competition build on 63361 remain
+available. Start with a temporary fictional case and use the H1–H13 rows below.
+
+1. For H1, select English as the **Spoken reply language**, then press **Start
+   voice conversation**. After the welcome ends, choose **Voice options** and
+   **Replay last reply**. Stop mid-replay and press replay again. Check that you
+   hear the latest assistant reply and that the mic indicator stays off.
+2. For H2–H4, keep **Speech recognition language** on **Automatic** for the
+   mixed-language attempt. Then select **English** and say “The loan amount is
+   one hundred thousand rupees,” pause naturally, and add “The processing fee
+   is five hundred rupees.” Let the mic finish by itself. Expect ₹1,00,000 and
+   ₹500 as unconfirmed proposals. Repeat separately in Hindi with **हिन्दी**
+   selected. Record the exact transcript and what the app proposed. When the
+   review warning appears, correct the text or select the intended input
+   language and retry. Confirm an amount only after checking it.
+3. Resume the original H5–H13 sequence. For H13, confirm that the physical mic
+   and camera indicators go off and no late result changes the case. Raw audio
+   is unnecessary. Browser speech events do not establish audibility.
+
+The original UI offered an output-language picker while the ASR request
+always auto-detected input. The unsupported warning means the model reported
+a language outside English and Hindi. The generic warning could come from
+language probability below 0.55, segment average log probability below −1.0,
+or compression ratio above 2.4. The retained evidence lacks the original
+container, sample rate, length, underlying model scores, and utterance
+boundaries. It cannot establish whether the microphone audio was clipped.
+
+In the original build, `getUserMedia` supplied the same stream to the browser
+pause monitor and MediaRecorder, which selected a supported audio format.
+The pause monitor waited 1.45 seconds after the last detected speech. The
+API checked the declared format against the incoming bytes, and PyAV decoded
+and resampled to 16 kHz mono. Local multilingual Whisper Tiny decoded with VAD
+and beam size 3. The UI displayed uncertain text before invoking VoiceGuide.
+The corrected build retains that decoding pipeline and waits 1.85 seconds to
+preserve longer natural pauses. A repeated single-token result also asks for
+review. It uses transcription in all three input modes.
+
+Replay previously preferred the last text passed to playback over the latest
+assistant reply, and a speaker test could take its place. Replay now uses the
+latest assistant response and its original language, checks the local voice,
+and requires native start and end events for completion. The recognition
+warning clears when the relevant edited transcript is submitted. English and
+Hindi input can bypass automatic language detection, while the segment checks
+and financial confirmation remain in effect.
+
+The corrected candidate passed 20 scoped backend tests and 32 frontend tests.
+Fourteen offline fixture requests exercised WAV, WebM/Opus, MP4/AAC, explicit
+language selection, automatic language detection, short commands, and a
+natural pause. On the deployed app, Chromium recorded real fixture audio into
+WebM/Opus. It kept both clauses across the 1.6-second pause, proposed ₹1,00,000
+and ₹500, and waited for explicit confirmation. An unsupported recording and its
+review left the confirmed case unchanged. A 0.525-second test clip routed to
+Stop without altering the case. The recording track ended on all three turns.
+
+Native English playback and replay emitted start and end events in Chromium
+and Playwright WebKit. Controlled tests in both covered stop, failure, missing
+local voice, a newer assistant reply, and rapid repeated requests. Replay made
+zero microphone requests. These tests leave H1 audibility and the owner's
+browser behavior open. The injected microphone stream did not deliver usable
+audio in headless WebKit. A separate native Web Audio probe read zero from the
+injected stream even though both audio contexts were running. Safari microphone
+capture still needs the owner's device. Hindi and Hinglish financial speech
+produced recognition errors in fixtures. No live voice, camera, or speaker
+step has been marked accepted on the corrected candidate.
+
+Reproduce the recording and replay checks with
+[`voice-recovery-web.mjs`](voice-recovery-web.mjs) and
+[`replay-web.mjs`](replay-web.mjs) on the isolated candidate.
+
+## Directive 24 owner session
+
+30 November 2026, IST. The owner tested the fresh temporary case on port
+58727, API and web `d5c4527`. The original H1–H13 sequence and outcomes table
+below apply. Observe the owner’s case without changing it. Only fictional UI
+text and relevant log metadata are recorded. No raw microphone audio is copied.
+
+| Time (IST) | Actual display or outcome | State and timing |
+| --- | --- | --- |
+| 16:31–16:32 | “Hello, can you help me to check my low negriming?” | Uncertain recognition, editable transcript, no financial proposal. |
+| By 16:32:33 | The conversation showed “Can you help me to check my loan agrimain?” followed by “I’m not sure what you mean. You can tell me a promise, correct a value, ask about a term, or say stop.” | The app visibly used its unknown-request reply. Input method and exact words spoken are unverified. |
+| 16:32:47 | “Saya tahu ngejain untuk misk minit jupu 10000 untuk mengapa kata di rumah.” | Listening → Transcribing → Needs review. The app could not identify Hindi or English and displayed no financial proposal. The review was seen about 1.9 s after the first Transcribing observation, with roughly 1 s sampling. |
+| 16:33:36 | “Mày lớn ở trên tổng mis me 1,000 v� tổng” | The app could not identify Hindi or English. It displayed no financial proposal. |
+| 16:34:35 | “Hello, can you help me to check my loan agrimain?” | Listening → Transcribing → Needs review. The app displayed an uncertain recognition warning and no financial proposal. The review was seen about 1.0 s after the first Transcribing observation, with roughly 1 s sampling. |
+| By 16:35:34 | The reviewed line appeared in the conversation and received the unknown-request reply. | The app carried over the recognition warning and moved to “Needs attention” after accepting the message. The warning and prompt contradicted the new state. |
+
+Nginx logged incoming transcription requests that exceeded its in-memory body
+buffer. Uvicorn and Nginx access logs are disabled. The app does not log
+transcripts, proposals, intents, or endpoint completion times. Observed phase
+timing excludes the pause before Transcribing. The playback UI reached
+“Playback finished” in English. Audible output and physical camera and mic
+results require the owner's account. The separate English and Hindi H1 rows
+below remain open.
+
 ## Directive 23 release evaluation
 
 For the hardened local evaluation, open [port 58727](http://127.0.0.1:58727/)
