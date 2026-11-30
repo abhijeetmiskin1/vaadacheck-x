@@ -339,6 +339,12 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
     'match', 'matches', 'matching', 'versus', 'vs', 'against', 'tulna', 'fark', 'antar', 'alag',
     'तुलना', 'अंतर', 'फर्क', 'विरोध', 'अलग',
   ]);
+  const issueRiskCue = has(t, [
+    'issue', 'issues', 'problem', 'problems', 'wrong', 'risk', 'risks', 'concern', 'concerns',
+    'careful', 'watch out', 'hidden', 'red flag', 'red flags', 'catch', 'surprise', 'surprises',
+    'result', 'results', 'finding', 'findings', 'anything bad', 'anything off', 'look okay', 'looks okay',
+    'dikkat', 'samasya', 'gadbad', 'khatra', 'समस्या', 'दिक्कत', 'गड़बड़', 'खतरा', 'ध्यान',
+  ]) || (has(t, ['is this', 'does this', 'does it']) && has(t, ['what my agent promised', 'what the agent promised', 'what was promised', 'what i was promised']));
   const writtenSourceCue = has(t, [
     'agreement', 'document', 'written', 'paper', 'papers', 'contract', 'pdf', 'clause', 'page', 'file',
     'दस्तावेज़', 'समझौता', 'लिखित', 'कागज', 'काग़ज़', 'पन्ना',
@@ -358,7 +364,7 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
   ]);
   const explicitCategory = Object.keys(TERM_ALIASES).find(key => has(t, TERM_ALIASES[key]));
 
-  if (!context.question && comparisonCue && (promiseSourceCue || writtenSourceCue || category || explicitCategory || context.claims.length || context.document)) {
+  if (!context.question && (comparisonCue || issueRiskCue) && (promiseSourceCue || writtenSourceCue || category || explicitCategory || context.claims.length || context.document)) {
     return { intent: 'compare', action: { type: 'compare_promises', category: category ?? explicitCategory } };
   }
   if (requestedReplyLanguage(text)||has(t, ['explain', 'समझाओ', 'समझाइए', 'samjhao', 'samjhaiye', 'what did you find', 'what does it say', 'why does it matter', 'important kyun', 'short mein batao', 'seedha batao'])) {
@@ -378,7 +384,7 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
   }
   if (has(t, ['selected', 'this finding', 'चुना हुआ', 'यह वाला', 'ye wala', 'selected term']))
     return { intent: 'navigate_selected', action: { type: 'navigate_selected_finding' } };
-  const agreementHelp = /^(?:(?:hello|hi|hey|namaste)(?: there)? )?(?:(?:i (?:need|want) (?:some |a )?help (?:with|checking|reviewing|understanding)|(?:can|could|would) you (?:please )?help me (?:with|(?:to )?(?:check|review|understand))|(?:please )?(?:help me )?(?:check|review|understand)) (?:my |this |the |a )?(?:loan )?(?:agreement|document|contract|paper|papers|loan))(?: please)?$/u;
+  const agreementHelp = /^(?:(?:hello|hi|hey|namaste)(?: there)? )?(?:(?:i (?:need|want|would like) (?:(?:some |a )?help (?:with|checking|reviewing|understanding)|to (?:check|review|verify|understand))|(?:can|could|would) you (?:please )?help me (?:with|(?:to )?(?:check|review|understand))|(?:please )?(?:help me )?(?:check|review|understand)) (?:my |this |the |a )?(?:loan )?(?:agreement|document|contract|paper|papers|loan))(?: please)?$/u;
   if (agreementHelp.test(t) || /^(?:i have|ive got|i got|mere paas) (?:a |the |my |this )?(?:loan document|loan agreement|loan contract|loan paper)(?: to check| hai)?$/u.test(t))
     return { intent: 'agreement_help', action: { type: 'no_action' } };
   if (context.question && !context.pendingConfirmation)

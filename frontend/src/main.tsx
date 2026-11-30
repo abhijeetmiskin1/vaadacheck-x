@@ -9,6 +9,7 @@ import { EvidencePackage } from './EvidencePackage';
 import { describeCostCalculation, describeCosts, describeLifecycle, describeRepaymentEvidence } from './caseDetails';
 import { useCaseDetails } from './useCaseDetails';
 import { deriveVoiceStage, guideVoice, requestedReplyLanguage, type VoiceGuideContext } from './voiceguide';
+import { buildPostUploadGuidance, buildSpokenVerificationSummary, deriveWorkflowGuidance, summarizeFindingsBreakdown } from './workflowCoordinator';
 import { chooseLocalVoice, localVoices, replyVoiceLanguage, speechRecoveryMessage, SpeechOutputController, type SpeechPhase } from './speechController';
 import { formatFinancialSpeech } from './financialSpeech';
 import { RecordingSession } from './recordingSession';
@@ -106,7 +107,7 @@ function App(){
   },[detailScopeReady,caseId,doc?.id,loadCosts,loadLifecycle]);
 
   const recorderRef=useRef<MediaRecorder|null>(null); const audioAcquisition=useRef<AbortController|null>(null); const recordingSession=useRef(new RecordingSession()); const voicePurpose=useRef<'promise'|'answer'|'navigation'|'guide'>('promise');
-  const promptCategory=useRef<string>(); const correctionCategory=useRef<string>(); const guideRun=useRef(0); const guideSpeechPaused=useRef(false);
+  const promptCategory=useRef<string>(); const correctionCategory=useRef<string>(); const guideRun=useRef(0); const guideSpeechPaused=useRef(false); const verifyInFlight=useRef<string|null>(null);
   const pendingConfirmation=useRef<string|null>(null);
   function confirmationSnapshot(items:Claim[]){return JSON.stringify(items.map(c=>[c.id,c.value,c.revision,c.selected!==false]));}
   function setConfirmation(items:Claim[]|null){pendingConfirmation.current=items?confirmationSnapshot(items):null;setPendingGuideConfirmation(!!items);}
@@ -271,8 +272,8 @@ function App(){
       if(current()){setBusy('');setError('Microphone recording could not start. You can type your words instead.');}
     }
   }
-  async function upload(file?:File):Promise<boolean>{if(!file||!caseId||caseIdRef.current!==caseId||busy||listening)return false;const requestCaseId=caseId, epoch=caseSwitchEpoch.current;const parentDocumentId=doc?.id;setBusy('Reading your agreement');setError('');try{const form=new FormData();form.append('file',file);form.append('case_id',requestCaseId);if(parentDocumentId)form.append('parent_document_id',parentDocumentId);const r=await fetch(`${API}/api/documents`,{method:'POST',body:form});const d=await r.json();if(!r.ok)throw new Error(d.detail||'Document could not be read.');if((caseIdRef.current!==requestCaseId||caseSwitchEpoch.current!==epoch))return false;if(d.duplicate&&d.id===parentDocumentId){addGuideMessage('assistant','This file is identical to the current agreement. Your findings and understanding check are still available.');return true;}resetDetails();setDoc(d);setSelectedEvidencePage(null);setSelectedFinding('');setFindings([]);setUnderstanding('');setUnderstandingStatus('');setAnswer('');const changes=d.revision?.changes||[];setRevisionChanges(changes);setRevisionSummary(changes.length?describeRevision(changes):'');setQuestion('');setCheckId('');if(changes.length)setUnderstanding('A new version was compared with the previous agreement. Review the changed terms before continuing.');addGuideMessage('assistant',changes.length?`The new document was read. ${describeRevision(changes)}`:`The document was read: ${d.name}, ${d.pages.length} ${d.pages.length===1?'page':'pages'}.`,!promisesConfirmed);if(promisesConfirmed)await verifyDocument(d.id,requestCaseId);return true;}catch(e){if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch){setError(String(e));addGuideMessage('assistant','I could not read that document. Your current case remains available; try another file or capture again.');}return false;}finally{if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch){setBusy('');if(inputRef.current)inputRef.current.value='';}} }
-  async function verifyDocument(documentId:string,requestCaseId:string,overrideClaims?:Claim[]):Promise<boolean>{const activeClaims=overrideClaims??claims;const isConfirmed=overrideClaims?true:promisesConfirmed;if(!documentId||!activeClaims.length||!isConfirmed||caseIdRef.current!==requestCaseId)return false;const epoch=caseSwitchEpoch.current;setBusy('Comparing promises with evidence');setError('');try{const r=await fetch(`${API}/api/verify`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case_id:requestCaseId,document_id:documentId,promises:activeClaims})});const d=await r.json();if(!r.ok)throw new Error(d.detail||'Could not compare these terms.');if((caseIdRef.current!==requestCaseId||caseSwitchEpoch.current!==epoch))return false;setFindings(d.findings);const all=d.findings as Finding[];const relevant=all.filter(f=>f.status!=='MATCHED');const summary=(relevant.length?relevant:all).slice(0,2).map(f=>describeFinding(f,speechLanguage)).join(' ');addGuideMessage('assistant',summary||(speechLanguage==='hi'?'तुलना में कोई निष्कर्ष नहीं मिला।':'The comparison returned no findings.'),true);return true;}catch(e){if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch){setError(String(e));addGuideMessage('assistant','The document was read, but verification did not complete. Please try the compare action again.');}return false;}finally{if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch)setBusy('');}}
+  async function upload(file?:File):Promise<boolean>{if(!file||!caseId||caseIdRef.current!==caseId||busy||listening)return false;const requestCaseId=caseId, epoch=caseSwitchEpoch.current;const parentDocumentId=doc?.id;setBusy('Reading your agreement');setError('');try{const form=new FormData();form.append('file',file);form.append('case_id',requestCaseId);if(parentDocumentId)form.append('parent_document_id',parentDocumentId);const r=await fetch(`${API}/api/documents`,{method:'POST',body:form});const d=await r.json();if(!r.ok)throw new Error(d.detail||'Document could not be read.');if((caseIdRef.current!==requestCaseId||caseSwitchEpoch.current!==epoch))return false;if(d.duplicate&&d.id===parentDocumentId){addGuideMessage('assistant','This file is identical to the current agreement. Your findings and understanding check are still available.',true);return true;}resetDetails();setDoc(d);setSelectedEvidencePage(null);setSelectedFinding('');setFindings([]);setUnderstanding('');setUnderstandingStatus('');setAnswer('');const changes=d.revision?.changes||[];const revSummary=changes.length?describeRevision(changes):'';setRevisionChanges(changes);setRevisionSummary(revSummary);setQuestion('');setCheckId('');if(changes.length)setUnderstanding('A new version was compared with the previous agreement. Review the changed terms before continuing.');const postUpload=buildPostUploadGuidance(d,claims,promisesConfirmed,revSummary,speechLanguage);if(postUpload.promptConfirmation)setConfirmation(claims);addGuideMessage('assistant',postUpload.message,!promisesConfirmed);if(promisesConfirmed&&claims.length)await verifyDocument(d.id,requestCaseId);return true;}catch(e){if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch){setError(String(e));addGuideMessage('assistant','I could not read that document. Your current case remains available; try another file or capture again.',true);}return false;}finally{if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch){setBusy('');if(inputRef.current)inputRef.current.value='';}} }
+  async function verifyDocument(documentId:string,requestCaseId:string,overrideClaims?:Claim[]):Promise<boolean>{const activeClaims=overrideClaims??claims;const isConfirmed=overrideClaims?true:promisesConfirmed;if(!documentId||!activeClaims.length||!isConfirmed||caseIdRef.current!==requestCaseId)return false;const key=`${requestCaseId}:${documentId}:${confirmationSnapshot(activeClaims)}`;if(verifyInFlight.current===key)return false;verifyInFlight.current=key;const epoch=caseSwitchEpoch.current;setBusy('Comparing promises with evidence');setError('');try{const r=await fetch(`${API}/api/verify`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case_id:requestCaseId,document_id:documentId,promises:activeClaims})});const d=await r.json();if(!r.ok)throw new Error(d.detail||'Could not compare these terms.');if((caseIdRef.current!==requestCaseId||caseSwitchEpoch.current!==epoch))return false;const all=d.findings as Finding[];setFindings(all);const spoken=buildSpokenVerificationSummary(all,speechLanguage);addGuideMessage('assistant',spoken,true);return true;}catch(e){if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch){setError(String(e));addGuideMessage('assistant','The document was read, but verification did not complete. Please try the compare action again.',true);}return false;}finally{if(verifyInFlight.current===key)verifyInFlight.current=null;if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch)setBusy('');}}
   async function verify(){if(!doc||!claims.length||!promisesConfirmed)return;await verifyDocument(doc.id,caseId);}
   function updateClaim(id:string,value:string){setClaims(old=>old.map(c=>c.id===id?{...c,value,confirmed:false,ambiguity_indicators:value.trim()?[]:c.ambiguity_indicators,candidate_interpretation:value.trim()?undefined:c.candidate_interpretation}:c));setConfirmation(null);setPromisesConfirmed(false);setFindings([]);setUnderstanding('');setUnderstandingStatus('');setQuestion('');setCheckId('');}
   function toggleClaim(id:string,selected:boolean){setClaims(old=>old.map(item=>item.id===id?{...item,selected}:item));setConfirmation(null);setPromisesConfirmed(false);setFindings([]);setUnderstanding('');setUnderstandingStatus('');setQuestion('');setCheckId('');}
@@ -349,6 +350,8 @@ function App(){
     setSelectedEvidencePage(page);
     window.requestAnimationFrame(()=>{
       const evidence=document.getElementById(`document-page-${page}`);
+      const disclosure=evidence?.closest('details');
+      if(disclosure)disclosure.open=true;
       evidence?.focus({preventScroll:true});
       evidence?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});
     });
@@ -505,13 +508,30 @@ function App(){
     }
     else if(action.type==='compare_promises'){
       if(findings.length){
-        const scoped=action.category?findings.filter(f=>f.category===action.category):findings.filter(f=>f.status!=='MATCHED');
-        const list=scoped.length?scoped:findings;
-        if(scoped.length===1&&scoped[0].evidence)jumpToEvidence(scoped[0].evidence.page);
-        response=list.map(f=>describeFinding(f,replyLanguage)).join(' ');
+        if(action.category){
+          const scoped=findings.filter(f=>f.category===action.category);
+          if(scoped.length===1&&scoped[0].evidence)jumpToEvidence(scoped[0].evidence.page);
+          response=scoped.length?scoped.map(f=>describeFinding(f,replyLanguage)).join(' '):`I don’t have a comparison finding for ${termLabel(action.category,replyLanguage)} yet.`;
+        }else{
+          response=buildSpokenVerificationSummary(findings,replyLanguage);
+        }
       }else if(doc&&claims.length&&promisesConfirmed){
         await verifyDocument(doc.id,caseId);
         return;
+      }else if(doc&&claims.length&&!promisesConfirmed){
+        const included=claims.filter(c=>c.selected!==false&&c.category!=='reported_promise'&&c.value!==null);
+        setConfirmation(claims);
+        const list=included.map(c=>naturalClaimPhrase(c,replyLanguage));
+        const joined=replyLanguage==='hi'?list.join(' और '):(list.length===1?list[0]:`${list.slice(0,-1).join(', ')} and ${list[list.length-1]}`);
+        response=replyLanguage==='hi'
+          ?`आपका समझौता तैयार है, लेकिन तुलना से पहले आपके बताए वादों (${joined}) की पुष्टि बाकी है। हाँ कहें या नीचे “Confirm promises & compare” दबाएँ।`
+          :`Your agreement is read, and I have your reported promises (${joined}), which still need your confirmation before I compare them. Say yes or tap “Confirm promises & compare” below to see the results right away.`;
+      }else if(doc&&!claims.length){
+        const data=costs.data&&!costs.error?costs.data:await loadCosts(caseId);
+        if(!current())return;
+        response=data
+          ?`${describeCosts(data,undefined,replyLanguage)} ${replyLanguage==='hi'?'यदि एजेंट ने कोई मौखिक वादा किया था, तो वह भी बताइए ताकि मैं समझौते से तुलना कर सकूँ।':'If your agent made any verbal promises, tell me so I can compare them against this agreement.'}`
+          :(replyLanguage==='hi'?'आपका समझौता पढ़ लिया गया है। यदि एजेंट ने कोई मौखिक वादा किया था, तो बताइए ताकि मैं तुलना कर सकूँ।':'Your agreement has been read. Tell me any verbal promises your agent made so I can check for contradictions, or ask about a written term.');
       }
     }
     else if(result.intent==='finish_report')response=claims.length?(promisesConfirmed?result.response:reviewPrompt(claims)):'Tell me what the lender or agent promised first.';
@@ -720,6 +740,17 @@ function App(){
     :findings.length?{key:'completed',title:'Comparison complete',detail:'Review the written terms and their evidence.'}
     :playbackState==='PLAYBACK_COMPLETED'?{key:'completed',title:'Playback finished',detail:'Confirm you heard it, or continue with text.'}
     :{key:'idle',title:'Ready when you are',detail:'Tap the microphone, then say what you were promised.'};
+  const workflowGuidance=deriveWorkflowGuidance({claims,promisesConfirmed,document:doc,findings,question,understandingStatus,revisionChanges,busy});
+  const findingsBreakdown=summarizeFindingsBreakdown(findings);
+  async function runRecommendedAction(){
+    if(workflowGuidance.actionType==='confirm_and_compare'||workflowGuidance.actionType==='confirm_promises'){await confirmPromises(true);return;}
+    if(workflowGuidance.actionType==='upload_agreement'){inputRef.current?.click();return;}
+    if(workflowGuidance.actionType==='run_comparison'){await verify();return;}
+    if(workflowGuidance.actionType==='start_understanding'){if(await ask())requestAnimationFrame(()=>document.getElementById('understanding-answer')?.focus());return;}
+    if(workflowGuidance.actionType==='answer_understanding'){document.getElementById('understanding-answer')?.focus();return;}
+    if(workflowGuidance.actionType==='prepare_clarification'){document.getElementById('comparison-results-title')?.focus();return;}
+    if(workflowGuidance.actionType==='start_or_report'){document.querySelector<HTMLInputElement>('.guide-composer input')?.focus();}
+  }
   function startConversation(){
     setGuidedSession(true);guideSpeechPaused.current=false;setGuidePaused(false);
     const greeting=speechLanguage==='hi'?'नमस्ते। मैं वादाचेक हूँ। लोन एजेंट ने आपको क्या बताया था?':'Hello. I can help check your loan agreement. Tell me what you were promised, or add the agreement.';
@@ -873,6 +904,51 @@ function App(){
       </div>
     </section>
     {cameraOpen&&<DocumentCapture onCancel={()=>setCameraOpen(false)} onComplete={file=>{setCameraOpen(false);void upload(file);}} onSpeak={text=>addGuideMessage('assistant',text,true)}/>}
+    {workflowGuidance.stage!=='new_conversation'&&<section className="guided-next" aria-label="Recommended next step">
+      <div className="guided-next-copy">
+        <span className="guided-stage">{workflowGuidance.stageLabel}</span>
+        <strong>{workflowGuidance.headline}</strong>
+        <p>{workflowGuidance.detail}</p>
+      </div>
+      {workflowGuidance.actionLabel&&<button className="primary" type="button" disabled={!!busy||listening} onClick={()=>void runRecommendedAction()}>{workflowGuidance.actionLabel} <ChevronRight size={16} aria-hidden="true"/></button>}
+    </section>}
+    {findings.length>0&&<section className="results-spotlight" aria-labelledby="spotlight-results-title">
+      <div className="results-heading">
+        <div><p className="kicker">Verification results</p><h2 id="spotlight-results-title" tabIndex={-1}>{findingsBreakdown.contradicted.length>0?`${findingsBreakdown.contradicted.length} ${findingsBreakdown.contradicted.length===1?'difference needs':'differences need'} your attention`:'Comparison results ready'}</h2></div>
+        <div className="voice-actions">
+          <button className="quiet-button" type="button" onClick={()=>say(buildSpokenVerificationSummary(findings,speechLanguage))} disabled={!selectedSpeechVoice||listening}><Volume2 size={16} aria-hidden="true"/> Read summary</button>
+          {(findingsBreakdown.contradicted.length+findingsBreakdown.additional.length+findingsBreakdown.uncertainOrMissing.length)>0&&<button className="primary" type="button" disabled={!!busy||listening} onClick={async()=>{if(await ask())requestAnimationFrame(()=>document.getElementById('understanding-answer')?.focus());}}>Check my understanding</button>}
+        </div>
+      </div>
+      <div className="summary-pills">
+        <span className="summary-pill">{findingsBreakdown.matched.length} {findingsBreakdown.matched.length===1?'Match':'Matches'}</span>
+        {findingsBreakdown.contradicted.length>0&&<span className="summary-pill contradicted">{findingsBreakdown.contradicted.length} {findingsBreakdown.contradicted.length===1?'Contradiction':'Contradictions'}</span>}
+        {findingsBreakdown.additional.length>0&&<span className="summary-pill warning">{findingsBreakdown.additional.length} Additional {findingsBreakdown.additional.length===1?'term':'terms'}</span>}
+        {findingsBreakdown.uncertainOrMissing.length>0&&<span className="summary-pill warning">{findingsBreakdown.uncertainOrMissing.length} Missing or needs review</span>}
+      </div>
+      <div className="finding-list">{findings.map(f=>{
+        const label=labels[f.category]||f.category.replace(/_/g,' ');
+        const canCheck=f.status!=='MATCHED';
+        return <article className={`finding ${f.status.toLowerCase()}`} key={`spot-${f.finding_id}`}>
+          <div className="finding-icon" aria-hidden="true">{f.status==='CONTRADICTED'?<CircleAlert size={18}/>:f.status==='MATCHED'?<Check size={18}/>:<Info size={18}/>}</div>
+          <div className="finding-main">
+            <div className="finding-top"><h3>{label}</h3><span className="status">{statusText[f.status]||f.status}</span></div>
+            <p>{f.explanation}</p>
+            <div className="values">
+              <span><small>You reported</small><b>{displayTerm(f.promised_value,f.unit,'Not reported')}</b></span>
+              <ChevronRight size={16} aria-hidden="true"/>
+              <span><small>Agreement says</small><b>{displayTerm(f.document_value,f.document_unit??f.unit,'Not clearly stated')}</b></span>
+            </div>
+            {f.evidence&&<blockquote><div><FileText size={14} aria-hidden="true"/> Page {f.evidence.page}</div><p>“{f.evidence.text}”</p></blockquote>}
+            <div className="finding-actions">
+              <button className="text-button" type="button" onClick={()=>say(describeFinding(f,speechLanguage))} disabled={!selectedSpeechVoice||listening}>Explain aloud</button>
+              {f.evidence&&<button className="text-button" type="button" onClick={()=>jumpToEvidence(f.evidence!.page)}>Show page {f.evidence.page}</button>}
+              {canCheck&&<button className="text-button" type="button" disabled={!!busy||listening} onClick={()=>void startClarification(f.finding_id)}>Prepare clarification</button>}
+            </div>
+          </div>
+        </article>;
+      })}</div>
+    </section>}
     <nav className="path" aria-label="Case sections">
       <a className="path-step" href="#promised" aria-current={step==='promised'?'step':undefined}><span className="path-icon"><AudioLines size={17} aria-hidden="true"/></span><span>What was promised</span><ArrowUpRight size={15} aria-hidden="true"/></a>
       <a className="path-step" href="#written" aria-current={step==='written'?'step':undefined}><span className="path-icon"><FileText size={17} aria-hidden="true"/></span><span>What is written</span><ArrowUpRight size={15} aria-hidden="true"/></a>
@@ -897,7 +973,7 @@ function App(){
           <div className="doc-note"><Info size={16}/><p>Text is read on this device. For a scan, check unclear lines against the original page.</p></div>
           <button className="compare" disabled={!doc||!claims.length||!promisesConfirmed||!!busy||listening} onClick={()=>void verify()}><ShieldCheck size={18}/>{busy||'Compare promises with agreement'}</button>
         </article>
-        {doc&&<article className="panel preview-panel"><div className="section-title"><div><h2>Document text</h2><p className="helper">Extracted text from the current agreement</p></div><span className="page-tag">{doc.pages.length} {doc.pages.length===1?'page':'pages'}</span></div><div className="document-text">{doc.pages.map(page=><div className={`doc-page ${selectedEvidencePage===page.page?'selected-evidence-page':''}`} id={`document-page-${page.page}`} tabIndex={-1} key={page.page}><span>Page {page.page} · {page.method==='ocr'?`local OCR · ${Math.round((page.quality||0)*100)}% confidence`:page.method==='unreadable'?'unreadable':'PDF text'}</span><p>{page.text||'No readable text. Retake this page in a clearer copy of the agreement.'}</p></div>)}</div></article>}
+        {doc&&<details className="panel preview-panel preview-disclosure"><summary><span>Document text ({doc.pages.length} {doc.pages.length===1?'page':'pages'})</span><ChevronDown size={16} aria-hidden="true"/></summary><div className="document-text">{doc.pages.map(page=><div className={`doc-page ${selectedEvidencePage===page.page?'selected-evidence-page':''}`} id={`document-page-${page.page}`} tabIndex={-1} key={page.page}><span>Page {page.page} · {page.method==='ocr'?`local OCR · ${Math.round((page.quality||0)*100)}% confidence`:page.method==='unreadable'?'unreadable':'PDF text'}</span><p>{page.text||'No readable text. Retake this page in a clearer copy of the agreement.'}</p></div>)}</div></details>}
       </div>
     </section>
     <CostPanel key={`costs-${resetVersion}`} agreement={detailScopeReady?doc:null} costs={costs} scenario={scenario} disabled={!!busy||listening||!detailScopeReady}
