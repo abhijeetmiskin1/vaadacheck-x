@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveVoiceStage, guideVoice, requestedReplyLanguage } from '../src/voiceguide.ts';
 import { RecordingSession } from '../src/recordingSession.ts';
+import { describeRepaymentEvidence } from '../src/caseDetails.ts';
 
 const principal = { id: 'p', category: 'principal', value: '100000' };
 const processing = { id: 'f', category: 'processing_fee', value: '0' };
@@ -157,4 +158,24 @@ test('repayment requests in the conversation choose read-only actions or open th
   for (const [phrase, action] of requests) {
     assert.deepEqual(guideVoice(phrase, compared).action, action, phrase);
   }
+});
+
+test('repayment replies use current agreement receipt evidence and leave unobserved payment status unknown', () => {
+  const partial = { related_document_id: 'd1', installment_number: 2, status: 'PARTIAL', amount: '8500.00', expected_amount: '8884.88', issue_id: 'receipt-issue' };
+  const data = { repayments: {
+    records: [partial, { ...partial, related_document_id: 'older', amount: '500.00' }],
+    missing_evidence: [{ related_document_id: 'd1', installment_number: 3, status: 'MISSING_EVIDENCE', issue_id: 'receipt-gap' }],
+  } };
+  const difference = describeRepaymentEvidence(data, 'd1', 'difference', 'en');
+  assert.equal(difference.target, 'repayment-issue-receipt-issue');
+  assert.match(difference.text, /instalment 2 records 8500\.00 INR and the schedule expects 8884\.88 INR/);
+  assert.doesNotMatch(difference.text, /records 500\.00/);
+
+  const missing = describeRepaymentEvidence(data, 'd1', 'needed', 'en');
+  assert.equal(missing.target, 'missing-repayment-evidence');
+  assert.match(missing.text, /1 instalment needs a comparable receipt\. Payment status is unknown\./);
+
+  const clarification = describeRepaymentEvidence(data, 'd1', 'clarification', 'en');
+  assert.equal(clarification.target, 'repayment-issue-receipt-issue');
+  assert.match(clarification.text, /Draft a clarification question/);
 });

@@ -48,7 +48,8 @@ _SCENARIO_KEYS = {"principal", "annual_rate", "tenure_months", "frequency", "ins
 _REPAYMENT_METHOD = "fixed_rate_monthly_reducing_balance"
 _ROUNDING = "Round half up to two decimal places for display."
 _SCHEDULE_ROUNDING = ("Round principal, the regular installment and monthly interest half up to the nearest paise. "
-                      "The last installment settles the remaining principal and that month's interest.")
+                      "The last installment settles the remaining principal and that month's interest. "
+                      "Its rounding adjustment is limited to one paisa per scheduled installment in total.")
 
 
 def _decimal(value: Any) -> Decimal | None:
@@ -265,6 +266,8 @@ def _installment_schedule(principal: Decimal, monthly_rate: Decimal, installment
         if number < count and not 0 < principal_paid < balance:
             return None
         amount = principal_paid + interest
+        if number == count and abs(amount - regular_amount) > count * _CENT:
+            return None
         balance -= principal_paid
         total_amount += amount
         total_interest += interest
@@ -327,8 +330,8 @@ def _repayment(terms: dict[str, DocumentTerm], *, overrides: dict | None = None,
     dates = _schedule_dates(terms, count) if baseline else {}
     schedule = _installment_schedule(principal, monthly_rate, installment, count, classification, inputs, dates)
     if schedule is None:
-        missing.append("Paise-rounded installments cannot amortize the balance over this term. "
-                       "Confirm the lender's payment schedule and rounding rules.")
+        missing.append("Paise-rounded installments cannot amortize the balance over this term within the model's "
+                       "rounding limit of one paisa per installment. Confirm the lender's payment schedule and rounding rules.")
     result = _metric(INR, classification, value=_rounded(total), method=_REPAYMENT_METHOD,
                      inputs=inputs, missing=missing,
                      assumptions=["Total repayment uses the unrounded monthly installment.", *assumptions],

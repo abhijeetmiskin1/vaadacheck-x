@@ -352,7 +352,7 @@ const repaymentStatus = {
 function RepaymentEvidence({ repayments, documents, agreementId, agreementLink, supportingLink, clarificationButton }: {
   repayments: NonNullable<CaseLifecycle['repayments']>;
   documents: LifecycleDocument[];
-  agreementId: string;
+  agreementId?: string;
   agreementLink: SourceLink;
   supportingLink: (documentId: string, page?: number) => string;
   clarificationButton: (id: string) => ReactNode;
@@ -399,10 +399,13 @@ function RepaymentEvidence({ repayments, documents, agreementId, agreementLink, 
       <p className="helper">These entries flag gaps in the case evidence. Payment status is unknown.</p>
       <div className="record-rows">{repayments.missing_evidence.map(recordRow)}</div>
     </details>}
-    <a className="text-button" href="#add-supporting-document" onClick={() => {
+    {agreementId && <button className="text-button" type="button" onClick={() => {
       const form = document.getElementById('add-supporting-document');
-      if (form instanceof HTMLDetailsElement) form.open = true;
-    }}>Add a payment receipt</a>
+      if (form instanceof HTMLDetailsElement) {
+        form.open = true;
+        form.querySelector('summary')?.focus();
+      }
+    }}>Add a payment receipt</button>}
   </details>;
 }
 
@@ -492,7 +495,7 @@ export function LifecyclePanel({
         {item.issue_id && clarificationButton(item.issue_id)}
       </article>)}</div>
     </details>}
-    {agreement && data?.repayments && <RepaymentEvidence repayments={data.repayments} documents={data.documents} agreementId={agreement.id} agreementLink={agreementLink}
+    {data?.repayments && (agreement || data.repayments.records.length > 0) && <RepaymentEvidence repayments={data.repayments} documents={data.documents} agreementId={agreement?.id} agreementLink={agreementLink}
       supportingLink={supportingLink} clarificationButton={clarificationButton}/>}
     <ClarificationRecords records={records} state={clarification} documents={data?.documents ?? []}
       disabled={!canChange} change={changeClarification} exportUrl={clarificationExport} supportingLink={supportingLink}/>

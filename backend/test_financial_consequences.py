@@ -389,6 +389,7 @@ def test_malformed_or_unsupported_new_scenario_fields_are_rejected(request_body)
 
 @pytest.mark.parametrize(("principal", "rate", "months", "estimated_total"), [
     ("100000", "100", "600", "5000000.00"),  # Regular payment would be entirely interest.
+    ("10000", "100", "132", "110002.84"),  # Regular INR 833.35 would leave a final INR 3290.05.
     ("0.01", "0", "12", "0.01"),  # Regular payment would be zero paise.
     ("0.11", "0", "12", "0.11"),  # Regular payment would pay off the loan in month 11.
 ])
@@ -400,4 +401,4 @@ def test_schedule_abstains_when_paid_amounts_cannot_amortize_over_the_term(princ
         assert repayment["schedule"] is None
         assert repayment["value"] == estimated_total
         assert "unrounded" in repayment["assumptions"][0]
-        assert any("Paise-rounded installments cannot amortize" in reason for reason in repayment["missing"])
+        assert any("rounding limit of one paisa per installment" in reason for reason in repayment["missing"])

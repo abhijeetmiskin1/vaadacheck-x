@@ -196,7 +196,7 @@ export type ClarificationRecord = {
     category: string;
     status: string;
     explanation: string;
-    source: 'verification' | 'supporting_document' | 'repayment';
+    source: 'verification' | 'supporting_document';
     related_document_id: string;
   };
   state: 'DRAFT' | 'PENDING_RESPONSE' | 'RESPONSE_RECORDED' | 'EVIDENCE_LINKED';
@@ -346,7 +346,7 @@ export function describeRepaymentEvidence(data: CaseLifecycle, agreementId: stri
       const row = comparison.installment_number;
       const message = hi ? `किस्त ${row} के लिए रसीद में ${actual} है। अनुसूची में ${expected} है। कारण की पुष्टि के लिए लिखित स्पष्टीकरण चाहिए।`
         : `The receipt for instalment ${row} records ${actual} and the schedule expects ${expected}. Ask for written clarification to verify the reason for the difference.`;
-      return { text: message, target: 'repayment-evidence' };
+      return { text: message, target: comparison.issue_id ? `repayment-issue-${comparison.issue_id}` : 'repayment-evidence' };
     }
     const summary = differences.length ? (hi ? `${differences.length} रसीदों की राशि अनुसूची से अलग है। किस्त और रसीद की तारीख देखें।`
       : `${differences.length} receipts show an amount different from the schedule. Check the instalment and receipt date in Repayment evidence.`)
