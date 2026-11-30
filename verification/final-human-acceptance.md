@@ -1,5 +1,23 @@
 # VoiceGuide final human acceptance session
 
+## Directive 23 release evaluation
+
+For the hardened local evaluation, open [port 58727](http://127.0.0.1:58727/)
+with API and web `d5c4527`. The page opens a fresh temporary case. Enter fictional
+information and grant camera or microphone permission only when ready to use it.
+Test tap, speak and pause, then check the transcript before confirming. The
+controlled browser tests already checked local playback start, audio cleanup and
+two-page OCR. Your natural speech, audible output and physical capture remain
+`EXTERNAL_PREREQUISITE`.
+
+Use the V1/V2 materials below. The optional advanced verification uses the
+[disbursement fixture](../fixtures/fictional-lifecycle-disbursement.pdf) and the
+[repayment fixture set](../fixtures/financial-repayments-v1.json). Keep the
+competition recording on port 63361 and use the existing 170-second script.
+Share displayed results and the final video duration. Raw audio can stay private.
+
+## Protected competition session
+
 For this session, use the [final isolated build on port 63361](http://127.0.0.1:63361/),
 web `d7bec35` and API `4f5427a`. Use your browser with localhost available and
 external internet disconnected for the offline portion. Record the port, API/web

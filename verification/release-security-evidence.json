@@ -1,0 +1,187 @@
+{
+  "candidate": "http://127.0.0.1:58727/",
+  "images": {
+    "api": {
+      "local_image": "vaadacheck-release23-api:local",
+      "index_digest": "sha256:549d1935f54ac0edec16abdb8033d72a42200f14bf206739433c8a68cf0c7002",
+      "manifest_digest": "sha256:2018c389025c796c35210535584e82dbd25465d2570735dbed633042201cfb4b",
+      "source": "d5c45270b023cb0d1d7835902903539a5b621493",
+      "platform": "linux/arm64",
+      "sbom": {
+        "sha256": "299bf4d34378beabdca870a052ab1e3e4b90ac6042f944d0dda8e3b61b967b5d",
+        "components": 316
+      }
+    },
+    "web": {
+      "local_image": "vaadacheck-release23-web:local",
+      "index_digest": "sha256:3d2dc43d97aa70dfd616ec2a6f531096b75d0cc8314b978ea458d49a77af8884",
+      "manifest_digest": "sha256:8b68a14bf5f0513f85f8a6618942d7503ea356fbe9d6d8fa25d91838ec1870de",
+      "source": "d5c45270b023cb0d1d7835902903539a5b621493",
+      "platform": "linux/arm64",
+      "sbom": {
+        "sha256": "afd725c798ade8979374d053e86e35bc73150bf225f415729650401c0a2a9390",
+        "components": 26
+      }
+    }
+  },
+  "build": {
+    "source_git_archive": true,
+    "initial_apt_provisioning_needs_network": true,
+    "runtime_start_without_pull": true,
+    "x86_tested": false
+  },
+  "frontend_lock_sha256": "c6f80eddc6e55b121941705176e027281aee4eeae9882f66c72814c82f5e2e95",
+  "backend_manifest_sha256": "af50bc7871f32c8f33e2ced618f1260c518dfcd77618f1f6e0eebc67a298b036",
+  "model": {
+    "revision": "d90ca5fe260221311c53c58e660288d3deb8d356",
+    "assets": {
+      "config.json": "a73a28cdfe1c43ccc7202fa333d1f89c202477271407ae9a7f19afa52039cac8",
+      "model.bin": "dcb76c6586fc06cbdac6dd21f14cfd129cc4cdd9dce19bf4ffa62e59cbe6e6d1",
+      "tokenizer.json": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
+      "vocabulary.txt": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"
+    }
+  },
+  "api_runtime": {
+    "uid": 65532,
+    "gid": 65532,
+    "data_mode": "0700",
+    "sqlite_mode": "0600",
+    "no_new_privs": true,
+    "effective_capabilities": 0,
+    "system_expat": "2.9.0-1~deb13u1",
+    "bundled_expat": "2.9.0",
+    "system_libxml2": "2.12.7+dfsg+really2.9.14-2.1+deb13u3",
+    "container_ipv4_egress_errno": 101
+  },
+  "tests": {
+    "backend": 257,
+    "frontend": 26
+  },
+  "browser": {
+    "security": {
+      "deniedOriginStatus": 403,
+      "deniedHostStatus": 400,
+      "oversizedStatus": 413,
+      "malformedDocumentStatus": 415,
+      "malformedAudioStatus": 415,
+      "ocrPages": [
+        {
+          "page": 1,
+          "method": "ocr"
+        },
+        {
+          "page": 2,
+          "method": "ocr"
+        }
+      ],
+      "privateInlineDocument": true
+    },
+    "scope": {
+      "negativeControlBlocked": true,
+      "externalApplicationRequests": 0,
+      "pageErrors": 0
+    },
+    "voice": {
+      "transcript": "My agent said my loan amount is 100,000 rupees, the processing fee is zero, insurance is optional.",
+      "localPlaybackStarted": true,
+      "released": true,
+      "clipEndToProposalMs": 2793
+    },
+    "viewport_widths": [
+      320,
+      390,
+      768,
+      1280,
+      1440
+    ],
+    "export": {
+      "bytes": 31572,
+      "modifiedBytesRejected": true,
+      "selectedSections": [
+        "claims",
+        "documents",
+        "findings",
+        "repayments",
+        "timeline"
+      ]
+    },
+    "timings": {
+      "costs": {
+        "samplesMs": [
+          14.86,
+          8.16,
+          7.56,
+          7.08,
+          7.39
+        ],
+        "medianMs": 7.56,
+        "maxMs": 14.86
+      },
+      "lifecycle": {
+        "samplesMs": [
+          14.2,
+          14.36,
+          13.39,
+          12.23,
+          11.32
+        ],
+        "medianMs": 13.39,
+        "maxMs": 14.36
+      },
+      "package": {
+        "samplesMs": [
+          11.37,
+          10.79,
+          10.58,
+          10.45,
+          11.34
+        ],
+        "medianMs": 10.79,
+        "maxMs": 11.37
+      },
+      "scenario": {
+        "samplesMs": [
+          6.21,
+          5.89,
+          5.77,
+          5.99,
+          22
+        ],
+        "medianMs": 5.99,
+        "maxMs": 22
+      }
+    }
+  },
+  "restart": {
+    "restarted": true,
+    "saved_case_equal": true,
+    "exact_export_bytes_unchanged": true,
+    "supporting_hashes_verified": 4,
+    "temporary_case_discarded": true,
+    "test_case_deleted": true,
+    "synthetic_audio_containers": [
+      {
+        "extension": "wav",
+        "recognition": "The processing fee is 3000 rupees.",
+        "uncertain": false
+      },
+      {
+        "extension": "webm",
+        "recognition": "The processing fee is 3000 rupees.",
+        "uncertain": false
+      },
+      {
+        "extension": "m4a",
+        "recognition": "the processing fee is 3000 rupees.",
+        "uncertain": false
+      }
+    ]
+  },
+  "protected_previews": {
+    "63361": "4f5427a",
+    "61921": "500ed9d",
+    "49855": "24afb17",
+    "49241": "060c594"
+  },
+  "fictional_export_sha256": "de283f9478c1ff72cc6c676284045e4f520c538a8236de8669598804bce26901"
+}
