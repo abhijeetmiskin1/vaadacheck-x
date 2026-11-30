@@ -65,3 +65,17 @@ def test_deduction_check_requires_evidence_and_keeps_findings_and_revision_linea
         assert stale.value.status_code == 409
     finally:
         main.delete_case(case_id)
+
+
+@pytest.mark.parametrize(("clause", "metric"), [
+    ("Approximate net disbursement: INR 97000.", "net_disbursement"),
+    ("Net disbursement: up to INR 97000.", "net_disbursement"),
+    ("Net disbursement: INR 97000 or INR 98000.", "net_disbursement"),
+    ("Representative example: APR is 18.5%.", "apr"),
+])
+def test_qualified_values_do_not_become_exact_costs(clause, metric):
+    document = {"id": "fictional", "sha256": "fixture", "version": 1,
+                "pages": [{"page": 1, "text": clause, "method": "pdf_text", "quality": 1}]}
+    costs = main.analyze_costs(main._document_terms(document))
+    assert costs[metric]["classification"] == "CONDITIONAL"
+    assert costs[metric]["value"] is None

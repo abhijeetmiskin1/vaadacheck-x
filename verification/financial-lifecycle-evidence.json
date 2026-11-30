@@ -1,0 +1,530 @@
+{
+  "web": {
+    "voice": {
+      "transcript": "My agent said my loan amount is 100,000 rupees, the processing fee is zero, insurance is optional.",
+      "localPlaybackStarted": true,
+      "released": true,
+      "clipEndToProposalMs": 1888
+    },
+    "workflow": {
+      "v1": {
+        "fee": "3000",
+        "cost": {
+          "classification": "INSUFFICIENT_EVIDENCE",
+          "value": null,
+          "unit": "INR",
+          "method": null,
+          "inputs": {
+            "processing_fee": {
+              "key": "processing_fee",
+              "value": "3000",
+              "unit": "INR",
+              "condition": null,
+              "timing": null,
+              "collection_method": null,
+              "confidence": 1,
+              "evidence": {
+                "document_id": "38c4a0d4-c0ba-4811-bc8b-c9f6859ec158",
+                "document_hash": "c4fe3d6e630cfd055250060b4af8d1ea08b5cc9af6634dca59f3a270c79f5c28",
+                "page": 1,
+                "text": "Processing fee: INR 3000.",
+                "method": "pdf_text",
+                "start_offset": null,
+                "end_offset": null
+              }
+            }
+          },
+          "missing": [
+            "Confirm the exact amount credited or the gross amount before all deductions.",
+            "Confirm the complete total or itemized list of deductions taken at disbursement.",
+            "Confirm whether the processing fee is deducted at disbursement and its applicable amount."
+          ],
+          "assumptions": [],
+          "rounding": null
+        }
+      },
+      "v2": {
+        "findings": [
+          {
+            "category": "principal",
+            "status": "MATCHED",
+            "document_value": "100000"
+          },
+          {
+            "category": "processing_fee",
+            "status": "MATCHED",
+            "document_value": "0"
+          },
+          {
+            "category": "insurance",
+            "status": "CONTRADICTED",
+            "document_value": "required"
+          },
+          {
+            "category": "administration_fee",
+            "status": "ADDITIONAL_TERM",
+            "document_value": "500"
+          }
+        ],
+        "cost": {
+          "classification": "DOCUMENT_SUPPORTED",
+          "value": "100000",
+          "unit": "INR",
+          "method": "documented_net_amount",
+          "inputs": {
+            "net_disbursement": {
+              "key": "net_disbursement",
+              "value": "100000",
+              "unit": "INR",
+              "condition": null,
+              "timing": null,
+              "collection_method": null,
+              "confidence": 1,
+              "evidence": {
+                "document_id": "fd1de27b-925c-4163-a64a-ae55d0983df7",
+                "document_hash": "ced6162e26e886db32f5cac37ff1e8031f303f81326e2b22f06b1fcee9e6c383",
+                "page": 1,
+                "text": "Net disbursement: INR 100000.",
+                "method": "pdf_text",
+                "start_offset": null,
+                "end_offset": null
+              }
+            }
+          },
+          "missing": [],
+          "assumptions": [],
+          "rounding": null
+        }
+      },
+      "disclosureLinked": true,
+      "observedLinked": true,
+      "difference": {
+        "category": "unexplained_difference",
+        "status": "UNEXPLAINED_DIFFERENCE",
+        "explanation": "The agreement and receipt give different amounts on the same basis. These amounts alone do not identify the reason for the difference.",
+        "issue_id": "065eae03-3b13-5de0-a775-dd662be24000",
+        "document_id": "d1a3e29d-5c42-4c8c-9d8e-0bcfeb4ab7a6",
+        "related_document_id": "fd1de27b-925c-4163-a64a-ae55d0983df7",
+        "agreement_value": "100000",
+        "supporting_value": "97000",
+        "unit": "INR",
+        "agreement_unit": "INR",
+        "supporting_unit": "INR",
+        "agreement_condition": null,
+        "supporting_condition": null,
+        "agreement_timing": null,
+        "supporting_timing": null,
+        "agreement_collection": null,
+        "supporting_collection": null,
+        "evidence": {
+          "document_id": "d1a3e29d-5c42-4c8c-9d8e-0bcfeb4ab7a6",
+          "document_hash": "d00c36e1cdac3c787a4b1f4e07c6148f6d9a29a0bef3fb89cb8a884150c790f1",
+          "document_version": 1,
+          "page": 1,
+          "text": "Net disbursement: INR 97000.",
+          "method": "pdf_text",
+          "bbox": [
+            60.83599853515625,
+            126.10198974609375,
+            206.99298095703125,
+            134.197998046875
+          ],
+          "quality": 1
+        },
+        "agreement_evidence": {
+          "document_id": "fd1de27b-925c-4163-a64a-ae55d0983df7",
+          "document_hash": "ced6162e26e886db32f5cac37ff1e8031f303f81326e2b22f06b1fcee9e6c383",
+          "document_version": 2,
+          "page": 1,
+          "text": "Net disbursement: INR 100000.",
+          "method": "pdf_text",
+          "bbox": [
+            60.83599853515625,
+            226.10198974609375,
+            213.10897827148438,
+            234.197998046875
+          ],
+          "quality": 1
+        },
+        "difference": "3000",
+        "comparison_category": "net_disbursement"
+      },
+      "hypothetical": {
+        "classification": "USER_ASSUMPTION",
+        "changes": {
+          "processing_fee": "2000",
+          "collection": "deducted_from_disbursement"
+        },
+        "assumptions": [
+          "The calculation applies your selected assumptions to the documented loan terms."
+        ],
+        "net_disbursement": {
+          "classification": "USER_ASSUMPTION",
+          "value": "98000",
+          "unit": "INR",
+          "method": "adjust_documented_net_for_assumed_charges",
+          "inputs": {
+            "documented_net": {
+              "classification": "DOCUMENT_SUPPORTED",
+              "value": "100000",
+              "unit": "INR",
+              "method": "documented_net_amount",
+              "inputs": {
+                "net_disbursement": {
+                  "key": "net_disbursement",
+                  "value": "100000",
+                  "unit": "INR",
+                  "condition": null,
+                  "timing": null,
+                  "collection_method": null,
+                  "confidence": 1,
+                  "evidence": {
+                    "document_id": "fd1de27b-925c-4163-a64a-ae55d0983df7",
+                    "document_hash": "ced6162e26e886db32f5cac37ff1e8031f303f81326e2b22f06b1fcee9e6c383",
+                    "page": 1,
+                    "text": "Net disbursement: INR 100000.",
+                    "method": "pdf_text",
+                    "start_offset": null,
+                    "end_offset": null
+                  }
+                }
+              },
+              "missing": [],
+              "assumptions": [],
+              "rounding": null
+            },
+            "changes": {
+              "processing_fee": "2000",
+              "collection": "deducted_from_disbursement"
+            },
+            "processing_fee": {
+              "key": "processing_fee",
+              "value": "0",
+              "unit": "INR",
+              "condition": null,
+              "timing": null,
+              "collection_method": null,
+              "confidence": 1,
+              "evidence": {
+                "document_id": "fd1de27b-925c-4163-a64a-ae55d0983df7",
+                "document_hash": "ced6162e26e886db32f5cac37ff1e8031f303f81326e2b22f06b1fcee9e6c383",
+                "page": 1,
+                "text": "Processing fee: INR 0.",
+                "method": "pdf_text",
+                "start_offset": null,
+                "end_offset": null
+              }
+            },
+            "insurance": {
+              "key": "insurance",
+              "value": "required",
+              "unit": "condition",
+              "condition": null,
+              "timing": null,
+              "collection_method": null,
+              "confidence": 1,
+              "evidence": {
+                "document_id": "fd1de27b-925c-4163-a64a-ae55d0983df7",
+                "document_hash": "ced6162e26e886db32f5cac37ff1e8031f303f81326e2b22f06b1fcee9e6c383",
+                "page": 1,
+                "text": "Credit life insurance is mandatory.",
+                "method": "pdf_text",
+                "start_offset": null,
+                "end_offset": null
+              }
+            }
+          },
+          "missing": [],
+          "assumptions": [
+            "The calculation applies your selected assumptions to the documented loan terms."
+          ],
+          "rounding": null
+        },
+        "repayment": {
+          "classification": "INSUFFICIENT_EVIDENCE",
+          "value": null,
+          "unit": "INR",
+          "method": null,
+          "inputs": {},
+          "missing": [
+            "Confirm the principal used to calculate installments, including any financed fees.",
+            "Confirm the fixed nominal annual interest rate, from 0% to 100%.",
+            "Confirm the repayment duration in whole months, from 1 to 600.",
+            "Confirm equal monthly reducing-balance payments at a fixed rate, starting in one month, with no grace period or balloon payment."
+          ],
+          "assumptions": [],
+          "rounding": null,
+          "emi": null,
+          "interest": null
+        },
+        "apr": {
+          "classification": "INSUFFICIENT_EVIDENCE",
+          "value": null,
+          "unit": "percent",
+          "method": null,
+          "inputs": {
+            "documented_net": {
+              "classification": "DOCUMENT_SUPPORTED",
+              "value": "100000",
+              "unit": "INR",
+              "method": "documented_net_amount",
+              "inputs": {
+                "net_disbursement": {
+                  "key": "net_disbursement",
+                  "value": "100000",
+                  "unit": "INR",
+                  "condition": null,
+                  "timing": null,
+                  "collection_method": null,
+                  "confidence": 1,
+                  "evidence": {
+                    "document_id": "fd1de27b-925c-4163-a64a-ae55d0983df7",
+                    "document_hash": "ced6162e26e886db32f5cac37ff1e8031f303f81326e2b22f06b1fcee9e6c383",
+                    "page": 1,
+                    "text": "Net disbursement: INR 100000.",
+                    "method": "pdf_text",
+                    "start_offset": null,
+                    "end_offset": null
+                  }
+                }
+              },
+              "missing": [],
+              "assumptions": [],
+              "rounding": null
+            },
+            "changes": {
+              "processing_fee": "2000",
+              "collection": "deducted_from_disbursement"
+            },
+            "processing_fee": {
+              "key": "processing_fee",
+              "value": "0",
+              "unit": "INR",
+              "condition": null,
+              "timing": null,
+              "collection_method": null,
+              "confidence": 1,
+              "evidence": {
+                "document_id": "fd1de27b-925c-4163-a64a-ae55d0983df7",
+                "document_hash": "ced6162e26e886db32f5cac37ff1e8031f303f81326e2b22f06b1fcee9e6c383",
+                "page": 1,
+                "text": "Processing fee: INR 0.",
+                "method": "pdf_text",
+                "start_offset": null,
+                "end_offset": null
+              }
+            },
+            "insurance": {
+              "key": "insurance",
+              "value": "required",
+              "unit": "condition",
+              "condition": null,
+              "timing": null,
+              "collection_method": null,
+              "confidence": 1,
+              "evidence": {
+                "document_id": "fd1de27b-925c-4163-a64a-ae55d0983df7",
+                "document_hash": "ced6162e26e886db32f5cac37ff1e8031f303f81326e2b22f06b1fcee9e6c383",
+                "page": 1,
+                "text": "Credit life insurance is mandatory.",
+                "method": "pdf_text",
+                "start_offset": null,
+                "end_offset": null
+              }
+            }
+          },
+          "missing": [
+            "Confirm the complete repayment and fee cash flows under the assumed terms."
+          ],
+          "assumptions": [],
+          "rounding": null
+        },
+        "charges": [
+          {
+            "category": "processing_fee",
+            "value": "2000",
+            "unit": "INR",
+            "timing": null,
+            "collection": "deducted_from_disbursement",
+            "condition": null,
+            "evidence": null,
+            "classification": "USER_ASSUMPTION"
+          }
+        ]
+      },
+      "timelineEvents": [
+        "agreement_uploaded",
+        "supporting_document_added",
+        "agreement_revised",
+        "supporting_document_added"
+      ],
+      "practicalTeachBack": true,
+      "clarificationEvents": [
+        "generated",
+        "edited",
+        "shared",
+        "responded"
+      ],
+      "evidencePackage": {
+        "bytes": 7776,
+        "modifiedBytesRejected": true,
+        "defaultSections": [
+          "claims",
+          "documents",
+          "findings"
+        ]
+      }
+    },
+    "responsiveWidths": [
+      320,
+      390,
+      768,
+      1280,
+      1440
+    ],
+    "timings": {
+      "costs": {
+        "samplesMs": [
+          9.52,
+          4.45,
+          4.67,
+          5.14,
+          5.16
+        ],
+        "medianMs": 5.14,
+        "maxMs": 9.52
+      },
+      "lifecycle": {
+        "samplesMs": [
+          9.66,
+          8.82,
+          9.2,
+          8.51,
+          8.39
+        ],
+        "medianMs": 8.82,
+        "maxMs": 9.66
+      },
+      "package": {
+        "samplesMs": [
+          8.34,
+          7.83,
+          7.71,
+          7.5,
+          7.09
+        ],
+        "medianMs": 7.71,
+        "maxMs": 8.34
+      },
+      "scenario": {
+        "samplesMs": [
+          4.23,
+          3.92,
+          3.93,
+          3.63,
+          3.65
+        ],
+        "medianMs": 3.92,
+        "maxMs": 4.23
+      }
+    },
+    "network": {
+      "negativeControlBlocked": true,
+      "externalApplicationRequests": 0,
+      "pageErrors": 0
+    }
+  },
+  "restart": {
+    "restarted": true,
+    "saved_lifecycle_identical": true,
+    "exact_export_bytes_unchanged": true,
+    "original_supporting_hashes_verified": 2,
+    "test_case_deleted": true
+  },
+  "extraction": {
+    "before": {
+      "api_import_ms": 403.12,
+      "api_peak_process_rss_kib": 137304,
+      "native_pdf": {
+        "median_ms": 0.24,
+        "max_ms": 1.03,
+        "samples_ms": [
+          1.03,
+          0.26,
+          0.24,
+          0.22,
+          0.21
+        ],
+        "fixture_sha256": "c4fe3d6e630cfd055250060b4af8d1ea08b5cc9af6634dca59f3a270c79f5c28",
+        "evidence_sha256": "ba646ca5cab92646eb345fcac9da741dd3350bbb313e63a7f4f1922f7da19aab",
+        "methods": [
+          "pdf_text"
+        ]
+      },
+      "two_page_ocr": {
+        "median_ms": 504.83,
+        "max_ms": 524.52,
+        "samples_ms": [
+          524.52,
+          504.48,
+          510.95,
+          501.7,
+          504.83
+        ],
+        "fixture_sha256": "1d85c0129ab67f71577d72aef8b1fcf426ec74ffcaa758a82dae060230d36935",
+        "evidence_sha256": "aa718948edd3201e95d0edad2d593e142607a03123d7b956f7516b38dc975187",
+        "methods": [
+          "ocr",
+          "ocr"
+        ]
+      }
+    },
+    "after": {
+      "api_import_ms": 410.09,
+      "api_peak_process_rss_kib": 137240,
+      "native_pdf": {
+        "median_ms": 0.22,
+        "max_ms": 0.92,
+        "samples_ms": [
+          0.92,
+          0.29,
+          0.22,
+          0.2,
+          0.2
+        ],
+        "fixture_sha256": "c4fe3d6e630cfd055250060b4af8d1ea08b5cc9af6634dca59f3a270c79f5c28",
+        "evidence_sha256": "ba646ca5cab92646eb345fcac9da741dd3350bbb313e63a7f4f1922f7da19aab",
+        "methods": [
+          "pdf_text"
+        ]
+      },
+      "two_page_ocr": {
+        "median_ms": 511.73,
+        "max_ms": 515.33,
+        "samples_ms": [
+          514.19,
+          515.33,
+          511.73,
+          496.49,
+          502.72
+        ],
+        "fixture_sha256": "1d85c0129ab67f71577d72aef8b1fcf426ec74ffcaa758a82dae060230d36935",
+        "evidence_sha256": "aa718948edd3201e95d0edad2d593e142607a03123d7b956f7516b38dc975187",
+        "methods": [
+          "ocr",
+          "ocr"
+        ]
+      }
+    }
+  },
+  "bundle_sizes_bytes": {
+    "before": {
+      "raw": 281566,
+      "gzip": 86502
+    },
+    "after": {
+      "raw": 328016,
+      "gzip": 98579
+    }
+  }
+}
