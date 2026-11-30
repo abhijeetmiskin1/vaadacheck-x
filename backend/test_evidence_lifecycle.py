@@ -1,5 +1,6 @@
 """API regressions for explicitly linked and independently retained supporting evidence."""
 
+import sqlite3
 import time
 
 import pytest
@@ -23,7 +24,7 @@ def client(tmp_path, monkeypatch):
 
     monkeypatch.setattr(main, "extract_pdf", extract)
     monkeypatch.setattr(main, "store", SQLiteStore(tmp_path / "lifecycle.sqlite3"))
-    with TestClient(main.app) as test_client:
+    with TestClient(main.app, base_url="http://localhost") as test_client:
         yield test_client
 
 
@@ -54,6 +55,60 @@ def lifecycle(client, case_id):
     response = client.get(f"/api/cases/{case_id}/lifecycle")
     assert response.status_code == 200, response.text
     return response.json()
+
+
+def test_both_document_uploads_reject_a_mismatched_media_type_before_extraction(client):
+    case_id = create_case(client)
+    agreement = upload_agreement(client, case_id, "Processing fee: INR 3000")
+    mislabeled = {"file": ("wrong.pdf", pdf("Processing fee: INR 0"), "image/png")}
+    assert client.post("/api/documents", data={"case_id": case_id}, files=mislabeled).status_code == 415
+    response = client.post(f"/api/cases/{case_id}/supporting-documents", files=mislabeled, data={
+        "related_document_id": agreement["id"], "source_type": "financial_disclosure",
+        "relationship": "supplements", "confirmed": "true",
+    })
+    assert response.status_code == 415
+    client.delete(f"/api/cases/{case_id}")
+
+
+def test_save_conversion_rolls_back_case_documents_and_support_together(client, monkeypatch):
+    case_id = create_case(client)
+    original = upload_agreement(client, case_id, "Processing fee: INR 3000")
+    revised = upload_agreement(client, case_id, "Processing fee: INR 0", original["id"])
+    support = supporting(client, case_id, revised["id"], "Processing fee: INR 500").json()["document"]
+
+    def fail_revision(_event):
+        with sqlite3.connect(main.store.path) as separate_reader:
+            assert separate_reader.execute("SELECT count(*) FROM cases WHERE case_id=?", (case_id,)).fetchone() == (0,)
+        raise RuntimeError("simulated storage failure")
+
+    with monkeypatch.context() as failure:
+        failure.setattr(main.store, "save_revision_event", fail_revision)
+        with pytest.raises(RuntimeError, match="simulated storage failure"):
+            client.post(f"/api/cases/{case_id}/save")
+    assert main.store.get_case(case_id) is None
+    assert case_id in main.temporary_cases
+    assert client.get(f"/api/cases/{case_id}/supporting-documents/{support['id']}/file").status_code == 200
+    assert client.post(f"/api/cases/{case_id}/save").status_code == 200
+    assert case_id not in main.temporary_cases
+    assert client.get(f"/api/cases/{case_id}/supporting-documents/{support['id']}/file").status_code == 200
+
+
+def test_failed_saved_agreement_upload_leaves_no_document_or_evidence(client, monkeypatch):
+    case_id = create_case(client, "saved")
+    original = upload_agreement(client, case_id, "Processing fee: INR 3000")
+
+    def fail_evidence(_evidence):
+        raise RuntimeError("simulated evidence write failure")
+
+    with monkeypatch.context() as failure:
+        failure.setattr(main.store, "save_evidence", fail_evidence)
+        with pytest.raises(RuntimeError, match="simulated evidence write failure"):
+            upload_agreement(client, case_id, "Processing fee: INR 0", original["id"])
+    assert main.store.get_case(case_id).active_document_id == original["id"]
+    assert [item.document_id for item in main.store.list_documents(case_id)] == [original["id"]]
+    assert len(main.store.list_evidence(case_id)) == 1
+    assert main.store.list_revision_events(case_id) == []
+    assert upload_agreement(client, case_id, "Processing fee: INR 0", original["id"])["version"] == 2
 
 
 def test_supporting_documents_preserve_agreement_lineage_and_show_dual_source_evidence(client):
@@ -197,6 +252,7 @@ def test_temporary_evidence_expires_and_saved_evidence_round_trips(client, monke
 @pytest.mark.parametrize(("agreement_text", "receipt_text", "status"), [
     ("Disbursed amount: INR 100000", "Disbursed amount: INR 97000", "OBSERVED"),
     ("Net disbursement: INR 100000", "Amount credited: INR 97000\nStatus: Pending", "NEEDS_REVIEW"),
+    ("Net disbursement: INR 100000", "Amount credited: INR 97000\nStatus: Refunded", "NEEDS_REVIEW"),
 ])
 def test_receipt_requires_completed_status_and_explicit_net_basis(client, agreement_text, receipt_text, status):
     case_id = create_case(client)
@@ -354,6 +410,8 @@ def test_payment_receipts_compare_only_to_linked_agreement_and_preserve_citation
     ("Payment amount: INR 8884.88\nPayment amount: INR 400\nInstallment number: 1", "NEEDS_REVIEW", 1),
     ("Payment amount: INR 8884.88\nInstallment number: 1\nPayment date: 2027-02-29", "NEEDS_REVIEW", 1),
     ("Payment amount: INR 8884.88\nInstallment number: 1\nPayment status: Pending", "NEEDS_REVIEW", 1),
+    ("Payment amount: INR 8884.88\nInstallment number: 1\nPayment has been refunded.", "NEEDS_REVIEW", 1),
+    ("Payment amount: INR 8884.88\nInstallment number: 1\nTransaction was charged back.", "NEEDS_REVIEW", 1),
     ("Payment amount: INR 8884.88\nInstallment number: 1\nPayment date: 2027-01-15\nPayment date: 2027-01-16", "NEEDS_REVIEW", 1),
     ("Payment amount: INR 8884.88\nInstallment number: 13", "NEEDS_REVIEW", 13),
 ])

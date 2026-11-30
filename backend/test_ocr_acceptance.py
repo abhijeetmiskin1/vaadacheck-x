@@ -70,7 +70,7 @@ def test_incomplete_ocr_reports_not_ready_and_preserves_selectable_pdf_and_case(
     image = io.BytesIO()
     Image.new("RGB", (64, 64), "white").save(image, format="PNG")
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://localhost") as client:
         case_id = client.post("/api/cases", json={}).json()["case_id"]
 
         def upload(data, file_type, **fields):
@@ -114,7 +114,7 @@ def test_incomplete_ocr_reports_not_ready_and_preserves_selectable_pdf_and_case(
 
 @pytest.mark.parametrize("privacy_mode", ["temporary", "saved"])
 def test_upload_rejects_a_stale_or_replayed_agreement_revision(monkeypatch, privacy_mode):
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://localhost") as client:
         case_id = client.post("/api/cases", json={"privacy_mode": privacy_mode}).json()["case_id"]
         other_case = client.post("/api/cases", json={"privacy_mode": privacy_mode}).json()["case_id"]
         original = make_image_only_pdf()

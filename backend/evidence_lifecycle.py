@@ -7,14 +7,12 @@ import re
 import sqlite3
 from collections import defaultdict
 from collections.abc import Callable
-from contextlib import closing, contextmanager
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from enum import Enum
 from functools import wraps
 from threading import RLock
 from uuid import NAMESPACE_URL, uuid4, uuid5
-from weakref import WeakSet
 
 from anyio import to_thread
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -58,10 +56,11 @@ _EXPECTED = re.compile(
     r"\b(?:expected|scheduled|proposed|estimated|planned|will be|to be|may be)\b|"
     r"(?:अपेक्षित|प्रस्तावित|संभावित|होगी|होगा)", re.I,
 )
-_NOT_OBSERVED = re.compile(r"\b(?:pending|failed|reversed|cancel[le]+d|not|no)\b|(?:रद्द|लंबित|विफल|नहीं)", re.I)
+_NONFINAL_STATES = r"pending|failed|reversed|refunded|voided|charged back|cancel[le]+d|declined|awaiting"
+_NOT_OBSERVED = re.compile(rf"\b(?:{_NONFINAL_STATES}|not|no)\b|(?:रद्द|लंबित|विफल|नहीं)", re.I)
 _UNPOSTED_STATUS = re.compile(
     r"^\s*(?:(?:transaction|payment|disbursement)\s+)?(?:status|state)\s*[:=-]?\s*"
-    r"(?:pending|failed|reversed|cancel[le]+d|declined|awaiting|not (?:posted|credited|completed))\b"
+    rf"(?:{_NONFINAL_STATES}|not (?:posted|credited|completed))\b"
     r"|^\s*स्थिति\s*[:=-]?\s*(?:रद्द|लंबित|विफल)", re.I,
 )
 _PAYMENT_FIELDS = {"payment amount": "amount", "installment number": "installment_number",
@@ -70,8 +69,8 @@ _PAYMENT_FIELD = re.compile(r"^(payment amount|installment number|payment date)\
 _PAYMENT_STATUS = re.compile(r"^(?:(?:payment|transaction)\s+)?(?:status|state)\b\s*[:=-]?\s*(.*)$", re.I)
 _NONFINAL_PAYMENT = re.compile(
     r"^(?:(?:expected|scheduled|proposed|estimated|planned|pending|draft)\s+payment\b|"
-    r"(?:payment|transaction)\s+(?:(?:is|was)\s+)?"
-    r"(?:pending|failed|reversed|cancel[le]+d|declined|awaiting|not|due|scheduled|expected)\b)", re.I,
+    r"(?:payment|transaction)\s+(?:(?:is|was|has been)\s+)?"
+    rf"(?:{_NONFINAL_STATES}|not|due|scheduled|expected)\b)", re.I,
 )
 _COMPLETED_PAYMENT_STATUSES = {"complete", "completed", "paid", "posted", "success", "successful"}
 _INR_PAYMENT = re.compile(
@@ -82,7 +81,6 @@ _STATE_KEY = "lifecycle_documents"
 _CLARIFICATIONS_KEY = "lifecycle_clarifications"
 _ACTIONABLE_STATUSES = {"MISSING", "CONDITIONAL", "NEEDS_REVIEW", "DIFFERS", "UNEXPLAINED_DIFFERENCE"}
 _case_mutex = RLock()
-_initialized_stores: WeakSet[SQLiteStore] = WeakSet()
 
 
 class SupportingDocument(BaseModel):
@@ -135,50 +133,12 @@ class ClarificationUpdate(BaseModel):
 
 
 def serialize_lifecycle_case(endpoint):
-    """Coordinate support uploads with changes to case storage or agreement ownership."""
+    """Serialize access to the in-process case state while allowing reentrant calls."""
     @wraps(endpoint)
     def synchronized(*args, **kwargs):
         with _case_mutex:
             return endpoint(*args, **kwargs)
     return synchronized
-
-
-@contextmanager
-def _lifecycle_db(store: SQLiteStore):
-    with closing(store._connect()) as db:
-        with _case_mutex:
-            if store not in _initialized_stores:
-                with db:
-                    db.executescript("""
-                        CREATE TABLE IF NOT EXISTS supporting_documents (
-                            document_id TEXT PRIMARY KEY,
-                            case_id TEXT NOT NULL REFERENCES cases(case_id) ON DELETE CASCADE,
-                            related_document_id TEXT NOT NULL REFERENCES documents(document_id) ON DELETE CASCADE,
-                            source_type TEXT NOT NULL,
-                            sha256 TEXT NOT NULL,
-                            created_at TEXT NOT NULL,
-                            payload TEXT NOT NULL,
-                            content BLOB NOT NULL,
-                            UNIQUE(case_id, related_document_id, source_type, sha256)
-                        );
-                        CREATE TABLE IF NOT EXISTS clarification_requests (
-                            clarification_id TEXT PRIMARY KEY,
-                            case_id TEXT NOT NULL REFERENCES cases(case_id) ON DELETE CASCADE,
-                            related_document_id TEXT NOT NULL REFERENCES documents(document_id) ON DELETE CASCADE,
-                            issue_id TEXT NOT NULL,
-                            payload TEXT NOT NULL,
-                            UNIQUE(case_id, issue_id)
-                        );
-                        CREATE TABLE IF NOT EXISTS clarification_events (
-                            event_id TEXT PRIMARY KEY,
-                            clarification_id TEXT NOT NULL REFERENCES clarification_requests(clarification_id) ON DELETE CASCADE,
-                            payload TEXT NOT NULL
-                        );
-                        CREATE INDEX IF NOT EXISTS clarification_event_idx ON clarification_events(clarification_id);
-                    """)
-                _initialized_stores.add(store)
-        with db:
-            yield db
 
 
 def _save_document(db: sqlite3.Connection, case_id: str, record: SupportingDocument, content: bytes) -> None:
@@ -199,7 +159,7 @@ def persist_temporary_lifecycle(store: SQLiteStore, case_id: str, state: dict) -
     clarifications = state.get(_CLARIFICATIONS_KEY, {})
     if not (entries or clarifications):
         return
-    with _lifecycle_db(store) as db:
+    with store.connection() as db:
         for record, content in entries.values():
             _save_document(db, case_id, record, content)
         for request, events in clarifications.values():
@@ -223,7 +183,7 @@ def _documents(runtime, case_id: str) -> list[SupportingDocument]:
     state = runtime.temporary_cases.get(case_id)
     if state is not None:
         return [record for record, _ in state.get(_STATE_KEY, {}).values()]
-    with _lifecycle_db(runtime.store) as db:
+    with runtime.store.connection() as db:
         rows = db.execute(
             "SELECT payload FROM supporting_documents WHERE case_id = ? ORDER BY created_at, document_id",
             (case_id,),
@@ -237,7 +197,7 @@ def _duplicate(runtime, case_id: str, document_id: str, source_type: SourceType,
         return next((record for record, _ in state.get(_STATE_KEY, {}).values()
                      if (record.related_document_id, record.source_type, record.sha256)
                      == (document_id, source_type, digest)), None)
-    with _lifecycle_db(runtime.store) as db:
+    with runtime.store.connection() as db:
         row = db.execute("""
             SELECT payload FROM supporting_documents
              WHERE case_id = ? AND related_document_id = ? AND source_type = ? AND sha256 = ?
@@ -250,7 +210,7 @@ def _content(runtime, case_id: str, document_id: str) -> tuple[str, bytes] | Non
     if state is not None:
         entry = state.get(_STATE_KEY, {}).get(document_id)
         return (entry[0].content_type, entry[1]) if entry else None
-    with _lifecycle_db(runtime.store) as db:
+    with runtime.store.connection() as db:
         row = db.execute("SELECT payload, content FROM supporting_documents WHERE case_id = ? AND document_id = ?",
                          (case_id, document_id)).fetchone()
     return (SupportingDocument.model_validate_json(row["payload"]).content_type, row["content"]) if row else None
@@ -277,7 +237,7 @@ def _store_upload(runtime, case_id: str, record: SupportingDocument, content: by
         state.setdefault(_STATE_KEY, {})[record.id] = (record, content)
         return record
     try:
-        with _lifecycle_db(runtime.store) as db:
+        with runtime.store.connection() as db:
             _save_document(db, case_id, record, content)
     except sqlite3.IntegrityError:
         # Another process can complete an identical saved upload while extraction is running.
@@ -704,7 +664,7 @@ def _list_clarifications(runtime, case_id: str, *, db: sqlite3.Connection | None
     if state is not None:
         return list(state.get(_CLARIFICATIONS_KEY, {}).values())
     if db is None:
-        with _lifecycle_db(runtime.store) as connection:
+        with runtime.store.connection() as connection:
             return _list_clarifications(runtime, case_id, db=connection)
     rows = db.execute("""
         SELECT requests.payload AS request, events.payload AS event
@@ -810,7 +770,7 @@ def _seed_clarification(runtime, case_id: str, issue_id: str) -> dict:
     if state is not None:
         state.setdefault(_CLARIFICATIONS_KEY, {})[request.id] = (request, [event])
     else:
-        with _lifecycle_db(runtime.store) as db:
+        with runtime.store.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             previous = next(((record, events) for record, events in _list_clarifications(runtime, case_id, db=db)
                              if record.issue_id == issue_id), None)
@@ -853,7 +813,7 @@ def _record_event(runtime, case_id: str, clarification_id: str, payload: Clarifi
         request, events = _require_clarification(runtime, case_id, clarification_id)
         events.append(_updated_event(runtime, case_id, request, events, payload))
         return _public_clarification(request, events)
-    with _lifecycle_db(runtime.store) as db:
+    with runtime.store.connection() as db:
         db.execute("BEGIN IMMEDIATE")
         request, events = _require_clarification(runtime, case_id, clarification_id, db=db)
         event = _updated_event(runtime, case_id, request, events, payload)
@@ -883,9 +843,6 @@ def _export_clarification(request: ClarificationRequest, events: list[Clarificat
     return "\n".join(lines)
 
 def install_lifecycle(app: FastAPI, runtime) -> Callable[[str], dict]:
-    with _lifecycle_db(runtime.store):
-        pass
-
     @app.get("/api/cases/{case_id}/lifecycle")
     @serialize_lifecycle_case
     def get_lifecycle(case_id: str) -> dict:
@@ -901,12 +858,7 @@ def install_lifecycle(app: FastAPI, runtime) -> Callable[[str], dict]:
             raise HTTPException(422, "Confirm the supporting document type and its relationship to the agreement.")
         if relationship != _RELATIONSHIPS[source_type]:
             raise HTTPException(422, "The selected relationship does not apply to this document type.")
-        content_type = file.content_type
-        if content_type not in runtime.ALLOWED_TYPES:
-            raise HTTPException(415, "Upload a PDF, JPEG, or PNG document.")
-        data = await file.read(runtime.MAX_UPLOAD + 1)
-        if len(data) > runtime.MAX_UPLOAD:
-            raise HTTPException(413, "The document must be 12 MB or smaller.")
+        data, content_type = await runtime.read_document_upload(file)
         digest = hashlib.sha256(data).hexdigest()
         duplicate = await to_thread.run_sync(_check_upload, runtime, case_id, related_document_id, source_type, digest)
         if duplicate:
@@ -932,9 +884,7 @@ def install_lifecycle(app: FastAPI, runtime) -> Callable[[str], dict]:
         if entry is None:
             raise HTTPException(404, "Supporting document not found in this case.")
         declared_type, content = entry
-        signatures = {"application/pdf": b"%PDF-", "image/png": b"\x89PNG\r\n\x1a\n",
-                      "image/jpeg": b"\xff\xd8\xff"}
-        if not content.startswith(signatures[declared_type]):
+        if runtime.document_media_type(content) != declared_type:
             raise HTTPException(415, "The stored document type is not supported for preview.")
         return Response(content=content, media_type=declared_type,
                         headers={"Content-Disposition": "inline", "X-Content-Type-Options": "nosniff",

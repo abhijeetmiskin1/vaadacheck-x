@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import asyncio
@@ -11,7 +12,7 @@ import subprocess
 import sys
 import time
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -37,9 +38,11 @@ from cost_document_terms import calculation_terms, explicitly_paid_separately
 from evidence_lifecycle import (install_lifecycle, persist_temporary_lifecycle,
                                 remove_temporary_lifecycle_for_agreement, serialize_lifecycle_case)
 from portable_evidence import DEFAULT_SECTIONS, Section, build_evidence_package
+from security_boundary import LoopbackBoundary
 from revision import (ClauseEvidence as RevisionEvidence, DocumentTerm,
                       ReportedClaim, RevisionCategory, compare_revisions, compare_term_to_claim)
-from voice import model_status, transcribe_audio
+from voice import (MAX_AUDIO_UPLOAD, SUPPORTED_AUDIO_MEDIA_TYPES, model_status,
+                   recording_format, transcribe_audio)
 
 APP_VERSION = os.getenv("VAADACHECK_APP_VERSION", "1.0.0-rc.3-voiceguide-2.1")
 VERIFICATION_ENGINE_VERSION = "1.0.0-rc.3-core-rules"
@@ -65,9 +68,15 @@ async def app_lifespan(application: FastAPI):
             pass
 
 
-app = FastAPI(title="VaadaCheck X", version=APP_VERSION, lifespan=app_lifespan)
+app = FastAPI(title="VaadaCheck X", version=APP_VERSION, lifespan=app_lifespan,
+              docs_url=None, redoc_url=None, openapi_url=None)
 
 MAX_UPLOAD = 12 * 1024 * 1024
+MAX_IMAGE_PIXELS = 20_000_000
+MAX_PAGE_TEXT = 50_000
+MAX_DOCUMENT_TEXT = 500_000
+MAX_PAGE_TEXT_BOXES = 5_000
+MAX_DOCUMENT_TEXT_BOXES = 30_000
 OCR_PAGE_TIMEOUT_SECONDS = 12
 OCR_DOCUMENT_TIMEOUT_SECONDS = 45
 OCR_READINESS_TIMEOUT_SECONDS = 3
@@ -77,7 +86,8 @@ OCR_RECOVERY = ("Provision local Tesseract with English (eng) and Hindi (hin) la
                 "or upload a PDF with selectable text.")
 document_worker = CapacityLimiter(1)  # PDFium must run serially in this process.
 speech_worker = CapacityLimiter(1)
-ALLOWED_TYPES = {"application/pdf", "image/jpeg", "image/png"}
+DOCUMENT_SIGNATURES = {"application/pdf": b"%PDF-", "image/jpeg": b"\xff\xd8\xff",
+                       "image/png": b"\x89PNG\r\n\x1a\n"}
 INDIAN_NUMBERS = {
     "zero": Decimal(0), "shunya": Decimal(0), "शून्य": Decimal(0),
     "ek": Decimal(1), "one": Decimal(1), "do": Decimal(2), "teen": Decimal(3),
@@ -186,6 +196,7 @@ def _remove_temporary_case(case_id: str) -> None:
     temporary_evidence.pop(case_id, None)
 
 
+@serialize_lifecycle_case
 def _purge_expired_temporary_cases(now: float | None = None) -> list[str]:
     current_time = time.monotonic() if now is None else now
     expired = [case_id for case_id, state in temporary_cases.items()
@@ -206,13 +217,16 @@ def _touch_temporary_case(case_id: str) -> bool:
 async def _temporary_case_reaper() -> None:
     while True:
         await asyncio.sleep(TEMPORARY_CASE_CLEANUP_INTERVAL_SECONDS)
-        _purge_expired_temporary_cases()
+        await to_thread.run_sync(_purge_expired_temporary_cases)
 
 
 @app.middleware("http")
 async def expire_temporary_cases(request, call_next):
-    _purge_expired_temporary_cases()
+    await to_thread.run_sync(_purge_expired_temporary_cases)
     return await call_next(request)
+
+
+app.add_middleware(LoopbackBoundary)
 
 
 def _get_case(case_id: str) -> CaseRecord | None:
@@ -282,6 +296,7 @@ def _save_claim(case_id: str, claim: dict[str, Any]) -> None:
 
 
 @app.post("/api/cases")
+@serialize_lifecycle_case
 def create_case(payload: CaseInput) -> dict[str, Any]:
     if payload.privacy_mode not in {"temporary", "saved"}:
         raise HTTPException(422, "privacy_mode must be temporary or saved.")
@@ -296,12 +311,14 @@ def create_case(payload: CaseInput) -> dict[str, Any]:
 
 
 @app.get("/api/cases")
+@serialize_lifecycle_case
 def list_cases() -> dict[str, Any]:
     cases = store.list_cases() + [entry["record"] for entry in temporary_cases.values()]
     return {"cases": [case.model_dump(mode="json") for case in cases]}
 
 
 @app.get("/api/cases/{case_id}")
+@serialize_lifecycle_case
 def get_case(case_id: str) -> dict[str, Any]:
     case = _get_case(case_id)
     if case is None:
@@ -349,8 +366,8 @@ def save_case(case_id: str) -> dict[str, Any]:
             raise HTTPException(404, "Case not found.")
         return {"saved": True, "case": case.model_dump(mode="json")}
     saved = state["record"].model_copy(update={"privacy_mode": "saved"})
-    store.create_case(saved)
-    try:
+    with store.transaction():
+        store.create_case(saved)
         for claim in state["claims"].values():
             store.save_claim(claim)
         for document in [value for value in temporary_documents.values() if value["case_id"] == case_id]:
@@ -371,13 +388,7 @@ def save_case(case_id: str) -> dict[str, Any]:
             store.save_understanding_check(check)
         for revision in state["revisions"]:
             store.save_revision_event(revision)
-    except Exception:
-        store.delete_case(case_id)
-        raise
-    temporary_cases.pop(case_id, None)
-    for document_id in [key for key, value in temporary_documents.items() if value["case_id"] == case_id]:
-        temporary_documents.pop(document_id, None)
-    temporary_evidence.pop(case_id, None)
+    _remove_temporary_case(case_id)
     return {"saved": True, "case": saved.model_dump(mode="json")}
 
 
@@ -569,6 +580,30 @@ def _ocr_rows(image: Image.Image, page_number: int, remaining_seconds: float = O
         raise HTTPException(422, f"Page {page_number} took too long to read. Try a clearer image or fewer pages.") from exc
 
 
+def document_media_type(data: bytes) -> str | None:
+    return next((media_type for media_type, signature in DOCUMENT_SIGNATURES.items()
+                 if data.startswith(signature)), None)
+
+
+async def read_document_upload(file: UploadFile) -> tuple[bytes, str]:
+    content_type = (file.content_type or "").split(";", 1)[0].strip().lower()
+    if content_type not in DOCUMENT_SIGNATURES:
+        raise HTTPException(415, "Upload a PDF, JPEG, or PNG document.")
+    data = await file.read(MAX_UPLOAD + 1)
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "The document must be 12 MB or smaller.")
+    if document_media_type(data) != content_type:
+        raise HTTPException(415, "The file contents do not match the declared PDF, JPEG, or PNG type.")
+    return data, content_type
+
+
+def _check_extracted_page(text: str, boxes: list[dict[str, Any]]) -> int:
+    text_size = len(text) + sum(len(box["text"]) for box in boxes)
+    if text_size > MAX_PAGE_TEXT or len(boxes) > MAX_PAGE_TEXT_BOXES:
+        raise HTTPException(413, "This page contains too much text to process safely.")
+    return text_size
+
+
 def extract_pdf(data: bytes) -> tuple[str, list[dict[str, Any]]]:
     """Extract actual text and page-level evidence from a PDF."""
     try:
@@ -580,35 +615,58 @@ def extract_pdf(data: bytes) -> tuple[str, list[dict[str, Any]]]:
         raise HTTPException(413, "Documents are limited to 100 pages in this prototype.")
     pages = []
     all_text = []
+    text_size = box_count = 0
     deadline = time.monotonic() + OCR_DOCUMENT_TIMEOUT_SECONDS
     ocr_checked = False
     try:
         for index in range(len(doc)):
+            if time.monotonic() >= deadline:
+                raise HTTPException(422, "Reading the document took too long. Try uploading fewer pages.")
             page = doc[index]
             try:
                 width, height = page.get_size()
+                if not all(math.isfinite(value) and value > 0 for value in (width, height)):
+                    raise HTTPException(400, f"Page {index + 1} has invalid dimensions.")
                 text_page = page.get_textpage()
-                text = text_page.get_text_bounded().strip()
                 method = "pdf_text"
                 quality = 1.0
                 boxes: list[dict[str, Any]] = []
-                if text:
-                    for rect_index in range(text_page.count_rects()):
-                        left, bottom, right, top = text_page.get_rect(rect_index)
-                        block_text = text_page.get_text_bounded(left, bottom, right, top).strip()
-                        if block_text:
-                            boxes.append({"text": block_text, "bbox": [left, height - top, right, height - bottom]})
-                else:
+                try:
+                    if text_page.count_chars() > MAX_PAGE_TEXT:
+                        raise HTTPException(413, "This page contains too much text to process safely.")
+                    text = text_page.get_text_bounded().strip()
+                    if text:
+                        rectangle_count = text_page.count_rects()
+                        if rectangle_count > MAX_PAGE_TEXT_BOXES:
+                            raise HTTPException(413, "This page contains too many text boxes to process safely.")
+                        page_text_size = len(text)
+                        for rect_index in range(rectangle_count):
+                            if time.monotonic() >= deadline:
+                                raise HTTPException(422, "Reading the document took too long. Try uploading fewer pages.")
+                            left, bottom, right, top = text_page.get_rect(rect_index)
+                            block_text = text_page.get_text_bounded(left, bottom, right, top).strip()
+                            if block_text:
+                                page_text_size += len(block_text)
+                                if page_text_size > MAX_PAGE_TEXT:
+                                    raise HTTPException(413, "This page contains too much text to process safely.")
+                                boxes.append({"text": block_text, "bbox": [left, height - top, right, height - bottom]})
+                finally:
+                    text_page.close()
+                if not text:
                     page_area = width * height
-                    dpi = min(180, (72 * (20_000_000 / max(page_area, 1)) ** 0.5))
+                    dpi = min(180, 72 * (MAX_IMAGE_PIXELS / max(page_area, 1)) ** 0.5,
+                              72 * (MAX_IMAGE_PIXELS ** 0.5 * 2) / max(width, height))
                     if dpi < 36:
                         raise HTTPException(413, f"Page {index + 1} is too large to process safely.")
                     if not ocr_checked:
                         _require_ocr()
                         ocr_checked = True
                     bitmap = page.render(scale=dpi / 72, rev_byteorder=True)
-                    image = bitmap.to_pil().convert("RGB")
-                    data_rows = _ocr_rows(image, index + 1, deadline - time.monotonic())
+                    try:
+                        with bitmap.to_pil().convert("RGB") as image:
+                            data_rows = _ocr_rows(image, index + 1, deadline - time.monotonic())
+                    finally:
+                        bitmap.close()
                     grouped: dict[tuple[int, int, int], list[tuple[str, float, tuple[int, int, int, int]]]] = {}
                     word_confidences = []
                     scale = 72 / dpi
@@ -636,6 +694,10 @@ def extract_pdf(data: bytes) -> tuple[str, list[dict[str, Any]]]:
                     text = "\n".join(lines).strip()
                     method = "ocr" if text else "unreadable"
                     quality = round(sum(word_confidences) / len(word_confidences), 3) if word_confidences else 0.0
+                text_size += _check_extracted_page(text, boxes)
+                box_count += len(boxes)
+                if text_size > MAX_DOCUMENT_TEXT or box_count > MAX_DOCUMENT_TEXT_BOXES:
+                    raise HTTPException(413, "This document contains too much text to process safely.")
                 pages.append({"page": index + 1, "text": text, "method": method, "quality": quality, "boxes": boxes})
                 if text:
                     all_text.append(text)
@@ -648,16 +710,21 @@ def extract_pdf(data: bytes) -> tuple[str, list[dict[str, Any]]]:
 
 def extract_image(data: bytes, filetype: str) -> tuple[str, list[dict[str, Any]]]:
     try:
-        with Image.open(io.BytesIO(data)) as image_source:
-            if image_source.width * image_source.height > 20_000_000:
+        with Image.open(io.BytesIO(data), formats=[filetype.upper()]) as image_source:
+            if image_source.width * image_source.height > MAX_IMAGE_PIXELS:
                 raise HTTPException(413, "Images are limited to 20 megapixels in this prototype.")
+            if getattr(image_source, "is_animated", False):
+                raise HTTPException(415, "Upload a single-frame JPEG or PNG document.")
             image = image_source.convert("RGB")
+    except Image.DecompressionBombError as exc:
+        raise HTTPException(413, "Images are limited to 20 megapixels in this prototype.") from exc
     except Exception as exc:
         if isinstance(exc, HTTPException):
             raise
         raise HTTPException(400, "This image could not be opened.") from exc
-    _require_ocr()
-    data_rows = _ocr_rows(image, 1)
+    with image:
+        _require_ocr()
+        data_rows = _ocr_rows(image, 1)
     lines: dict[tuple[int, int, int], list[tuple[str, tuple[int, int, int, int]]]] = {}
     confidences = []
     boxes: list[dict[str, Any]] = []
@@ -682,6 +749,7 @@ def extract_image(data: bytes, filetype: str) -> tuple[str, list[dict[str, Any]]
         max_x = max(item[1][0] + item[1][2] for item in words); max_y = max(item[1][1] + item[1][3] for item in words)
         boxes.append({"text": text_lines[-1], "bbox": [min_x, min_y, max_x, max_y]})
     text = "\n".join(text_lines).strip()
+    _check_extracted_page(text, boxes)
     page = {"page": 1, "text": text, "method": "ocr" if text else "unreadable",
             "quality": round(sum(confidences) / len(confidences), 3) if confidences else 0.0,
             "boxes": boxes, "source_type": filetype}
@@ -729,6 +797,7 @@ def capabilities() -> dict[str, Any]:
 
 
 @app.post("/api/promises")
+@serialize_lifecycle_case
 def promises(payload: PromiseInput) -> dict[str, Any]:
     if payload.transcript_source not in {"typed", "asr"}:
         raise HTTPException(422, "transcript_source must be typed or asr.")
@@ -804,12 +873,15 @@ class ClaimUpdateInput(BaseModel):
 
 
 @app.put("/api/claims")
+@serialize_lifecycle_case
 def update_claim_values(payload: ClaimUpdateInput) -> dict[str, Any]:
     if _get_case(payload.case_id) is None:
         raise HTTPException(404, "Case not found.")
     records = {claim.claim_id: claim for claim in _claims_for_case(payload.case_id)}
     if any(item.claim_id not in records for item in payload.claims):
         raise HTTPException(404, "One or more claims do not belong to this case.")
+    if len({item.claim_id for item in payload.claims}) != len(payload.claims):
+        raise HTTPException(422, "Include each claim only once in a correction.")
     if any(records[item.claim_id].revision_number != item.expected_revision for item in payload.claims):
         raise HTTPException(409, "A promise changed while this correction was being saved. Review the latest version.")
     changed = []
@@ -850,6 +922,7 @@ def update_claim_values(payload: ClaimUpdateInput) -> dict[str, Any]:
 
 
 @app.post("/api/claims/confirm")
+@serialize_lifecycle_case
 def confirm_claims(payload: ClaimConfirmInput) -> dict[str, Any]:
     if _get_case(payload.case_id) is None:
         raise HTTPException(404, "Case not found.")
@@ -891,10 +964,13 @@ def voice_status() -> dict[str, Any]:
 @app.post("/api/voice/transcribe")
 async def transcribe(file: UploadFile = File(...)) -> dict[str, Any]:
     media_type = (file.content_type or "").split(";", 1)[0].strip().lower()
-    supported = {"audio/webm", "audio/ogg", "audio/wav", "audio/x-wav", "audio/mp4", "audio/mpeg", "audio/aac"}
-    if media_type not in supported:
+    if media_type not in SUPPORTED_AUDIO_MEDIA_TYPES:
         raise HTTPException(415, "Use a WebM, Ogg, WAV, MP4, MP3, or AAC audio recording.")
-    audio = await file.read(15 * 1024 * 1024 + 1)
+    audio = await file.read(MAX_AUDIO_UPLOAD + 1)
+    if len(audio) > MAX_AUDIO_UPLOAD:
+        raise HTTPException(413, "The recording exceeds the 15 MB limit.")
+    if audio and recording_format(audio) != SUPPORTED_AUDIO_MEDIA_TYPES[media_type]:
+        raise HTTPException(415, "The recording contents do not match the declared audio type.")
     try:
         return await to_thread.run_sync(transcribe_audio, audio, limiter=speech_worker)
     except RuntimeError as exc:
@@ -903,30 +979,17 @@ async def transcribe(file: UploadFile = File(...)) -> dict[str, Any]:
         raise HTTPException(422, str(exc)) from exc
 
 
-@app.post("/api/documents")
-async def upload_document(file: UploadFile = File(...), case_id: str | None = Form(None),
-                         parent_document_id: str | None = Form(None),
-                         source_document_type: str = Form("loan_agreement")) -> dict[str, Any]:
-    if source_document_type != "loan_agreement":
-        raise HTTPException(422, "Use the supporting document upload for this document type.")
-    if file.content_type not in ALLOWED_TYPES:
-        raise HTTPException(415, "Upload a PDF, JPEG, or PNG document.")
-    data = await file.read(MAX_UPLOAD + 1)
-    if len(data) > MAX_UPLOAD:
-        raise HTTPException(413, "The document must be 12 MB or smaller.")
-    if case_id is None:
-        case_id = create_case(CaseInput()).get("case_id")
+@serialize_lifecycle_case
+def _prepare_agreement_upload(case_id: str, parent_document_id: str | None, digest: str,
+                              ) -> tuple[CaseRecord, dict[str, Any] | None]:
     case = _get_case(case_id)
     if case is None:
         raise HTTPException(404, "Case not found.")
     parent = _find_document(case_id, parent_document_id) if parent_document_id else None
     if parent_document_id and parent is None:
         raise HTTPException(404, "The selected previous document is not part of this case.")
-    digest = hashlib.sha256(data).hexdigest()
     if parent and case.active_document_id != parent_document_id:
         raise HTTPException(409, "The current agreement changed. Reopen this case before uploading a revision.")
-    if parent and parent["sha256"] == digest:
-        return get_document(parent["id"], case_id) | {"duplicate": True}
     if case_id in temporary_cases:
         matching_id = next((doc["id"] for doc in temporary_documents.values()
                             if doc["case_id"] == case_id and doc["sha256"] == digest), None)
@@ -935,57 +998,97 @@ async def upload_document(file: UploadFile = File(...), case_id: str | None = Fo
                             if doc.sha256 == digest), None)
     if matching_id is not None:
         if matching_id == case.active_document_id:
-            return get_document(matching_id, case_id) | {"duplicate": True}
+            return case, get_document(matching_id, case_id) | {"duplicate": True}
         raise HTTPException(409, "That file is already an older agreement in this case. Choose the revised file.")
-    if file.content_type == "application/pdf":
+    return case, None
+
+
+@app.post("/api/documents")
+async def upload_document(file: UploadFile = File(...), case_id: str | None = Form(None),
+                         parent_document_id: str | None = Form(None),
+                         source_document_type: str = Form("loan_agreement")) -> dict[str, Any]:
+    if source_document_type != "loan_agreement":
+        raise HTTPException(422, "Use the supporting document upload for this document type.")
+    data, content_type = await read_document_upload(file)
+    digest = hashlib.sha256(data).hexdigest()
+    previous_document_id = None
+    if case_id is not None:
+        case, duplicate = await to_thread.run_sync(_prepare_agreement_upload, case_id, parent_document_id, digest)
+        if duplicate is not None:
+            return duplicate
+        previous_document_id = case.active_document_id
+    elif parent_document_id:
+        raise HTTPException(404, "The selected previous document is not part of this case.")
+    if content_type == "application/pdf":
         text, pages = await to_thread.run_sync(extract_pdf, data, limiter=document_worker)
     else:
-        filetype = "jpeg" if file.content_type == "image/jpeg" else "png"
+        filetype = "jpeg" if content_type == "image/jpeg" else "png"
         text, pages = await to_thread.run_sync(extract_image, data, filetype, limiter=document_worker)
     if not text:
         raise HTTPException(422, "No readable text was found. Upload a clearer copy or retake unreadable pages.")
-    latest_case = _get_case(case_id)
-    if latest_case is None:
+    record = {"id": str(uuid.uuid4()), "name": (file.filename or "agreement.pdf")[:120],
+              "sha256": digest, "pages": pages, "text": text, "parent_document_id": parent_document_id,
+              "source_document_type": source_document_type, "content_type": content_type,
+              "uploaded_at": datetime.now(timezone.utc), "content": data}
+    return await to_thread.run_sync(_commit_agreement_upload, case_id, previous_document_id, record)
+
+
+@serialize_lifecycle_case
+def _commit_agreement_upload(case_id: str | None, previous_document_id: str | None,
+                             record: dict[str, Any]) -> dict[str, Any]:
+    if case_id is None:
+        case_id = create_case(CaseInput())["case_id"]
+    temporary = case_id in temporary_cases
+    with nullcontext() if temporary else store.transaction():
+        return _store_agreement_upload(case_id, previous_document_id, record, temporary)
+
+
+def _store_agreement_upload(case_id: str, previous_document_id: str | None,
+                            record: dict[str, Any], temporary: bool) -> dict[str, Any]:
+    case = _get_case(case_id)
+    if case is None:
         raise HTTPException(404, "Case not found.")
-    if latest_case.active_document_id != case.active_document_id:
+    parent_id = record["parent_document_id"]
+    if case.active_document_id != previous_document_id:
+        active = _find_document(case_id, case.active_document_id) if case.active_document_id else None
+        if active and active["sha256"] == record["sha256"] and active["parent_document_id"] == parent_id:
+            return get_document(active["id"], case_id) | {"duplicate": True}
         raise HTTPException(409, "The current agreement changed while this file was being read. Reopen this case and try again.")
-    case = latest_case
-    doc_id = str(uuid.uuid4())
+    # A competing saved upload can add the same hash even if the active document
+    # changes back before this extraction finishes.
+    _, duplicate = _prepare_agreement_upload(case_id, parent_id, record["sha256"])
+    if duplicate is not None:
+        return duplicate
+    parent = _find_document(case_id, parent_id) if parent_id else None
+    doc_id, pages = record["id"], record["pages"]
     family_id = parent.get("family_id", doc_id) if parent else doc_id
     version = int(parent.get("version", 0)) + 1 if parent else 1
-    record = {"id": doc_id, "case_id": case_id, "name": (file.filename or "agreement.pdf")[:120],
-              "sha256": digest, "pages": pages, "text": text, "version": version, "family_id": family_id,
-              "parent_document_id": parent_document_id, "source_document_type": source_document_type,
-              "content_type": file.content_type, "uploaded_at": datetime.now(timezone.utc),
-              "content": data}
-    if case_id in temporary_cases:
+    record.update(case_id=case_id, family_id=family_id, version=version)
+    evidence_records = [StoredEvidence(case_id=case_id, document_id=doc_id, page_number=page["page"],
+        original_text=page["text"] or "", extraction_method=page["method"],
+        ocr_uncertainty=round(1 - page["quality"], 3) if page["method"] == "ocr" else None)
+        for page in pages]
+    if temporary:
+        revision = _record_revision(case_id, parent, record) if parent else None
         temporary_documents[doc_id] = record
-        temporary_evidence.setdefault(case_id, {})[doc_id] = {}
+        temporary_evidence.setdefault(case_id, {})[doc_id] = {
+            evidence.evidence_id: evidence for evidence in evidence_records}
+        state = temporary_cases[case_id]
+        state["record"] = state["record"].model_copy(update={"active_document_id": doc_id})
     else:
         model = DocumentVersion(document_id=doc_id, case_id=case_id, document_family_id=family_id,
-            version_number=version, sha256=digest, filename=record["name"], page_count=len(pages),
-            parent_document_id=parent_document_id, source_document_type=source_document_type,
+            version_number=version, sha256=record["sha256"], filename=record["name"], page_count=len(pages),
+            parent_document_id=parent_id, source_document_type=record["source_document_type"],
             uploaded_at=record["uploaded_at"],
             extracted_text=json.dumps(pages, ensure_ascii=False))
         try:
-            store.save_document(model, data)
+            store.save_document(model, record["content"])
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
-    evidence_records: dict[str, StoredEvidence] = {}
-    for page in pages:
-        evidence = StoredEvidence(case_id=case_id, document_id=doc_id, page_number=page["page"],
-            original_text=page["text"] or "", extraction_method=page["method"],
-            ocr_uncertainty=round(1 - page["quality"], 3) if page["method"] == "ocr" else None)
-        if case_id in temporary_cases:
-            evidence_records[evidence.evidence_id] = evidence
-        else:
+        for evidence in evidence_records:
             store.save_evidence(evidence)
-    if case_id in temporary_cases:
-        temporary_evidence.setdefault(case_id, {})[doc_id] = evidence_records
-        temporary_cases[case_id]["record"] = case.model_copy(update={"active_document_id": doc_id})
-    else:
         store.save_case(case.model_copy(update={"active_document_id": doc_id}))
-    revision = _record_revision(case_id, parent, record) if parent else None
+        revision = _record_revision(case_id, parent, record) if parent else None
     return {key: record[key] for key in ("id", "case_id", "name", "sha256", "pages", "version", "family_id", "parent_document_id", "source_document_type")} | {"duplicate": False, "revision": revision}
 
 
@@ -1163,6 +1266,7 @@ def verify_claim(claim: dict[str, Any], doc: dict[str, Any],
 
 
 @app.post("/api/verify")
+@serialize_lifecycle_case
 def verify(payload: VerifyInput) -> dict[str, Any]:
     case_id = payload.case_id or _case_for_document(payload.document_id)
     if not case_id or _get_case(case_id) is None:
@@ -1250,6 +1354,7 @@ def verify(payload: VerifyInput) -> dict[str, Any]:
 
 
 @app.post("/api/understanding/start")
+@serialize_lifecycle_case
 def start_understanding_check(payload: UnderstandingStartInput) -> dict[str, Any]:
     case = _get_case(payload.case_id)
     if case is None:
@@ -1299,6 +1404,7 @@ def start_understanding_check(payload: UnderstandingStartInput) -> dict[str, Any
 
 
 @app.post("/api/understanding/answer")
+@serialize_lifecycle_case
 def answer_understanding_check(payload: UnderstandingAnswerInput) -> dict[str, Any]:
     if payload.case_id in temporary_cases:
         records = temporary_cases[payload.case_id]["checks"]
@@ -1368,6 +1474,7 @@ def delete_document(document_id: str, case_id: str) -> dict[str, bool]:
 
 
 @app.get("/api/documents/{document_id}")
+@serialize_lifecycle_case
 def get_document(document_id: str, case_id: str) -> dict[str, Any]:
     document = _find_document(case_id, document_id)
     if not document:
@@ -1376,6 +1483,7 @@ def get_document(document_id: str, case_id: str) -> dict[str, Any]:
 
 
 @app.get("/api/documents/{document_id}/file")
+@serialize_lifecycle_case
 def get_document_file(document_id: str, case_id: str) -> Response:
     document = _find_document(case_id, document_id)
     if not document:
@@ -1385,13 +1493,8 @@ def get_document_file(document_id: str, case_id: str) -> Response:
         content = store.read_document_content(case_id, document_id)
     if not content:
         raise HTTPException(404, "Original document bytes are unavailable.")
-    if content.startswith(b"%PDF-"):
-        media_type = "application/pdf"
-    elif content.startswith(b"\x89PNG\r\n\x1a\n"):
-        media_type = "image/png"
-    elif content.startswith(b"\xff\xd8\xff"):
-        media_type = "image/jpeg"
-    else:
+    media_type = document_media_type(content)
+    if media_type is None:
         raise HTTPException(415, "The stored document type is not supported for preview.")
     return Response(content=content, media_type=media_type,
                     headers={"Content-Disposition": "inline", "X-Content-Type-Options": "nosniff",
@@ -1436,11 +1539,13 @@ def _case_costs(case_id: str, scenario: dict[str, str] | None = None) -> dict[st
 
 
 @app.get("/api/cases/{case_id}/costs")
+@serialize_lifecycle_case
 def get_costs(case_id: str) -> dict[str, Any]:
     return _case_costs(case_id)
 
 
 @app.post("/api/cases/{case_id}/scenarios")
+@serialize_lifecycle_case
 def calculate_scenario(case_id: str, payload: ScenarioInput) -> dict[str, Any]:
     changes = payload.model_dump(exclude_none=True)
     if not changes:

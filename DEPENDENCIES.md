@@ -1,6 +1,19 @@
 # Dependency, model, and asset inventory
 
-Inventory based on the current RC2 source requirements and frontend lockfile plus the exact candidate image snapshots in `verification/sbom/rc2/`. Historical RC1 image observations are identified as such; `verification/sbom/rc1/` contains the actual RC1 snapshots. License names below reflect upstream/package metadata and notices; they are not legal clearance. Retain applicable license and copyright notices when redistributing. The RC2 ARM64 SBOMs cover the built images and the frontend lockfile, with limitations recorded in `verification/sbom/rc2/README.md`. Docker base tags and OS package repositories are mutable, so a later rebuild can change the inventory.
+The tables below use the project requirements and frontend lockfile, with scanner-generated image snapshots for RC2 and earlier releases. The Directive 22 inspection records selected installed components in the exact Linux ARM64 API image. Package metadata, upstream notices and image observations each have a limited scope. Docker base tags and OS package repositories can change between builds. [RC2 SBOM scope](verification/sbom/rc2/README.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+## Directive 22 API verification
+
+Inspected Linux ARM64 API `060c594b9a75efc930806ef4d0aeddc41f90dedf`, image ID `sha256:55f2be381d240d1e4daf0b7cd0ec283e4136d24cccf04f0a88a2919b66010088`. The protected competition build and later rebuilt images have their own identities.
+
+| Component | Verified in the image | Distribution implication |
+| --- | --- | --- |
+| PyAV 18.1.1 | 256 hashed entries match the PyPI Linux ARM64 wheel, SHA-256 `86564224ad0029241181db8721093b8858d914ac0218cbe61c5575a172c4d80b`. The wheel includes 29 shared libraries and the PyAV BSD-3-Clause notice. | The BSD notice covers the PyAV source. Review the shipped native libraries under their own terms. [PyPI wheel](https://pypi.org/project/av/18.1.1/#av-18.1.1-cp311-abi3-manylinux_2_28_aarch64.whl) |
+| FFmpeg 8.1.3 and codecs | `libavcodec-b6528a4e.so.62.28.103` reports LGPL v3 or later and enables `libx264-fd5179c6.so.165` and `libx265-6babfbdd.so.217`. Both encoders are available. The pinned vendor build changes FFmpeg's encoder classification. | Codec redistribution terms and a verified corresponding-source and notice bundle are open for this binary. [Vendor patch](https://github.com/PyAV-Org/pyav-ffmpeg/blob/8.1.3-1/patches/ffmpeg.patch) · [Exact-build and notice detail](THIRD_PARTY_NOTICES.md#pyav-ffmpeg-and-bundled-encoders) |
+| Expat, Debian copy | `libexpat1:arm64 2.9.0-1~deb13u1`, `/usr/lib/aarch64-linux-gnu/libexpat.so.1`, reports `expat_2.9.0`. | Trixie remains affected by CVE-2026-117610, CVE-2026-118370 and CVE-2026-137992. The first two have fixes outside Trixie. [Debian 117610](https://security-tracker.debian.org/tracker/CVE-2026-117610) · [Debian 118370](https://security-tracker.debian.org/tracker/CVE-2026-118370) · [Debian 137992](https://security-tracker.debian.org/tracker/CVE-2026-137992) |
+| Expat, CPython copy | `/usr/local/lib/python3.12/lib-dynload/pyexpat.cpython-312-aarch64-linux-gnu.so` reports `expat_2.9.0`. `ldd` shows no dynamic Expat dependency. | Assess the bundled copy independently. A Debian package change alone leaves this implementation in the Python image. |
+| libxml2, Debian | `libxml2:arm64 2.12.7+dfsg+really2.9.14-2.1+deb13u3`. | Trixie remains affected by CVE-2026-86140. [Debian tracker](https://security-tracker.debian.org/tracker/CVE-2026-86140) |
+| Whisper Tiny | `/models/whisper-tiny` contains four model payload files and Hugging Face download metadata. The immutable model card declares MIT. The installed model directory lacks a model-specific license file. | A source-only recipe provisions from upstream. Image or standalone weight distribution requires the exact model notice and rights review. [Pinned model card](https://huggingface.co/Systran/faster-whisper-tiny/blob/d90ca5fe260221311c53c58e660288d3deb8d356/README.md) |
 
 ## Python application and runtime packages
 
@@ -15,7 +28,7 @@ Direct pins come from [`backend/requirements.txt`](backend/requirements.txt). Di
 | python-multipart | direct form uploads | 0.0.34 | Apache-2.0 | [python-multipart](https://github.com/Kludex/python-multipart) |
 | pydantic | direct validation | 2.10.4 | MIT | [Pydantic](https://github.com/pydantic/pydantic) |
 | faster-whisper | direct speech recognition | 1.1.0 | MIT | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) |
-| av | direct media decoding | 18.1.1 | BSD-3-Clause | [PyAV](https://github.com/PyAV-Org/PyAV) |
+| av | direct media decoding | 18.1.1 | BSD-3-Clause for PyAV source. Native wheel components have separate terms. | [Tagged PyAV license](https://github.com/PyAV-Org/PyAV/blob/v18.1.1/LICENSE.txt) · [Wheel inspection](#directive-22-api-verification) |
 | requests | direct HTTP client | 2.34.2 | Apache-2.0 | [Requests](https://github.com/psf/requests) |
 | pytesseract | direct OCR wrapper | 0.3.13 | Apache-2.0 | [pytesseract](https://github.com/madmaze/pytesseract) |
 | Pillow | direct image handling | 13.0.0 | MIT-CMU | [Pillow](https://github.com/python-pillow/Pillow) |
@@ -99,7 +112,7 @@ These are specifically observed components, not a hand-reviewed license clearanc
 
 | Asset | Version/source | License evidence | Included where |
 | --- | --- | --- | --- |
-| Whisper tiny model | `Systran/faster-whisper-tiny`, revision `d90ca5fe260221311c53c58e660288d3deb8d356`; `config.json`, `model.bin`, `tokenizer.json`, `vocabulary.txt` | Model card declares MIT: [Hugging Face model files/card](https://huggingface.co/Systran/faster-whisper-tiny/tree/main) | Downloaded during API image build into `/models/whisper-tiny`; not checked into repository |
+| Whisper Tiny model | `Systran/faster-whisper-tiny`, revision `d90ca5fe260221311c53c58e660288d3deb8d356`. Files are `config.json`, `model.bin`, `tokenizer.json` and `vocabulary.txt`. | The [pinned model card](https://huggingface.co/Systran/faster-whisper-tiny/blob/d90ca5fe260221311c53c58e660288d3deb8d356/README.md) declares MIT. | The API recipe downloads the files into `/models/whisper-tiny` at image build time. The repository contains the recipe. |
 | User uploaded documents and audio | runtime inputs | User-supplied; ownership/rights depend on user | Runtime storage; not a shipped project fixture/model |
 | Browser text-to-speech voices | host/browser provided | Browser/OS-specific; not bundled by this repository | Client host |
 
@@ -109,6 +122,7 @@ These are specifically observed components, not a hand-reviewed license clearanc
 
 ## Unresolved distribution conditions
 
+- Before distributing a prebuilt image or wheel, resolve the current PyAV binary conditions. One candidate is to build PyAV 18.1.1 against stock FFmpeg 8.x without x264 or x265 and preserve the source and notices for the new binaries. The existing decoder and faster-whisper import paths still depend on PyAV. A new build would need decode and resample tests for browser and existing audio uploads (WebM, Ogg, WAV, MP4/AAC, MP3 and raw AAC). This alternative was evaluated and awaits a build and test. [PyAV 18.1.1 build requirements](https://pypi.org/project/av/18.1.1/) · [FFmpeg distribution guidance](https://ffmpeg.org/legal.html)
 - **PDFium notices are inventoried, not legally cleared.** The 5.15.0 ARM64 wheel's authentic `LICENSES/` and `BUILD_LICENSES/` files are preserved in [`licenses/pypdfium2-5.15.0/`](licenses/pypdfium2-5.15.0/). Check that notices accompany each intended platform image and distribution. PyMuPDF is absent from current runtime and current active scripts, but older Git history and the old production image retain its prior use. Any public-history distribution choice needs owner review. See [pypdfium2 upstream](https://pypdfium2-team.github.io/pypdfium2/readme.html) and [PyMuPDF licensing](https://pymupdf.io/licensing). The project MIT license does not grant rights to these dependencies.
 - Python `requirements.txt` pins direct packages but not the complete transitive resolution. The SBOM records the resolved release-image packages.
 - Dockerfiles use version tags, not immutable digests. The stored SBOMs bind to the exact built image digests, but future rebuilds can resolve different base layers.

@@ -1,0 +1,104 @@
+{
+  "directive": 23,
+  "advisories_checked_on": "2026-11-30",
+  "scope": "Linux ARM64 local evaluation",
+  "baseline": {
+    "api_image": "vaadacheck-repay22-api:local",
+    "api_image_index_digest": "sha256:55f2be381d240d1e4daf0b7cd0ec283e4136d24cccf04f0a88a2919b66010088",
+    "api_arm64_manifest_digest": "sha256:a32933513a9fe6a353417532aa8311a2ebe056e591746f15cbf1af5c7121a332",
+    "api_image_source_label": "060c594b9a75efc930806ef4d0aeddc41f90dedf",
+    "system": "Debian 13.8 Trixie",
+    "python": "3.12.16",
+    "app_runs_as_uid": 0,
+    "data_directory": {"owner": "0:0", "mode": "0755"},
+    "sqlite_file": {"owner": "0:0", "mode": "0644"},
+    "packages": {
+      "libxml2": "2.12.7+dfsg+really2.9.14-2.1+deb13u3",
+      "libexpat1": "2.9.0-1~deb13u1",
+      "cpython_bundled_expat": "2.9.0",
+      "tesseract-ocr": "5.5.0-1+b1"
+    },
+    "prior_scanner_evidence": {
+      "path": "verification/sbom/rc2/api-cves-all.sarif.json",
+      "sha256": "f8ac98bf4046c8e9ae78dd12c3a4b0c8e6e9c4a59ede16f7a43de4fa8caada8d",
+      "scope": "historical RC2 image"
+    }
+  },
+  "stable_channel_verification": {
+    "method": "Refreshed signed APT indexes in a disposable D22-image container and queried candidates and available versions. Simulated package removal without changing the live image or volumes.",
+    "suites": ["trixie", "trixie-updates", "trixie-security", "trixie-backports"],
+    "libxml2_candidate": "2.12.7+dfsg+really2.9.14-2.1+deb13u3",
+    "libexpat1_candidate": "2.9.0-1~deb13u1",
+    "package_removal_result": "Removing either affected OS package takes Tesseract out of the image. Tesseract's package dependencies include libxml2 through libarchive and Expat through fontconfig."
+  },
+  "findings": [
+    {
+      "id": "CVE-2026-86140",
+      "components": ["Debian libxml2"],
+      "disposition": "open_affected_package",
+      "stable_fix": null,
+      "fixed_outside_stable": "Debian forky and sid have libxml2 2.15.4+dfsg-1",
+      "source": "https://security-tracker.debian.org/tracker/CVE-2026-86140"
+    },
+    {
+      "id": "CVE-2026-117610",
+      "components": ["Debian libexpat1", "CPython bundled Expat 2.9.0"],
+      "disposition": "open_affected_versions",
+      "stable_fix": null,
+      "fixed_outside_stable": "Debian first fixed release 2.10.0-1 in unstable. Upstream Expat fixed release 2.10.0.",
+      "source": "https://security-tracker.debian.org/tracker/CVE-2026-117610"
+    },
+    {
+      "id": "CVE-2026-118370",
+      "components": ["Debian libexpat1", "CPython bundled Expat 2.9.0"],
+      "disposition": "open_affected_versions",
+      "stable_fix": null,
+      "fixed_outside_stable": "Debian first fixed release 2.10.0-1 in unstable. Upstream Expat fixed release 2.10.0.",
+      "source": "https://security-tracker.debian.org/tracker/CVE-2026-118370"
+    },
+    {
+      "id": "CVE-2026-137992",
+      "components": ["Debian libexpat1", "CPython bundled Expat 2.9.0"],
+      "disposition": "open_affected_versions",
+      "stable_fix": null,
+      "fixed_outside_stable": null,
+      "source": "https://security-tracker.debian.org/tracker/CVE-2026-137992",
+      "upstream_fix": {
+        "url": "https://github.com/libexpat/libexpat/pull/1537",
+        "status_at_review": "Open, targeted for Expat 2.12.0. Latest published Expat release at review was 2.11.0."
+      }
+    }
+  ],
+  "runtime_decision": {
+    "base": "docker.io/library/python:3.12-slim-trixie",
+    "resolved_base_index_digest": "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+    "distribution": "Debian 13 Trixie is the supported stable release. Testing and unstable packages were left out.",
+    "build_changes": [
+      "Refresh signed packages from supported Trixie channels during image build.",
+      "Run the API with UID and GID 65532 and provide a mode-0700 data directory for a new named volume.",
+      "Disable Uvicorn forwarded-header processing for the loopback request boundary."
+    ],
+    "storage": "A legacy root-owned volume needs an explicit migration. The image preserves its data and ownership until a separate migration is performed.",
+    "manifest": {
+      "path": "backend/requirements.txt",
+      "sha256": "af50bc7871f32c8f33e2ced618f1260c518dfcd77618f1f6e0eebc67a298b036",
+      "status": "unchanged"
+    }
+  },
+  "application_exposure": {
+    "state": "reachability_unresolved",
+    "observations": [
+      "The reviewed application routes accept PDF, JPEG or PNG document uploads, supported audio formats and JSON. Application source does not directly invoke an XML parser.",
+      "The application hands re-encoded raster images to Tesseract. Tesseract's native dependencies still include libxml2 and libexpat1. The observed ARM64 PDFium wheel does not dynamically link to either system library.",
+      "CPython reports bundled Expat 2.9.0. The pyexpat extension does not dynamically link to Debian libexpat1, so a Debian package update would not update the independent CPython copy.",
+      "The image sandbox and loopback request boundary reduce exposure while the affected versions remain installed. Native library reachability remains under investigation."
+    ]
+  },
+  "authoritative_context": {
+    "debian_support": "https://www.debian.org/releases/stable/",
+    "python_container": "https://hub.docker.com/_/python",
+    "python_bundled_expat": "https://www.python.org/downloads/release/python-31216/",
+    "expat_first_release_for_two_findings": "https://github.com/libexpat/libexpat/releases/tag/R_2_10_0",
+    "expat_latest_release_at_review": "https://github.com/libexpat/libexpat/releases/tag/R_2_11_0"
+  }
+}

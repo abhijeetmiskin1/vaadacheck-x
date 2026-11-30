@@ -23,6 +23,11 @@ MODEL_ASSETS = {
 }
 PROVISION_MODEL = "Rebuild the API image with internet access to provision the pinned Faster-Whisper model."
 MAX_AUDIO_SECONDS = 60
+MAX_AUDIO_UPLOAD = 15 * 1024 * 1024
+SUPPORTED_AUDIO_MEDIA_TYPES = {
+    "audio/webm": "webm", "audio/ogg": "ogg", "audio/wav": "wav", "audio/x-wav": "wav",
+    "audio/mp4": "mov", "audio/mpeg": "mp3", "audio/aac": "aac",
+}
 WHISPER_SAMPLE_RATE = 16_000
 SUPPORTED_SPEECH_LANGUAGES = ("hi", "en")
 MIN_SEGMENT_LOG_PROBABILITY = -1.0
@@ -145,9 +150,37 @@ def _get_model():
             raise RuntimeError(message) from exc
 
 
+def recording_format(audio: bytes) -> str | None:
+    """Identify supported audio containers before opening them in FFmpeg."""
+    if audio.startswith(b"\x1a\x45\xdf\xa3"):
+        return "webm"
+    if audio.startswith(b"OggS"):
+        return "ogg"
+    if audio[:4] in (b"RIFF", b"RF64") and audio[8:12] == b"WAVE":
+        return "wav"
+    if audio[4:8] in (b"ftyp", b"styp"):
+        return "mov"
+    if audio.startswith(b"ID3"):
+        return "mp3"
+    if len(audio) >= 2 and audio[0] == 0xff:
+        if audio[1] & 0xf6 == 0xf0:
+            return "aac"
+        if audio[1] & 0xe0 == 0xe0 and audio[1] & 0x06:
+            return "mp3"
+    return None
+
+
+def _deny_auxiliary_audio_io(_url, _flags, _options):
+    raise OSError("The recording must contain all audio data.")
+
+
 def _decode_recording(audio: bytes):
     import av
     import numpy as np
+
+    container_format = recording_format(audio)
+    if container_format is None:
+        raise ValueError("This audio recording could not be decoded.")
 
     resampler = av.AudioResampler(format="s16", layout="mono", rate=WHISPER_SAMPLE_RATE)
     decoded = bytearray()
@@ -159,7 +192,8 @@ def _decode_recording(audio: bytes):
         decoded.extend(frame.to_ndarray().tobytes())
 
     try:
-        with av.open(io.BytesIO(audio), mode="r", metadata_errors="ignore") as container:
+        with av.open(io.BytesIO(audio), mode="r", format=container_format,
+                     metadata_errors="ignore", io_open=_deny_auxiliary_audio_io) as container:
             if not container.streams.audio:
                 raise ValueError("No audio track was found in this recording.")
             duration = container.duration / av.time_base if container.duration is not None else None
@@ -171,7 +205,7 @@ def _decode_recording(audio: bytes):
                     append(output)
             for output in resampler.resample(None):
                 append(output)
-    except av.error.FFmpegError as exc:
+    except (av.error.FFmpegError, OSError) as exc:
         raise ValueError("This audio recording could not be decoded.") from exc
     if not decoded:
         raise ValueError("There was no decodable audio. Try recording again or type instead.")
@@ -182,7 +216,7 @@ def transcribe_audio(audio: bytes) -> dict[str, Any]:
     """Transcribe a validated short audio file without any network provider."""
     if not audio:
         raise ValueError("The recording is empty.")
-    if len(audio) > 15 * 1024 * 1024:
+    if len(audio) > MAX_AUDIO_UPLOAD:
         raise ValueError("The recording exceeds the 15 MB limit.")
 
     samples = _decode_recording(audio)

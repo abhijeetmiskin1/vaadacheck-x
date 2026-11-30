@@ -131,6 +131,44 @@ def test_malformed_audio_does_not_load_model():
         transcribe_audio(b"not audio")
 
 
+@pytest.mark.parametrize(("media_type", "container", "codec", "options"), [
+    ("audio/webm;codecs=opus", "webm", "libopus", {}),
+    ("audio/mp4", "mp4", "aac", {"movflags": "empty_moov+frag_keyframe+default_base_moof"}),
+])
+def test_browser_audio_containers_pass_upload_validation_and_decode(monkeypatch, media_type, container, codec, options):
+    import av
+    import main
+    from fastapi.testclient import TestClient
+
+    recording = io.BytesIO()
+    with av.open(recording, mode="w", format=container, options=options) as output:
+        stream = output.add_stream(codec, rate=48_000)
+        frame = av.AudioFrame(format="s16", layout="mono", samples=960)
+        frame.sample_rate = 48_000
+        frame.planes[0].update(bytes(frame.planes[0].buffer_size))
+        for next_frame in (frame, None):
+            for packet in stream.encode(next_frame):
+                output.mux(packet)
+
+    monkeypatch.setattr(main, "transcribe_audio", lambda data: {"samples": len(voice._decode_recording(data))})
+    with TestClient(main.app, base_url="http://localhost") as client:
+        response = client.post("/api/voice/transcribe", files={"file": ("recording", recording.getvalue(), media_type)})
+        assert response.status_code == 200, response.text
+        assert response.json()["samples"] > 0
+        mismatch = client.post("/api/voice/transcribe", files={"file": ("recording", recording.getvalue(), "audio/wav")})
+        assert mismatch.status_code == 415
+
+
+def test_audio_file_limit_is_applied_before_decoding(monkeypatch):
+    import main
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setattr(main, "MAX_AUDIO_UPLOAD", 8)
+    with TestClient(main.app, base_url="http://localhost") as client:
+        response = client.post("/api/voice/transcribe", files={"file": ("recording", b"OggS" + bytes(5), "audio/ogg")})
+    assert response.status_code == 413
+
+
 def test_decoded_audio_length_is_bounded_even_without_duration_metadata(monkeypatch):
     import av
 

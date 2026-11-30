@@ -84,8 +84,41 @@ try {
   const lifecycle = () => get(`${prefix}/lifecycle`);
   const costs = () => get(`${prefix}/costs`);
   const claims = async () => (await get(prefix)).claims;
-  assert.equal(await page.evaluate(() => fetch('https://example.com/directive-21-offline').then(() => true, () => false)), false);
-  assert.deepEqual(external.splice(0), ['https://example.com']);
+  const protectedPage = await page.request.get(origin);
+  assert.match(protectedPage.headers()['content-security-policy'] ?? '', /connect-src 'self'/);
+  assert.equal(await page.evaluate(() => fetch('https://example.com/directive-23-offline').then(() => true, () => false)), false);
+  assert.deepEqual(external, []);
+  const deniedOrigin = await page.request.post(`${origin}/api/cases`, {
+    data: {}, headers: { Origin: 'https://other.invalid', 'Sec-Fetch-Site': 'cross-site' },
+  });
+  assert.equal(deniedOrigin.status(), 403);
+  const deniedHost = await page.request.get(`${origin}/api/health`, { headers: { Host: 'other.invalid' } });
+  assert.equal(deniedHost.status(), 400);
+  const tooLarge = await page.request.post(`${origin}/api/cases`, {
+    data: Buffer.alloc(1024 * 1024 + 1, 32), headers: { 'Content-Type': 'application/json' },
+  });
+  assert.equal(tooLarge.status(), 413);
+  const malformed = async (path, mimeType, name, bytes, multipart = {}) => page.request.post(`${origin}${path}`, {
+    multipart: { ...multipart, file: { name, mimeType, buffer: Buffer.from(bytes) } },
+  });
+  const badDocument = await malformed('/api/documents', 'application/pdf', 'invalid.pdf', 'not a document', { case_id: caseId });
+  const badAudio = await malformed('/api/voice/transcribe', 'audio/wav', 'invalid.wav', 'not a recording');
+  assert.ok([400, 415, 422].includes(badDocument.status()), await badDocument.text());
+  assert.ok([400, 415, 422].includes(badAudio.status()), await badAudio.text());
+  const ocrCase = (await post('/cases', {})).case_id;
+  created.add(ocrCase);
+  const ocr = await json(await page.request.post(`${origin}/api/documents`, { multipart: {
+    case_id: ocrCase, file: { name: 'fictional-two-page.pdf', mimeType: 'application/pdf',
+      buffer: await readFile('submission/fictional-ocr-upload-v1.pdf') },
+  } }));
+  assert.deepEqual(ocr.pages.map(item => item.method), ['ocr', 'ocr']);
+  const openedOriginal = await page.request.get(`${origin}/api/documents/${ocr.id}/file?case_id=${ocrCase}`);
+  assert.equal(openedOriginal.status(), 200);
+  assert.match(openedOriginal.headers()['content-type'], /application\/pdf/);
+  assert.equal(openedOriginal.headers()['cache-control'], 'no-store');
+  report.security = { deniedOriginStatus: deniedOrigin.status(), deniedHostStatus: deniedHost.status(),
+    oversizedStatus: tooLarge.status(), malformedDocumentStatus: badDocument.status(), malformedAudioStatus: badAudio.status(),
+    ocrPages: ocr.pages.map(({page,method}) => ({page,method})), privateInlineDocument: true };
   await visible(page.getByText('Voice ready on this device', { exact: true }));
   await page.getByRole('combobox', { name: 'Spoken reply language' }).selectOption('en');
   const localVoice = await page.waitForFunction(() => speechSynthesis.getVoices().some(voice =>
@@ -333,8 +366,10 @@ try {
   report.network = { negativeControlBlocked: true, externalApplicationRequests: 0, pageErrors: 0 };
   await post(`${prefix}/save`, {});
   savedCase = caseId;
+  const temporaryAfterSave = (await post('/cases', {})).case_id;
   await writeFile(join(output, 'lifecycle-web.json'), JSON.stringify(report, null, 2) + '\n');
   await writeFile(join(output, 'isolated-saved-case.txt'), caseId + '\n');
+  await writeFile(join(output, 'isolated-temporary-case.txt'), temporaryAfterSave + '\n');
 } catch (error) {
   console.error(error, '\nPartial results:', report, '\n', (await page.locator('body').ariaSnapshot()).slice(-6000));
   process.exitCode = 1;

@@ -98,13 +98,14 @@ class RevisionComparison(BaseModel):
 
 def _canonical(value: Decimal | str | None) -> Decimal | str | None:
     if isinstance(value, Decimal):
-        return value.normalize()
+        return value if value.is_finite() else None
     if isinstance(value, str):
         value = " ".join(value.casefold().split())
         try:
-            return Decimal(value.replace(",", "")).normalize()
+            number = Decimal(value.replace(",", ""))
         except InvalidOperation:
             return value
+        return number if number.is_finite() else None
     return value
 
 
@@ -135,7 +136,10 @@ def compare_term_to_claim(term: DocumentTerm, claim: ReportedClaim | None) -> bo
         return None
     if term.timing in {"not_upfront", "refunded_after_repayment"} and term.value == Decimal(0):
         return None
-    return _canonical(term.value) != _canonical(claim.value)
+    written, reported = _canonical(term.value), _canonical(claim.value)
+    if written is None or reported is None or isinstance(written, Decimal) != isinstance(reported, Decimal):
+        return None
+    return written != reported
 
 
 def _evidence(*terms: DocumentTerm | None) -> list[ClauseEvidence]:
