@@ -5,7 +5,7 @@ import './style.css';
 import DocumentCapture from './DocumentCapture';
 import { CostPanel, LifecyclePanel } from './CaseRecords';
 import { EvidencePackage } from './EvidencePackage';
-import { describeCosts, describeLifecycle } from './caseDetails';
+import { describeCostCalculation, describeCosts, describeLifecycle, describeRepaymentEvidence } from './caseDetails';
 import { useCaseDetails } from './useCaseDetails';
 import { deriveVoiceStage, guideVoice, requestedReplyLanguage, type VoiceGuideContext } from './voiceguide';
 import { chooseLocalVoice, localVoices, SpeechOutputController, type SpeechPhase } from './speechController';
@@ -25,6 +25,7 @@ const amountFormat=new Intl.NumberFormat('en-IN');
 const chargeFindingCategories=new Set(['processing_fee','documentation_fee','administration_fee','platform_fee','service_charge',
   'insurance_premium','late_payment_charge','foreclosure_charge','prepayment_charge','penalty','tax','security_deposit']);
 const deductionCheckStatuses=new Set(['CONTRADICTED','AMBIGUOUS','CONDITIONAL','ADDITIONAL_TERM']);
+const unresolvedPromiseStatuses=new Set(['CONTRADICTED','AMBIGUOUS','CONDITIONAL','NOT_FOUND']);
 
 function displayTerm(value:string|null|undefined,unit:string|null|undefined,fallback='No clear value'){
   if(value==null)return fallback;
@@ -69,7 +70,7 @@ function App(){
   const guideLog=useRef<HTMLDivElement>(null);
   const followGuide=useRef(true);
   const inputRef=useRef<HTMLInputElement>(null); const caseIdRef=useRef(''); const caseSwitchEpoch=useRef(0);
-  const {costs,lifecycle,scenario,supporting,clarification,resetVersion,resetDetails,loadCosts,loadLifecycle,runScenario,attachSupporting,changeClarification}=useCaseDetails(caseIdRef,caseSwitchEpoch);
+  const {costs,lifecycle,scenario,supporting,clarification,resetVersion,resetDetails,loadCosts,loadLifecycle,runScenario,clearScenario,attachSupporting,changeClarification}=useCaseDetails(caseIdRef,caseSwitchEpoch);
   const detailScopeReady=!!caseId&&caseIdRef.current===caseId;
   const detailCaseEpoch=caseSwitchEpoch.current;
   useEffect(()=>{
@@ -305,6 +306,9 @@ function App(){
     requestAnimationFrame(()=>{
       if(caseIdRef.current!==caseId||caseSwitchEpoch.current!==caseEpoch||guideRun.current!==session)return;
       const target=document.getElementById(id)||document.getElementById(fallbackId);
+      for(let parent=target?.parentElement?.closest('details');parent;parent=parent.parentElement?.closest('details')){
+        parent.open=true;
+      }
       if(target instanceof HTMLDetailsElement){
         target.open=true;
         target.querySelector('summary')?.focus();
@@ -347,7 +351,7 @@ function App(){
     const context:VoiceGuideContext={claims,promisesConfirmed,document:doc,findings,question,revision:revisionChanges,busy,listening,selectedFinding,promptedCategory:promptCategory.current,pendingConfirmation:pendingConfirmation.current!==null};
     const result=guideVoice(text,context);
     const action=result.action;
-    const changesReplyLanguage=['explain','costs','scenario','lifecycle','supporting_document'].includes(result.intent);
+    const changesReplyLanguage=['explain','costs','scenario','cost_calculation','repayment_evidence','unresolved_promises','lifecycle','supporting_document'].includes(result.intent);
     const replyLanguage=changesReplyLanguage?requestedReplyLanguage(text)||speechLanguage:speechLanguage;
     if(replyLanguage!==speechLanguage)setSpeechLanguage(replyLanguage);
     let response=result.response;
@@ -415,8 +419,56 @@ function App(){
     }
     else if(action.type==='open_cost_scenario'){
       showCaseRecord('cost-scenario','costs-title');
-      response=doc?(replyLanguage==='hi'?'जिन धारणाओं को जाँचना है, उन्हें चुनें। फिर परिदृश्य की गणना करें।':'Choose the assumptions you want to test, then select Calculate scenario.')
+      response=doc?(replyLanguage==='hi'?'जिस दर, अवधि या अन्य शर्त को जाँचना है, उसे दर्ज करें। फिर परिदृश्य की गणना करें।':'Enter the rate, tenure or other terms you want to test, then select Calculate scenario.')
         :(replyLanguage==='hi'?'परिदृश्य जाँचने के लिए पहले समझौता जोड़ें।':'Add an agreement before testing a scenario.');
+    }
+    else if(action.type==='review_cost_calculation'){
+      const data=doc?(scenario.data??(costs.data&&!costs.error?costs.data:await loadCosts(caseId))):null;
+      if(!current())return;
+      showCaseRecord(scenario.data?'cost-calculation-repayment-scenario':'cost-calculation-repayment','costs-title');
+      response=data?describeCostCalculation(data.repayment,replyLanguage)
+        :(replyLanguage==='hi'?'गणना देखने के लिए लागत और परिणाम खोलें।':'Open Costs and consequences to view the repayment calculation once the agreement is available.');
+    }
+    else if(action.type==='review_unresolved_promises'){
+      const unresolved=findings.filter(finding=>finding.promised_value!=null&&unresolvedPromiseStatuses.has(finding.status));
+      showCaseRecord(findings.length?'comparison-results-title':'claim-review','written-title');
+      response=unresolved.length?unresolved.map(finding=>describeFinding(finding,replyLanguage)).join(' ')
+        :findings.length?(replyLanguage==='hi'?'तुलना में कोई खुला वादा नहीं मिला।':'The current comparison has no unresolved reported promises.')
+          :(replyLanguage==='hi'?'खुले सवाल देखने के लिए वादों की समझौते से तुलना करें।':'Compare your confirmed promises with the agreement to see the open questions.');
+    }
+    else if(action.type==='review_repayment_evidence'){
+      const data=doc?(lifecycle.data&&!lifecycle.error?lifecycle.data:await loadLifecycle(caseId)):null;
+      if(!current())return;
+      if(data&&doc){
+        const {text:summary,target}=describeRepaymentEvidence(data,doc.id,action.topic,replyLanguage);
+        if(action.topic==='clarification'&&!summary){
+          const draft=data.clarifications?.find(record=>record.original_issue.related_document_id===doc.id);
+          const issue=findings.find(finding=>unresolvedPromiseStatuses.has(finding.status));
+          const question=draft?[...draft.events].reverse().find(event=>event.kind==='edited'||event.kind==='generated')?.text:undefined;
+          if(question){
+            showCaseRecord('clarification-requests','documents-timeline-title');
+            response=question;
+          }else if(issue){
+            showCaseRecord(`finding-${issue.finding_id}`,'comparison-results-title');
+            const term=termLabel(issue.category,replyLanguage);
+            response=replyLanguage==='hi'?`कृपया ${term} की शर्त लिखित में समझाएं। मसौदा बनाने के लिए इस नतीजे के पास दिया बटन चुनें।`
+              :`Please clarify the ${term} term in writing. Select Draft a clarification question next to the finding to save a case draft.`;
+          }else{
+            showCaseRecord(target,'documents-timeline-title');
+            response=replyLanguage==='hi'?'सवाल का मसौदा बनाने के लिए पहले भुगतान का प्रमाण या समझौते की तुलना जोड़ें।'
+              :'Add repayment evidence or compare your promises with the agreement to identify a question for a case draft.';
+          }
+        }else{
+          showCaseRecord(target,'documents-timeline-title');
+          response=summary;
+          const missing=costs.data?.repayment.missing;
+          if(action.topic==='needed'&&missing?.length)response+=` ${missing.slice(0,3).join(' ')}`;
+        }
+      }else{
+        showCaseRecord('documents-timeline-title');
+        response=doc?(replyLanguage==='hi'?'भुगतान का प्रमाण अभी नहीं खुल सका।':'The repayment evidence could not be loaded. Try again in Documents and timeline.')
+          :(replyLanguage==='hi'?'भुगतान का प्रमाण देखने के लिए पहले समझौता जोड़ें।':'Add an agreement to review its repayment evidence.');
+      }
     }
     else if(action.type==='review_document_lifecycle'){
       const data=lifecycle.data&&!lifecycle.error?lifecycle.data:await loadLifecycle(caseId);
@@ -672,7 +724,7 @@ function App(){
           {claims.length>0&&<article className="panel claims-panel"><div className="section-title"><h2 id="claim-review" tabIndex={-1}>Your promises</h2><span className="count">{claims.length}</span></div><p className="helper">Review each proposed value. Edit any that need a correction, then confirm the terms you want to compare.</p><div className="claim-list">{claims.map(c=><div className="claim" key={c.id}><label className="claim-select"><input type="checkbox" aria-label={`Include ${labels[c.category]||c.category} in confirmation`} checked={c.selected!==false} disabled={!!busy||listening} onChange={e=>toggleClaim(c.id,e.target.checked)}/></label><div className="claim-description"><span className="claim-label">{labels[c.category]||c.category}</span><small>{c.segment}{(c.revision||1)>1?` · corrected ${c.revision} times`:''}</small>{c.ambiguity_indicators?.length? <div className="claim-ambiguity" role="status"><strong>Needs your review.</strong> The audio may be unclear. Heard: “{c.source_reference?.raw_transcript||transcript}”{c.candidate_interpretation?.text?` · Possible meaning: ${c.candidate_interpretation.text}`:''}. Enter the value you meant before confirming.</div>:null}</div><input id={`claim-value-${c.id}`} aria-label={`Correct ${labels[c.category]||c.category}`} value={c.value??''} placeholder="Review value" disabled={!!busy||listening} onChange={e=>updateClaim(c.id,e.target.value)}/></div>)}</div><button className={`confirm-claims ${promisesConfirmed?'confirmed':''}`} onClick={()=>void confirmPromises()} disabled={!!busy||listening}><Check size={15}/>{promisesConfirmed?'Promises confirmed':'I confirm these reported promises'}</button></article>}
       </div>
       <div className="column">
-        <article className="panel document-panel" id="written"><div className="panel-head"><div className="icon-box blue"><FileText size={20}/></div><div><h2>What is written</h2><p>Check the agreement you received.</p></div></div>
+        <article className="panel document-panel" id="written"><div className="panel-head"><div className="icon-box blue"><FileText size={20}/></div><div><h2 id="written-title" tabIndex={-1}>What is written</h2><p>Check the agreement you received.</p></div></div>
           {!doc?<button className="dropzone" onClick={()=>inputRef.current?.click()} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void upload(e.dataTransfer.files[0]);}}><span className="upload-icon"><Upload size={20}/></span><strong>Choose a document</strong><span>Drop a PDF, JPG or PNG here. Up to 12 MB.</span></button>:<><div className="file-row"><span className="file-icon"><FileText size={20}/></span><div className="file-meta"><strong>{doc.name}</strong><span>{doc.pages.length} pages · SHA-256 recorded</span></div><button className="icon-button" disabled={!!busy||listening} onClick={()=>void remove()} aria-label="Delete uploaded document"><Trash2 size={17}/></button></div><button className="quiet-button upload-revision" onClick={()=>inputRef.current?.click()} disabled={!!busy}><Upload size={16}/> Upload a revised agreement</button></>}
           <input ref={inputRef} className="hidden" type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" onChange={e=>void upload(e.target.files?.[0])}/>
           <div className="doc-note"><Info size={16}/><p>Text is read on this device. For a scan, check unclear lines against the original page.</p></div>
@@ -682,7 +734,7 @@ function App(){
       </div>
     </section>
     <CostPanel key={`costs-${resetVersion}`} agreement={detailScopeReady?doc:null} costs={costs} scenario={scenario} disabled={!!busy||listening||!detailScopeReady}
-      agreementLink={caseAgreementUrl} reload={()=>void loadCosts(caseId)} runScenario={input=>void runScenario(caseId,input)}/>
+      agreementLink={caseAgreementUrl} reload={()=>void loadCosts(caseId)} runScenario={input=>void runScenario(caseId,input)} clearScenario={clearScenario}/>
     <LifecyclePanel key={`lifecycle-${resetVersion}`} agreement={detailScopeReady?doc:null} lifecycle={lifecycle}
       supporting={supporting} clarification={clarification} disabled={!!busy||listening||!detailScopeReady}
       agreementLink={caseAgreementUrl} supportingLink={supportingDocumentUrl} reload={()=>void loadLifecycle(caseId)}
@@ -709,12 +761,12 @@ function App(){
       })}</div>
     </section>}
     {(claims.length>0||findings.length>0||revisionChanges.length>0)&&<section className="receipt panel" aria-labelledby="receipt-title"><div className="section-title"><div><p className="kicker">Your case record</p><h2 id="receipt-title">A clear summary to keep</h2></div><div className="receipt-actions"><button className="quiet-button" onClick={()=>say(receiptText())} disabled={!selectedSpeechVoice} aria-label="Read the case summary aloud"><Volume2 size={16}/> Read aloud</button><button className="quiet-button" onClick={()=>void copyReceipt()}><Clipboard size={16}/> Copy</button><button className="quiet-button" onClick={downloadReceipt}><Download size={16}/> Download .txt</button></div></div><p className="helper">This summary reflects the current case data and cited document text. It is not a legal decision.</p>{claims.length>0&&<div className="receipt-block"><h3>What you reported</h3><ul>{claims.map(c=><li key={c.id}><strong>{labels[c.category]||c.category}:</strong> {c.value??'Value needs review'} {c.unit==='INR'?'INR':c.unit==='percent'?'%':''}{c.confirmed?' · confirmed by you':' · not yet confirmed'}</li>)}</ul></div>}{doc&&<div className="receipt-block"><h3>Document checked</h3><p>{doc.name} · {doc.pages.length} {doc.pages.length===1?'page':'pages'}.</p></div>}{findings.length>0&&<div className="receipt-block"><h3>What the document says</h3><ul className="receipt-findings">{findings.map(f=><li key={f.finding_id}><strong>{labels[f.category]||f.category} · {statusText[f.status]||f.status}</strong><p>{f.explanation}</p>{f.evidence&&<blockquote>Page {f.evidence.page}: “{f.evidence.text}” <button className="text-button" onClick={()=>jumpToEvidence(f.evidence!.page)}>Show evidence page</button></blockquote>}</li>)}</ul></div>}{revisionChanges.length>0&&<div className="receipt-block"><h3>Agreement changes</h3><p>{revisionSummary}</p>{revisionChanges.filter(c=>c.category==='NEW_ADDITIONAL_TERM').map(c=><p key={c.key}><strong>New term: {labels[c.key]||c.key.replace(/_/g,' ')}.</strong> {c.explanation} {c.current?.evidence&&`Page ${c.current.evidence.page}: “${c.current.evidence.text}”`}</p>)}</div>}{understandingStatus&&<div className="receipt-block"><h3>Understanding check</h3><p>{understandingStatus}: {understanding}</p><p>The finding remains open until the written terms are clarified.</p></div>}{(findings.some(f=>['CONTRADICTED','AMBIGUOUS','CONDITIONAL','NOT_FOUND'].includes(f.status))||revisionChanges.some(c=>c.category==='NEW_ADDITIONAL_TERM'))&&<div className="receipt-block receipt-questions"><h3>Questions to ask</h3><ul>{findings.filter(f=>['CONTRADICTED','AMBIGUOUS','CONDITIONAL','NOT_FOUND'].includes(f.status)).map(f=><li key={f.finding_id}>Please clarify the {labels[f.category]||f.category} term in writing before I agree.</li>)}{revisionChanges.filter(c=>c.category==='NEW_ADDITIONAL_TERM').map(c=><li key={c.key}>Is the new {labels[c.key]||c.key.replace(/_/g,' ')} mandatory, and how does it change the amount paid to me?</li>)}</ul></div>}{receiptMessage&&<p className="receipt-message" role="status">{receiptMessage}</p>}</section>}
-    {findings.length>0&&<section className="results"><div className="results-heading"><div><p className="kicker">Your comparison</p><h2>Here’s what we found.</h2></div><div className="voice-actions"><button className="quiet-button" onClick={()=>void capture('navigation')} disabled={!!busy||voiceStatus!=='ready'}><Mic size={16}/> {listening&&voicePurpose.current==='navigation'?'Listening…':'Say a term to find its evidence'}</button><button className="quiet-button" onClick={()=>{const issue=findings.filter(x=>x.status!=='MATCHED').length; say(issue?`${issue} ${issue===1?'term needs':'terms need'} review. See the individual findings and their evidence.`:'Review each finding for matching terms and any terms that still need evidence.');}}><Volume2 size={16}/> Listen</button></div></div>
+    {findings.length>0&&<section className="results"><div className="results-heading"><div><p className="kicker">Your comparison</p><h2 id="comparison-results-title" tabIndex={-1}>Here’s what we found.</h2></div><div className="voice-actions"><button className="quiet-button" onClick={()=>void capture('navigation')} disabled={!!busy||voiceStatus!=='ready'}><Mic size={16}/> {listening&&voicePurpose.current==='navigation'?'Listening…':'Say a term to find its evidence'}</button><button className="quiet-button" onClick={()=>{const issue=findings.filter(x=>x.status!=='MATCHED').length; say(issue?`${issue} ${issue===1?'term needs':'terms need'} review. See the individual findings and their evidence.`:'Review each finding for matching terms and any terms that still need evidence.');}}><Volume2 size={16}/> Listen</button></div></div>
       <div className="finding-list">{findings.map(f=>{
         const label=labels[f.category]||f.category.replace(/_/g,' ');
         const claim=claims.find(item=>item.category===f.category);
         const canCheck=f.status!=='MATCHED';
-        return <article className={`finding ${f.status.toLowerCase()}`} data-finding-id={f.finding_id} key={f.finding_id}>
+        return <article className={`finding ${f.status.toLowerCase()}`} id={`finding-${f.finding_id}`} tabIndex={-1} data-finding-id={f.finding_id} key={f.finding_id}>
           <div className="finding-icon" aria-hidden="true">{f.status==='CONTRADICTED'?<CircleAlert size={18}/>:f.status==='MATCHED'?<Check size={18}/>:<Info size={18}/>}</div>
           <div className="finding-main">
             <div className="finding-top"><h3>{label}</h3><span className="status">{statusText[f.status]||f.status}</span></div>

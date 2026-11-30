@@ -83,6 +83,9 @@ export type VoiceIntent =
   | 'revision'
   | 'costs'
   | 'scenario'
+  | 'cost_calculation'
+  | 'repayment_evidence'
+  | 'unresolved_promises'
   | 'lifecycle'
   | 'supporting_document'
   | 'clarify'
@@ -93,6 +96,7 @@ export type VoiceIntent =
   | 'unknown';
 
 export type CostTopic = 'net_disbursement' | 'repayment' | 'apr' | 'charges';
+export type RepaymentEvidenceTopic = 'history' | 'difference' | 'needed' | 'clarification';
 
 export type VoiceAction =
   | { type: 'start_promise_capture'; transcript: string; finishAfter?: boolean }
@@ -109,6 +113,9 @@ export type VoiceAction =
   | { type: 'review_revision'; previousOnly?: true; category?: string }
   | { type: 'review_costs'; topic?: CostTopic }
   | { type: 'open_cost_scenario' }
+  | { type: 'review_cost_calculation' }
+  | { type: 'review_repayment_evidence'; topic: RepaymentEvidenceTopic }
+  | { type: 'review_unresolved_promises' }
   | { type: 'review_document_lifecycle' }
   | { type: 'offer_supporting_document' }
   | { type: 'ask_clarification' }
@@ -178,7 +185,7 @@ function lifecycleOrCostAction(text: string, normalized: string): { intent: Voic
   const t = normalized;
   const requestsSupportingDocument = has(t, [
     'supporting document', 'supporting file', 'financial disclosure', 'sanction letter',
-    'disbursement receipt', 'written clarification', 'सहायक दस्तावेज़', 'मंज़ूरी पत्र',
+    'disbursement receipt', 'payment receipt', 'repayment receipt', 'written clarification', 'सहायक दस्तावेज़', 'मंज़ूरी पत्र', 'भुगतान की रसीद',
     'पैसे मिलने की रसीद', 'लिखित स्पष्टीकरण',
   ]) && has(t, ['attach', 'add', 'upload', 'send', 'i have', 'mere paas', 'jodna', 'जोड़ो', 'जोड़ना', 'अपलोड', 'मेरे पास']);
   if (requestsSupportingDocument) {
@@ -186,15 +193,30 @@ function lifecycleOrCostAction(text: string, normalized: string): { intent: Voic
       return { intent: 'clarify', action: { type: 'ask_clarification' } };
     return { intent: 'supporting_document', action: { type: 'offer_supporting_document' } };
   }
+  if (has(t, ['what if', 'what happens if', 'hypothetical', 'scenario', 'maan lo', 'मान लो', 'मान लें', 'क्या होगा अगर', 'अगर']) &&
+      has(t, ['cost', 'costs', 'loan', 'fee', 'fees', 'charge', 'charges', 'insurance', 'deducted', 'scenario', 'emi', 'repay', 'repayment', 'interest rate', 'tenure', 'term', 'बीमा', 'फीस', 'शुल्क', 'किस्त', 'कटौती', 'अवधि', 'ब्याज']))
+    return { intent: 'scenario', action: { type: 'open_cost_scenario' } };
+
+  const repayment = has(t, ['payment', 'payments', 'repayment', 'repayments', 'instalment', 'installment', 'emi', 'किस्त', 'क़िस्त', 'भुगतान', 'ईएमआई']);
+  if (has(t, ['which promise is still unresolved', 'which promises are still unresolved', 'unresolved promises', 'which promise is open', 'कौन सा वादा अब भी बाकी है']))
+    return { intent: 'unresolved_promises', action: { type: 'review_unresolved_promises' } };
+  if (has(t, ['prepare my clarification', 'prepare a clarification', 'draft my clarification', 'स्पष्टीकरण लिखो', 'स्पष्टीकरण तैयार करो']))
+    return { intent: 'repayment_evidence', action: { type: 'review_repayment_evidence', topic: 'clarification' } };
+  if (has(t, ['what evidence do you need', 'what evidence is missing', 'which receipt is missing', 'क्या प्रमाण चाहिए', 'कौन सा सबूत चाहिए']) ||
+      repayment && has(t, ['missing evidence', 'receipts are missing', 'which receipts']))
+    return { intent: 'repayment_evidence', action: { type: 'review_repayment_evidence', topic: 'needed' } };
+  if (repayment && has(t, ['why', 'was', 'receipt', 'recorded', 'actual', 'observation', 'kyun', 'क्यों']) &&
+      has(t, ['different', 'difference', 'higher', 'lower', 'does not match', 'did not match', 'alag', 'अलग', 'अंतर', 'ज़्यादा', 'कम']))
+    return { intent: 'repayment_evidence', action: { type: 'review_repayment_evidence', topic: 'difference' } };
+  if (has(t, ['repayment history', 'repayment evidence', 'payment history', 'payment evidence', 'repayment records', 'payment records', 'भुगतान का इतिहास', 'किस्तों का रिकॉर्ड']))
+    return { intent: 'repayment_evidence', action: { type: 'review_repayment_evidence', topic: 'history' } };
+  if (has(t, ['show me the calculation', 'show the calculation', 'calculation details', 'how did you calculate', 'गणना दिखाओ', 'हिसाब दिखाओ']))
+    return { intent: 'cost_calculation', action: { type: 'review_cost_calculation' } };
   if (has(t, [
     'documents and timeline', 'timeline', 'document history', 'document versions', 'supporting documents',
     'case history', 'case timeline', 'what happened when', 'kab kya hua', 'document ki history',
     'दस्तावेज़ों का इतिहास', 'समयरेखा', 'कब क्या हुआ',
   ])) return { intent: 'lifecycle', action: { type: 'review_document_lifecycle' } };
-
-  if (has(t, ['what if', 'hypothetical', 'scenario', 'maan lo', 'मान लो', 'मान लें']) &&
-      has(t, ['cost', 'costs', 'loan', 'fee', 'fees', 'charge', 'charges', 'insurance', 'deducted', 'scenario', 'emi', 'बीमा', 'फीस', 'शुल्क', 'किस्त', 'कटौती']))
-    return { intent: 'scenario', action: { type: 'open_cost_scenario' } };
 
   const explicitQuestion = text.includes('?') || has(t, [
     'what', 'how', 'show', 'tell', 'explain', 'calculate', 'check', 'see',
@@ -202,14 +224,14 @@ function lifecycleOrCostAction(text: string, normalized: string): { intent: Voic
   ]);
   if (has(t, [
     'actual kitna milega', 'asli rakam kitni milegi', 'वास्तव में कितना मिलेगा',
-    'how much will i actually receive', 'how much money will i actually receive', 'how much will i receive', 'net amount will i receive',
+    'how much will i actually receive', 'how much money will i actually receive', 'how much will i receive', 'how much money should i receive', 'how much should i receive', 'net amount will i receive',
     'haath mein kitna', 'haath me kitna', 'khate mein kitna', 'हाथ में कितना', 'खाते में कितना',
   ]) || (explicitQuestion || t === 'net disbursement') && has(t, ['net disbursement', 'net payout', 'net proceeds', 'कटौती के बाद']))
     return { intent: 'costs', action: { type: 'review_costs', topic: 'net_disbursement' } };
   if ((explicitQuestion || t === 'apr') && has(t, ['apr', 'annual percentage rate', 'वार्षिक प्रतिशत दर', 'एपीआर']))
     return { intent: 'costs', action: { type: 'review_costs', topic: 'apr' } };
   if ((explicitQuestion || t === 'total repayment') && has(t, [
-    'total repayment', 'total repay', 'repay in total', 'pay back', 'total interest', 'monthly payment', 'emi',
+    'total repayment', 'total repay', 'repay in total', 'how much will i repay', 'how much do i repay', 'how much should i repay', 'pay back', 'total interest', 'monthly payment', 'emi',
     'total kitna dena', 'kitna wapas', 'कुल कितना चुकाना', 'कुल भुगतान', 'कितना वापस', 'मासिक किस्त', 'ईएमआई',
   ])) return { intent: 'costs', action: { type: 'review_costs', topic: 'repayment' } };
   if (has(t, [
@@ -371,6 +393,9 @@ function groundedResponse(intent: VoiceIntent, action: VoiceAction, stage: Voice
       : 'There are no revision changes in the current case.';
     case 'costs': return 'I’ll check the available cost evidence for this case.';
     case 'scenario': return 'Choose the assumptions you want to test in Costs and consequences.';
+    case 'cost_calculation': return 'I’ll show the repayment calculation.';
+    case 'repayment_evidence': return 'I’ll check the repayment evidence in this case.';
+    case 'unresolved_promises': return 'I’ll check which reported promises still need clarification.';
     case 'lifecycle': return 'I’ll check the documents and timeline for this case.';
     case 'supporting_document': return 'Choose the source, relationship and file in Documents and timeline.';
     case 'unsupported': return 'I can explain the terms found in your document, but I cannot predict loan approval or decide whether someone acted fraudulently or whether an agreement is legally valid. I can show the evidence and help you prepare a clarification question.';

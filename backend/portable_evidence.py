@@ -4,7 +4,8 @@ import json
 from typing import Literal
 
 
-Section = Literal["claims", "documents", "findings", "understanding", "revisions", "clarifications", "costs", "quotes"]
+Section = Literal["claims", "documents", "findings", "understanding", "revisions", "clarifications", "costs",
+                  "timeline", "repayments", "quotes"]
 DEFAULT_SECTIONS: tuple[Section, ...] = ("claims", "documents", "findings")
 
 
@@ -29,10 +30,33 @@ def _cost_fields(value, include_text):
     return value
 
 
+def _repayment_row(item, include_text):
+    result = _pick(item, "document_id", "related_document_id", "installment_number", "amount", "payment_date",
+                   "status", "expected_amount", "difference", "due_date", "issue_id", "reason")
+    for field in ("evidence", "agreement_evidence"):
+        result[field] = _citation(item.get(field), include_text)
+    source = item.get("provenance", {})
+    provenance = _pick(source, "schedule_classification", "schedule_method", "conflicting_document_ids")
+    if "agreement" in source:
+        provenance["agreement"] = _citation(source["agreement"], False)
+    if "receipt_fields" in source:
+        provenance["receipt_fields"] = {
+            key: _citation(value, include_text) for key, value in source["receipt_fields"].items()
+        }
+    if source.get("conflicting_receipt_fields"):
+        provenance["conflicting_receipt_fields"] = {
+            key: [_citation(citation, include_text) for citation in values]
+            for key, values in source["conflicting_receipt_fields"].items()
+        }
+    result["provenance"] = provenance
+    return result
+
+
 def build_evidence_package(sections, snapshot, lifecycle, costs, app_version):
     quotes = "quotes" in sections
     case = snapshot["case"]
-    package = {"schema_version": 1, "app_version": app_version, "sections": sorted(set(sections)),
+    schema = 2 if {"timeline", "repayments"}.intersection(sections) else 1
+    package = {"schema_version": schema, "app_version": app_version, "sections": sorted(set(sections)),
                "case": _pick(case, "case_id", "active_document_id")}
     if "claims" in sections:
         package["claims"] = [_pick(item, "claim_id", "category", "normalized_value", "unit", "revision_number")
@@ -72,5 +96,13 @@ def build_evidence_package(sections, snapshot, lifecycle, costs, app_version):
         ]
     if "costs" in sections:
         package["costs"] = _cost_fields(costs, quotes)
+    if "timeline" in sections:
+        package["timeline"] = [_pick(event, "kind", "created_at", "document_id", "clarification_id")
+                               for event in lifecycle.get("timeline", [])]
+    if "repayments" in sections:
+        repayments = lifecycle.get("repayments", {})
+        package["repayments"] = {section: [_repayment_row(item, quotes) for item in repayments.get(section, [])]
+                                 for section in ("records", "missing_evidence")}
+        package["repayments"]["schedules"] = _cost_fields(repayments.get("schedules", {}), quotes)
     payload = (json.dumps(package, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False) + "\n").encode()
     return payload, sha256(payload).hexdigest()

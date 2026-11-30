@@ -279,3 +279,131 @@ def test_clarification_keeps_original_issue_and_append_only_events(client, monke
     assert lifecycle(client, case_id)["clarifications"] == []
     client.delete(case_path)
     client.delete(f"/api/cases/{other}")
+
+
+_REPAYMENT_AGREEMENT = "\n".join((
+    "Loan principal: INR 100000.",
+    "Processing fee: INR 0.",
+    "Principal used to calculate installments: INR 100000.",
+    "Nominal annual interest rate: 12%.",
+    "Repayment duration: 12 months.",
+    "Repayment schedule: fixed-rate, equal monthly reducing balance; starts month 1; no grace or balloon.",
+    "Installment 1 due date: 2027-01-15.",
+))
+
+
+def payment_receipt(client, case_id, document_id, text):
+    response = supporting(client, case_id, document_id, text, "payment_receipt", "records_event")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_payment_receipts_compare_only_to_linked_agreement_and_preserve_citations(client, monkeypatch):
+    case_id = create_case(client)
+    path = f"/api/cases/{case_id}"
+    original = upload_agreement(client, case_id, _REPAYMENT_AGREEMENT)
+    revised = upload_agreement(client, case_id, _REPAYMENT_AGREEMENT.replace("100000", "200000"), original["id"])
+    match = ("Payment status: completed.\nPayment amount: INR 8,884.88.\n"
+             "Installment number: 1.\nPayment date: 2027-01-16.")
+    exact = payment_receipt(client, case_id, original["id"], match)["document"]
+    assert payment_receipt(client, case_id, original["id"], match) == {"document": exact, "duplicate": True}
+    payment_receipt(client, case_id, original["id"], "Payment amount: INR 8500\nInstallment number: 2\nStatus: Paid")
+    payment_receipt(client, case_id, original["id"], "Payment amount: INR 9000\nInstallment number: 3\nStatus: Paid")
+
+    state = lifecycle(client, case_id)
+    rows = state["repayments"]["records"]
+    assert [(row["status"], row["expected_amount"], row["difference"]) for row in rows] == [
+        ("MATCHES", "8884.88", "0.00"), ("PARTIAL", "8884.88", "-384.88"), ("ADDITIONAL", "8884.88", "115.12"),
+    ]
+    assert state["comparisons"] == []
+    assert rows[0]["document_id"] == exact["id"]
+    assert rows[0]["evidence"]["text"] == "Payment amount: INR 8,884.88."
+    assert rows[0]["evidence"]["document_hash"] == exact["sha256"]
+    assert rows[0]["evidence"]["bbox"] == [4, 5, 8, 9]
+    assert rows[0]["agreement_evidence"]["document_id"] == original["id"]
+    assert rows[0]["agreement_evidence"]["document_version"] == 1
+    assert rows[0]["payment_date"] == "2027-01-16"
+    assert rows[0]["due_date"] == "2027-01-15"
+    assert rows[0]["provenance"]["due_date_evidence"]["text"] == "Installment 1 due date: 2027-01-15."
+    assert rows[0]["provenance"]["receipt_fields"]["installment_number"]["text"] == "Installment number: 1."
+    missing = state["repayments"]["missing_evidence"]
+    assert [row["installment_number"] for row in missing if row["related_document_id"] == original["id"]] == list(range(4, 13))
+    revised_first = next(row for row in missing if row["related_document_id"] == revised["id"])
+    assert (revised_first["status"], revised_first["expected_amount"], revised_first["due_date"]) == (
+        "MISSING_EVIDENCE", "17769.76", "2027-01-15",
+    )
+    assert "Payment status is unknown" in revised_first["reason"]
+
+    for issue in (rows[1], revised_first):
+        draft = client.post(f"{path}/clarifications", json={"issue_id": issue["issue_id"]})
+        assert draft.status_code == 200, draft.text
+        assert draft.json()["original_issue"]["status"] == issue["status"]
+    assert "installment 1" in draft.json()["events"][0]["text"]
+    before_save = lifecycle(client, case_id)
+    assert client.post(f"{path}/save").status_code == 200
+    monkeypatch.setattr(main, "store", SQLiteStore(main.store.path))
+    assert lifecycle(client, case_id) == before_save
+    assert client.get(f"{path}/supporting-documents/{exact['id']}/file").content == pdf(match)
+    assert client.delete(path).status_code == 200
+
+
+@pytest.mark.parametrize(("text", "status", "number"), [
+    ("Payment amount: INR 8884.88\nPayment date: 2027-01-15", "NEEDS_REVIEW", None),
+    ("Payment amount: INR 8884.88\nInstallment number: 1 or 2", "NEEDS_REVIEW", None),
+    ("Payment amount: INR 8884.88\nInstallment number: 1\nInstallment number: 2", "NEEDS_REVIEW", None),
+    ("Payment amount: INR 8884.88\nPayment amount: INR 400\nInstallment number: 1", "NEEDS_REVIEW", 1),
+    ("Payment amount: INR 8884.88\nInstallment number: 1\nPayment date: 2027-02-29", "NEEDS_REVIEW", 1),
+    ("Payment amount: INR 8884.88\nInstallment number: 1\nPayment status: Pending", "NEEDS_REVIEW", 1),
+    ("Payment amount: INR 8884.88\nInstallment number: 1\nPayment date: 2027-01-15\nPayment date: 2027-01-16", "NEEDS_REVIEW", 1),
+    ("Payment amount: INR 8884.88\nInstallment number: 13", "NEEDS_REVIEW", 13),
+])
+def test_payment_receipt_ambiguity_never_becomes_a_comparison(client, text, status, number):
+    case_id = create_case(client)
+    agreement = upload_agreement(client, case_id, _REPAYMENT_AGREEMENT)
+    payment_receipt(client, case_id, agreement["id"], f"{text}\nPayment status: Completed")
+    repayments = lifecycle(client, case_id)["repayments"]
+    row, = repayments["records"]
+    assert (row["status"], row["installment_number"], row["difference"]) == (status, number, None)
+    assert len(repayments["missing_evidence"]) == 12
+    client.delete(f"/api/cases/{case_id}")
+
+
+def test_receipt_without_completed_status_retains_quote_for_review(client):
+    case_id = create_case(client)
+    agreement = upload_agreement(client, case_id, _REPAYMENT_AGREEMENT)
+    payment_receipt(client, case_id, agreement["id"], "Payment amount: INR 8884.88\nInstallment number: 1")
+    row, = lifecycle(client, case_id)["repayments"]["records"]
+    assert row["status"] == "NEEDS_REVIEW"
+    assert row["amount"] is None
+    assert row["difference"] is None
+    assert row["evidence"]["text"] == "Payment amount: INR 8884.88"
+    client.delete(f"/api/cases/{case_id}")
+
+
+def test_receipt_conflicts_do_not_double_count_or_cross_case_boundaries(client):
+    case_id = create_case(client)
+    other_case = create_case(client)
+    original = upload_agreement(client, case_id, _REPAYMENT_AGREEMENT)
+    revised = upload_agreement(client, case_id, _REPAYMENT_AGREEMENT.replace("100000", "200000"), original["id"])
+    other = upload_agreement(client, other_case, "Loan principal: INR 100000.")
+    text = "Payment amount: INR 8884.88\nInstallment number: 1\nPayment status: Completed"
+    a = payment_receipt(client, case_id, original["id"], text)["document"]["id"]
+    b = payment_receipt(client, case_id, original["id"], text.replace("8884.88", "4000"))["document"]["id"]
+    c = payment_receipt(client, case_id, revised["id"], text)["document"]["id"]
+    assert supporting(client, case_id, other["id"], text, "payment_receipt", "records_event").status_code == 404
+    payment_receipt(client, other_case, other["id"], text)
+
+    repayments = lifecycle(client, case_id)["repayments"]
+    by_id = {row["document_id"]: row for row in repayments["records"]}
+    assert set(by_id) == {a, b, c}
+    assert all(row["status"] == "NEEDS_REVIEW" and row["difference"] is None for row in by_id.values())
+    assert set(by_id[a]["provenance"]["conflicting_document_ids"]) == {b, c}
+    assert by_id[b]["provenance"]["conflicting_document_ids"] == [a]
+    assert by_id[c]["provenance"]["conflicting_document_ids"] == [a]
+    assert len(repayments["missing_evidence"]) == 24
+    uncomparable, = lifecycle(client, other_case)["repayments"]["records"]
+    assert uncomparable["status"] == "UNCOMPARABLE"
+    assert uncomparable["provenance"]["conflicting_document_ids"] == []
+    assert uncomparable["amount"] == "8884.88"
+    client.delete(f"/api/cases/{case_id}")
+    client.delete(f"/api/cases/{other_case}")

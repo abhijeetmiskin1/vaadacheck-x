@@ -317,7 +317,7 @@ textarea { display: block; width: 100%; min-height: 88px; resize: vertical; line
 .cost-basis { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 4px 8px; border-radius: 6px; background: var(--soft); color: var(--green); font-size: 12px; font-weight: 690; }
 .cost-basis::before { content: ''; width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: currentColor; }
 .cost-basis[data-basis="CONDITIONAL"], .cost-basis[data-basis="INSUFFICIENT_EVIDENCE"], .cost-basis[data-basis="ESTIMATE"],
-.status[data-comparison="NEEDS_REVIEW"], .status[data-comparison="CONDITIONAL"] { color: var(--warning); background: var(--warning-bg); }
+.status:is([data-comparison="NEEDS_REVIEW"], [data-comparison="CONDITIONAL"], [data-comparison="PARTIAL"], [data-comparison="ADDITIONAL"], [data-comparison="UNCOMPARABLE"], [data-comparison="MISSING_EVIDENCE"]) { color: var(--warning); background: var(--warning-bg); }
 .status[data-comparison="DIFFERS"], .status[data-comparison="UNEXPLAINED_DIFFERENCE"] { color: var(--danger); background: var(--danger-bg); }
 .cost-basis[data-basis="USER_ASSUMPTION"] { color: var(--ink); background: var(--raised); border: 1px dashed var(--line); }
 .cost-metric > .helper { margin-top: 6px; }
@@ -342,6 +342,20 @@ textarea { display: block; width: 100%; min-height: 88px; resize: vertical; line
 .supporting-confirmation input { flex: 0 0 19px; width: 19px; height: 19px; accent-color: var(--green); }
 .scenario-result { margin-top: 13px; padding: 12px; border: 1px solid var(--sage); border-radius: 11px; }
 .scenario-result > .cost-ledger { margin-top: 7px; }
+.scenario-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+.scenario-fields small { margin: 0; font-weight: 450; }
+.scenario-actions, .schedule-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-block: 10px; }
+.schedule-summary { font-size: 13px; }
+.schedule-scroll { overflow: auto; max-height: 22rem; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.schedule-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.schedule-table :is(td, th) { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: end; white-space: nowrap; }
+.schedule-table :is(td, th):nth-child(-n+2) { text-align: start; }
+.schedule-table thead th { position: sticky; z-index: 1; top: 0; background: var(--soft); }
+.schedule-table tbody tr:last-child > * { border-bottom: 0; }
+.schedule-source { display: inline-block; margin-inline-start: 6px; color: var(--green); }
+.repayment-values { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 8px 0; }
+.repayment-values dt { color: var(--muted); font-size: 12px; }
+.repayment-values dd { margin: 0; font-weight: 680; font-variant-numeric: tabular-nums; }
 .record-success { color: var(--green); margin-top: 9px; }
 .record-error, .record-warning { padding: 8px 12px; background: var(--warning-bg); color: var(--warning); border-radius: 8px; margin-block: 8px; font-size: 14px; }
 .record-warning { padding-inline-start: 30px; }

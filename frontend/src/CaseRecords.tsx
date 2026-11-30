@@ -18,6 +18,8 @@ import {
   type CostMetric,
   type CostScenario,
   type LifecycleDocument,
+  type FeeCollection,
+  type RepaymentRecord,
   type RequestState,
   type ScenarioRequest,
   type SourceEvidence,
@@ -74,7 +76,7 @@ function CostMetricCard({ topic, metric, scenario = false }: { topic: typeof met
     <CostBasis value={metric.classification}/>
     {metric.emi != null && <p className="helper">Monthly instalment <b>{formatFinancialValue(metric.emi, 'INR')}</b></p>}
     {metric.interest != null && <p className="helper">Total interest <b>{formatFinancialValue(metric.interest, 'INR')}</b></p>}
-    <details className="record-disclosure">
+    <details className="record-disclosure" id={topic === 'repayment' ? `cost-calculation-repayment${scenario ? '-scenario' : ''}` : undefined}>
       <summary>Calculation details <ChevronDown size={15} aria-hidden="true"/></summary>
       {metric.method && <p>{readableLabel(metric.method)}</p>}
       {!!metric.missing.length && <><h4>Evidence needed</h4><ul>{metric.missing.map(item => <li key={item}>{readableLabel(item)}</li>)}</ul></>}
@@ -101,46 +103,123 @@ function ChargeList({ charges, agreementLink }: { charges: readonly Charge[]; ag
   </div>;
 }
 
-const collectionChoices = ['deducted_from_disbursement', 'paid_separately', 'financed_in_loan', 'not_upfront'] as const;
+const collectionChoices: FeeCollection[] = [
+  'deducted_from_disbursement', 'paid_separately', 'financed_in_loan', 'deducted_later', 'not_upfront',
+];
 
-function ScenarioForm({ state, disabled, run, agreementLink }: {
+function RepaymentSchedule({ metric, agreementLink, scenario = false }: { metric: CostMetric; agreementLink: SourceLink; scenario?: boolean }) {
+  const schedule = metric.schedule;
+  const title = scenario ? 'Scenario repayment schedule' : 'Repayment schedule';
+  return <details className="record-disclosure record-form" id={scenario ? 'scenario-repayment-schedule' : 'repayment-schedule'}>
+    <summary>{title} <ChevronDown size={16} aria-hidden="true"/></summary>
+    {schedule ? <>
+      <div className="schedule-summary">
+        <CostBasis value={schedule.classification}/>
+        <span>{schedule.installments.length} monthly instalments</span>
+        <span>Scheduled payments <strong>{formatFinancialValue(schedule.total_amount, 'INR')}</strong></span>
+        <span>Scheduled interest <strong>{formatFinancialValue(schedule.total_interest, 'INR')}</strong></span>
+      </div>
+      <p className="helper">{readableLabel(schedule.method)}. {readableLabel(schedule.rounding)}</p>
+      <div className="schedule-scroll" tabIndex={0} role="region" aria-label={title}>
+        <table className="schedule-table" aria-label={title}>
+          <thead><tr>
+            <th scope="col">Instalment</th><th scope="col">Due date</th><th scope="col">Payment</th>
+            <th scope="col">Principal</th><th scope="col">Interest</th><th scope="col">Principal remaining</th>
+          </tr></thead>
+          <tbody>{schedule.installments.map(row => {
+            const source = schedule.inputs?.[`installment_due_date_${row.number}`]?.evidence;
+            const href = source && agreementLink(source.document_id, source.page);
+            return <tr key={row.number}>
+              <th scope="row">{row.number}</th>
+              <td>{row.due_date ? <time dateTime={row.due_date}>{row.due_date}</time> : 'Unknown'}
+                {href && <a className="schedule-source" aria-label={`Open agreement evidence for instalment ${row.number} due date, page ${source.page}`} href={href} target="_blank" rel="noopener noreferrer">Page {source.page}</a>}</td>
+              <td>{formatFinancialValue(row.amount, 'INR')}</td>
+              <td>{formatFinancialValue(row.principal, 'INR')}</td>
+              <td>{formatFinancialValue(row.interest, 'INR')}</td>
+              <td>{formatFinancialValue(row.outstanding_principal, 'INR')}</td>
+            </tr>;
+          })}</tbody>
+        </table>
+      </div>
+    </> : <>
+      <CostBasis value="INSUFFICIENT_EVIDENCE"/>
+      <p className="helper">A repayment schedule is unavailable. Check the calculation details for the terms needed.</p>
+      {!!metric.missing.length && <ul>{metric.missing.map(item => <li key={item}>{readableLabel(item)}</li>)}</ul>}
+    </>}
+  </details>;
+}
+
+const scenarioAmounts = [
+  { field: 'principal', label: 'Loan amount (₹)', pattern: String.raw`[0-9]+(\.[0-9]{1,2})?`, detail: 'Includes fees financed in the loan.' },
+  { field: 'annual_rate', label: 'Annual interest rate (%)', pattern: String.raw`[0-9]+(\.[0-9]+)?` },
+  { field: 'tenure_months', label: 'Tenure (months)', pattern: '[0-9]+', inputMode: 'numeric', maxLength: 3 },
+  { field: 'processing_fee', label: 'Processing fee (₹)', pattern: String.raw`[0-9]+(\.[0-9]{1,2})?` },
+  { field: 'administration_fee', label: 'Administration fee (₹)', pattern: String.raw`[0-9]+(\.[0-9]{1,2})?` },
+  { field: 'insurance_cost', label: 'Insurance cost (₹)', pattern: String.raw`[0-9]+(\.[0-9]{1,2})?` },
+] as const;
+
+const scenarioCollections = [
+  { field: 'collection', label: 'How the processing fee is collected' },
+  { field: 'administration_collection', label: 'How the administration fee is collected' },
+  { field: 'insurance_collection', label: 'How the insurance cost is collected' },
+] as const;
+
+function ScenarioForm({ state, disabled, run, clear, agreementLink }: {
   state: RequestState<CostScenario>;
   disabled: boolean;
   run: (input: ScenarioRequest) => void;
+  clear: () => void;
   agreementLink: SourceLink;
 }) {
-  const [fee, setFee] = useState('');
-  const [collection, setCollection] = useState<ScenarioRequest['collection']>();
-  const [insurance, setInsurance] = useState<ScenarioRequest['insurance']>();
-  const [showResult, setShowResult] = useState(false);
+  const [changes, setChanges] = useState<ScenarioRequest>({});
+  const hasChanges = Object.values(changes).some(Boolean);
+  function update<K extends keyof ScenarioRequest>(key: K, value: ScenarioRequest[K]) {
+    setChanges(previous => ({ ...previous, [key]: value }));
+    if (state.data || state.pending || state.error) clear();
+  }
   function submit(event: FormEvent) {
     event.preventDefault();
-    const feeValue = fee.trim();
-    if (disabled || state.pending || (!feeValue && !collection && !insurance)) return;
-    setShowResult(true);
-    run({ processing_fee: feeValue || undefined, collection, insurance });
+    if (disabled || state.pending || !hasChanges) return;
+    run(changes);
   }
-  const result = showResult ? state.data : null;
+  function reset() {
+    setChanges({});
+    clear();
+  }
+  const result = state.data;
   return <details className="record-disclosure record-form" id="cost-scenario">
     <summary>Test a what-if scenario <ChevronDown size={16} aria-hidden="true"/></summary>
-    <p className="helper">Choose one or more assumptions to calculate a separate scenario.</p>
-    <form className="record-fields" onSubmit={submit} onChange={() => setShowResult(false)}>
-      <label>Processing fee (₹)<input inputMode="decimal" placeholder="Keep current evidence" value={fee} pattern="[0-9]+(\.[0-9]{1,2})?" onChange={event => setFee(event.target.value)}/></label>
-      <label>How the fee is collected<select value={collection ?? ''} onChange={event => setCollection((event.target.value || undefined) as ScenarioRequest['collection'])}>
-        <option value="">Keep current evidence</option>
-        {collectionChoices.map(value => <option key={value} value={value}>{readableLabel(value)}</option>)}
-      </select></label>
-      <label>Insurance<select value={insurance ?? ''} onChange={event => setInsurance((event.target.value || undefined) as ScenarioRequest['insurance'])}>
-        <option value="">Keep current evidence</option>
-        <option value="optional">Optional</option><option value="required">Required</option>
-      </select></label>
-      <button className="primary" type="submit" disabled={disabled || state.pending || (!fee.trim() && !collection && !insurance)}>Calculate scenario</button>
+    <p className="helper">Enter the terms you want to test. Blank fields use the agreement evidence.</p>
+    <form onSubmit={submit}>
+      <div className="record-fields scenario-fields">
+        {scenarioAmounts.map(({ field, label, pattern, ...options }) => <label key={field}>
+          {label}<input inputMode={'inputMode' in options ? options.inputMode : 'decimal'} placeholder="Keep current evidence"
+            value={changes[field] ?? ''} pattern={pattern} maxLength={'maxLength' in options ? options.maxLength : 22}
+            onChange={event => update(field, event.target.value.trim() || undefined)}/>
+          {'detail' in options && <small className="helper">{options.detail}</small>}
+        </label>)}
+        {scenarioCollections.map(({ field, label }) => <label key={field}>
+          {label}<select value={changes[field] ?? ''} onChange={event => update(field, (event.target.value || undefined) as FeeCollection | undefined)}>
+            <option value="">Keep current evidence</option>
+            {collectionChoices.map(value => <option key={value} value={value}>{readableLabel(value)}</option>)}
+          </select>
+        </label>)}
+        <label>Insurance<select value={changes.insurance ?? ''} onChange={event => update('insurance', (event.target.value || undefined) as ScenarioRequest['insurance'])}>
+          <option value="">Keep current evidence</option>
+          <option value="optional">Optional</option><option value="required">Required</option>
+        </select></label>
+      </div>
+      <div className="scenario-actions">
+        <button className="primary" type="submit" disabled={disabled || state.pending || !hasChanges}>Calculate scenario</button>
+        {hasChanges && <button className="quiet-button" type="button" disabled={disabled} onClick={reset}>Reset to agreement</button>}
+      </div>
     </form>
-    {showResult && <DetailStatus state={state}/>}
+    <DetailStatus state={state}/>
     {result && <div className="scenario-result" aria-label="Scenario results">
       <div className="finding-top"><h3>Scenario results</h3><CostBasis value={result.classification}/></div>
       {!!result.assumptions.length && <ul>{result.assumptions.map(item => <li key={item}>{readableLabel(item)}</li>)}</ul>}
       <div className="cost-ledger">{metricTopics.map(topic => <CostMetricCard key={topic} topic={topic} metric={result[topic]} scenario/>)}</div>
+      <RepaymentSchedule metric={result.repayment} agreementLink={agreementLink} scenario/>
       {!!result.charges.length && <details className="record-disclosure">
         <summary>Scenario fees and charges <ChevronDown size={15} aria-hidden="true"/></summary>
         <ChargeList charges={result.charges} agreementLink={agreementLink}/>
@@ -149,7 +228,7 @@ function ScenarioForm({ state, disabled, run, agreementLink }: {
   </details>;
 }
 
-export function CostPanel({ agreement, costs, scenario, disabled, agreementLink, reload, runScenario }: {
+export function CostPanel({ agreement, costs, scenario, disabled, agreementLink, reload, runScenario, clearScenario }: {
   agreement: ActiveAgreement | null;
   costs: RequestState<CaseCosts>;
   scenario: RequestState<CostScenario>;
@@ -157,6 +236,7 @@ export function CostPanel({ agreement, costs, scenario, disabled, agreementLink,
   agreementLink: SourceLink;
   reload: () => void;
   runScenario: (input: ScenarioRequest) => void;
+  clearScenario: () => void;
 }) {
   const data = costs.data;
   return <section className="panel case-record-panel" id="costs" aria-labelledby="costs-title">
@@ -168,6 +248,7 @@ export function CostPanel({ agreement, costs, scenario, disabled, agreementLink,
       <DetailStatus state={costs} onRetry={reload}/>
       {data && <>
         <div className="cost-ledger">{metricTopics.map(topic => <CostMetricCard key={topic} metric={data[topic]} topic={topic}/>)}</div>
+        <RepaymentSchedule metric={data.repayment} agreementLink={agreementLink}/>
         <details className="record-disclosure record-form" id="cost-charges">
           <summary>Fees and charges <ChevronDown size={16} aria-hidden="true"/></summary>
           <ChargeList charges={data.charges} agreementLink={agreementLink}/>
@@ -181,7 +262,7 @@ export function CostPanel({ agreement, costs, scenario, disabled, agreementLink,
           </article>)}</div>
         </details>}
       </>}
-      <ScenarioForm state={scenario} disabled={disabled} run={runScenario} agreementLink={agreementLink}/>
+      <ScenarioForm state={scenario} disabled={disabled} run={runScenario} clear={clearScenario} agreementLink={agreementLink}/>
     </>}
   </section>;
 }
@@ -220,7 +301,7 @@ function SupportingForm({ agreement, state, disabled, attach }: {
   }
   return <details className="record-disclosure record-form" id="add-supporting-document">
     <summary><span><Upload size={17} aria-hidden="true"/> Add a supporting document</span><ChevronDown size={16} aria-hidden="true"/></summary>
-    <p className="helper">Attach a disclosure, sanction letter, receipt, or written clarification to <strong>{agreement.name}</strong>.</p>
+    <p className="helper">Attach a disclosure, sanction letter, disbursement receipt, payment receipt, or written clarification to <strong>{agreement.name}</strong>.</p>
     <form onSubmit={submit} className="supporting-form">
       <div className="record-fields">
         <label>Source type<select required value={sourceType ?? ''} onChange={event => { edit(); setSourceType(event.target.value as SupportingInput['sourceType']); setRelationship(undefined); }}>
@@ -233,6 +314,7 @@ function SupportingForm({ agreement, state, disabled, attach }: {
         </select></label>
         <label>Supporting file<input type="file" required accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" onChange={event => { edit(); setFile(event.target.files?.[0]); }}/></label>
       </div>
+      {sourceType === 'payment_receipt' && <p className="helper">For comparison, the receipt needs the instalment number, payment amount and confirmation that the payment was completed.</p>}
       <label className="supporting-confirmation"><input type="checkbox" checked={confirmed} disabled={!file || !sourceType || !relationship} onChange={event => setConfirmed(event.target.checked)}/> I confirm the source type and its relationship to this agreement.</label>
       <button className="primary" type="submit" disabled={!canAdd}>Add supporting document</button>
     </form>
@@ -261,6 +343,68 @@ function DocumentRow({ document, href, priorAgreement }: {
 }
 
 const eventDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+const repaymentStatus = {
+  MATCHES: 'Matches scheduled amount', PARTIAL: 'Partial payment', ADDITIONAL: 'Additional payment',
+  NEEDS_REVIEW: 'Needs review', UNCOMPARABLE: 'Schedule unavailable', MISSING_EVIDENCE: 'Evidence needed',
+};
+
+function RepaymentEvidence({ repayments, documents, agreementId, agreementLink, supportingLink, clarificationButton }: {
+  repayments: NonNullable<CaseLifecycle['repayments']>;
+  documents: LifecycleDocument[];
+  agreementId: string;
+  agreementLink: SourceLink;
+  supportingLink: (documentId: string, page?: number) => string;
+  clarificationButton: (id: string) => ReactNode;
+}) {
+  function recordRow(record: RepaymentRecord, index: number) {
+    const receipt = documents.find(document => document.id === record.document_id);
+    const title = record.installment_number != null ? `Instalment ${record.installment_number}` : 'Payment receipt';
+    const conflicting = record.provenance?.conflicting_receipt_fields ?? {};
+    const receiptCitations = Object.entries(record.provenance?.receipt_fields ?? {}).flatMap(([field, citation]) =>
+      (conflicting[field] ?? [citation]).filter(item => Boolean(item?.text)).map(item => ({ field, citation: item })));
+    const receiptLabels: Record<string, string> = { amount: 'Open receipt amount', installment_number: 'Open receipt instalment', payment_date: 'Open receipt date', status: 'Open receipt status' };
+    const version = record.provenance?.agreement?.document_version;
+    const receiptLink: SourceLink = (id, page) => {
+      const documentId = id || record.document_id;
+      return documentId ? supportingLink(documentId, page) : undefined;
+    };
+    return <article className="record-row" key={`${record.document_id ?? record.related_document_id}-${record.installment_number ?? index}`} id={record.issue_id ? `repayment-issue-${record.issue_id}` : undefined} tabIndex={record.issue_id ? -1 : undefined}>
+      <div className="finding-top"><h3>{title}</h3><span className="status" data-comparison={record.status}>{repaymentStatus[record.status] || readableLabel(record.status)}</span></div>
+      <p className="helper">{record.reason}</p>
+      <dl className="repayment-values">
+        <div><dt>Expected payment</dt><dd>{formatFinancialValue(record.expected_amount, 'INR')}</dd></div>
+        <div><dt>Recorded payment</dt><dd>{formatFinancialValue(record.amount, 'INR')}</dd></div>
+        {record.difference != null && <div><dt>Recorded minus expected</dt><dd>{formatFinancialValue(record.difference, 'INR')}</dd></div>}
+      </dl>
+      <p className="record-meta">
+        {record.related_document_id !== agreementId && <span>{version ? `Linked to agreement version ${version}` : 'Linked to a previous agreement'}</span>}
+        {record.due_date && <span>Due <time dateTime={record.due_date}>{record.due_date}</time></span>}
+        {record.payment_date && <span>Paid <time dateTime={record.payment_date}>{record.payment_date}</time></span>}
+        {receipt && <a className="text-button" href={supportingLink(receipt.id)} target="_blank" rel="noopener noreferrer">Open {receipt.name}</a>}
+      </p>
+      {record.agreement_evidence && <EvidenceCitation evidence={record.agreement_evidence} link={agreementLink} fallbackId={record.related_document_id} label="Open agreement terms"/>}
+      {record.provenance?.due_date_evidence && <EvidenceCitation evidence={record.provenance.due_date_evidence} link={agreementLink} fallbackId={record.related_document_id} label="Open agreement due date"/>}
+      {receiptCitations.map(({ field, citation }, index) => <EvidenceCitation key={`${field}-${index}`} evidence={citation} link={receiptLink} label={receiptLabels[field] || 'Open receipt evidence'}/>)}
+      {!receiptCitations.length && record.evidence && <EvidenceCitation evidence={record.evidence} link={receiptLink} label="Open receipt evidence"/>}
+      {record.issue_id && clarificationButton(record.issue_id)}
+    </article>;
+  }
+  return <details className="record-disclosure record-form" id="repayment-evidence">
+    <summary>Repayment evidence <ChevronDown size={16} aria-hidden="true"/></summary>
+    {repayments.records.length ? <div className="record-rows">{repayments.records.map(recordRow)}</div>
+      : <p className="helper">No payment receipts have been attached. Add a payment receipt to record what was paid.</p>}
+    {!!repayments.missing_evidence.length && <details className="record-disclosure" id="missing-repayment-evidence">
+      <summary>Instalments with no comparable receipt ({repayments.missing_evidence.length}) <ChevronDown size={15} aria-hidden="true"/></summary>
+      <p className="helper">These entries flag gaps in the case evidence. Payment status is unknown.</p>
+      <div className="record-rows">{repayments.missing_evidence.map(recordRow)}</div>
+    </details>}
+    <a className="text-button" href="#add-supporting-document" onClick={() => {
+      const form = document.getElementById('add-supporting-document');
+      if (form instanceof HTMLDetailsElement) form.open = true;
+    }}>Add a payment receipt</a>
+  </details>;
+}
 
 export function LifecyclePanel({
   agreement, lifecycle, supporting, clarification, disabled, agreementLink, supportingLink, reload, attach,
@@ -348,6 +492,8 @@ export function LifecyclePanel({
         {item.issue_id && clarificationButton(item.issue_id)}
       </article>)}</div>
     </details>}
+    {agreement && data?.repayments && <RepaymentEvidence repayments={data.repayments} documents={data.documents} agreementId={agreement.id} agreementLink={agreementLink}
+      supportingLink={supportingLink} clarificationButton={clarificationButton}/>}
     <ClarificationRecords records={records} state={clarification} documents={data?.documents ?? []}
       disabled={!canChange} change={changeClarification} exportUrl={clarificationExport} supportingLink={supportingLink}/>
     {agreement && <SupportingForm agreement={agreement} state={supporting} disabled={disabled} attach={attach}/>}

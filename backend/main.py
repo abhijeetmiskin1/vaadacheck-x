@@ -1398,12 +1398,33 @@ def get_document_file(document_id: str, case_id: str) -> Response:
                              "Cache-Control": "no-store"})
 
 
+ScenarioCollection = Literal["deducted_from_disbursement", "paid_separately", "financed_in_loan", "not_upfront", "deducted_later"]
+
+
 class ScenarioInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     processing_fee: str | None = Field(default=None, max_length=22)
-    collection: Literal["deducted_from_disbursement", "paid_separately", "financed_in_loan", "not_upfront"] | None = None
+    collection: ScenarioCollection | None = None
     insurance: Literal["optional", "required"] | None = None
+    principal: str | None = Field(default=None, max_length=22)
+    annual_rate: str | None = Field(default=None, max_length=22)
+    tenure_months: str | None = Field(default=None, max_length=3)
+    administration_fee: str | None = Field(default=None, max_length=22)
+    insurance_cost: str | None = Field(default=None, max_length=22)
+    administration_collection: ScenarioCollection | None = None
+    insurance_collection: ScenarioCollection | None = None
+    frequency: Literal["monthly"] | None = None
+
+
+def _costs_for_document(document: dict | None, scenario: dict[str, str] | None = None) -> dict[str, Any]:
+    terms = calculation_terms(document, _document_terms(document)) if document else []
+    try:
+        costs = analyze_costs(terms, scenario)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {**costs, "agreement": ({"id": document["id"], "name": document["name"],
+        "version": document["version"], "sha256": document["sha256"]} if document else None)}
 
 
 def _case_costs(case_id: str, scenario: dict[str, str] | None = None) -> dict[str, Any]:
@@ -1411,12 +1432,7 @@ def _case_costs(case_id: str, scenario: dict[str, str] | None = None) -> dict[st
     if not case:
         raise HTTPException(404, "Case not found.")
     document = _find_document(case_id, case.active_document_id) if case.active_document_id else None
-    try:
-        costs = analyze_costs(calculation_terms(document, _document_terms(document)) if document else [], scenario)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    return {**costs, "agreement": ({"id": document["id"], "name": document["name"],
-        "version": document["version"], "sha256": document["sha256"]} if document else None)}
+    return _costs_for_document(document, scenario)
 
 
 @app.get("/api/cases/{case_id}/costs")
@@ -1428,7 +1444,7 @@ def get_costs(case_id: str) -> dict[str, Any]:
 def calculate_scenario(case_id: str, payload: ScenarioInput) -> dict[str, Any]:
     changes = payload.model_dump(exclude_none=True)
     if not changes:
-        raise HTTPException(422, "Enter a hypothetical fee, fee collection method or insurance condition.")
+        raise HTTPException(422, "Enter at least one hypothetical financial change.")
     return _case_costs(case_id, changes)
 
 
@@ -1440,7 +1456,8 @@ lifecycle_snapshot = install_lifecycle(app, sys.modules[__name__])
 def export_case_evidence(case_id: str, include: list[Section] | None = Query(default=None)) -> Response:
     sections = include or DEFAULT_SECTIONS
     snapshot = get_case(case_id)
-    lifecycle = lifecycle_snapshot(case_id) if {"documents", "findings", "clarifications"}.intersection(sections) else {}
+    needs_lifecycle = {"documents", "findings", "clarifications", "repayments", "timeline"}
+    lifecycle = lifecycle_snapshot(case_id) if needs_lifecycle.intersection(sections) else {}
     costs = get_costs(case_id) if "costs" in sections else {}
     payload, digest = build_evidence_package(sections, snapshot, lifecycle, costs, APP_VERSION)
     return Response(content=payload, media_type="application/json", headers={

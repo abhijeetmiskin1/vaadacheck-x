@@ -137,3 +137,24 @@ test('lifecycle and what-if requests only open review or confirmation controls',
   assert.equal(guideVoice('Pause before you show the timeline', compared).intent, 'pause');
   assert.equal(guideVoice('I confirm', { ...intake, pendingConfirmation: true }).action.type, 'request_confirmation');
 });
+
+test('repayment requests in the conversation choose read-only actions or open the scenario form', () => {
+  const requests = [
+    ['How much money should I receive?', { type: 'review_costs', topic: 'net_disbursement' }],
+    ['How much will I repay?', { type: 'review_costs', topic: 'repayment' }],
+    ['What happens if the interest rate changes?', { type: 'open_cost_scenario' }],
+    ['What if I repay over two years?', { type: 'open_cost_scenario' }],
+    ['What if the EMI was lower?', { type: 'open_cost_scenario' }],
+    ["Why was this month's payment different?", { type: 'review_repayment_evidence', topic: 'difference' }],
+    ['Show my payment history', { type: 'review_repayment_evidence', topic: 'history' }],
+    ['Which promise is still unresolved?', { type: 'review_unresolved_promises' }],
+    ['What evidence do you need?', { type: 'review_repayment_evidence', topic: 'needed' }],
+    ['Show me the calculation.', { type: 'review_cost_calculation' }],
+    ['Prepare my clarification.', { type: 'review_repayment_evidence', topic: 'clarification' }],
+    ['Upload a payment receipt', { type: 'offer_supporting_document' }],
+    ['Pause before you show my payment history', { type: 'pause_guidance' }],
+  ];
+  for (const [phrase, action] of requests) {
+    assert.deepEqual(guideVoice(phrase, compared).action, action, phrase);
+  }
+});

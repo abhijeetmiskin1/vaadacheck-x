@@ -240,3 +240,164 @@ def test_invalid_scenario_is_rejected_without_affecting_the_baseline(scenario):
     with pytest.raises(ValueError):
         analyze_costs(supported_terms(), scenario)
     assert analyze_costs(supported_terms())["net_disbursement"]["value"] == "97000"
+
+
+def test_paid_schedule_matches_independent_paise_reference_and_settles_the_final_residual():
+    repayment = analyze_costs(supported_terms())["repayment"]
+    schedule = repayment["schedule"]
+    assert schedule["classification"] == "ESTIMATE"
+    assert schedule["method"] == "fixed_rate_monthly_reducing_balance"
+    assert "last installment" in schedule["rounding"]
+    assert schedule["inputs"]["repayment_structure"]["evidence"]["page"] == 2
+    # Independent integer-paise recurrence at exactly 1% per month, using a regular payment of 888488 paise.
+    rows = schedule["installments"]
+    assert len(rows) == 12
+    assert [(row["amount"], row["principal"], row["interest"], row["outstanding_principal"]) for row in rows] == [
+        ("8884.88", "7884.88", "1000.00", "92115.12"),
+        ("8884.88", "7963.73", "921.15", "84151.39"),
+        ("8884.88", "8043.37", "841.51", "76108.02"),
+        ("8884.88", "8123.80", "761.08", "67984.22"),
+        ("8884.88", "8205.04", "679.84", "59779.18"),
+        ("8884.88", "8287.09", "597.79", "51492.09"),
+        ("8884.88", "8369.96", "514.92", "43122.13"),
+        ("8884.88", "8453.66", "431.22", "34668.47"),
+        ("8884.88", "8538.20", "346.68", "26130.27"),
+        ("8884.88", "8623.58", "261.30", "17506.69"),
+        ("8884.88", "8709.81", "175.07", "8796.88"),
+        ("8884.85", "8796.88", "87.97", "0.00"),
+    ]
+    assert [row["number"] for row in rows] == list(range(1, 13))
+    assert all(row["due_date"] is None for row in rows)
+    assert schedule["total_amount"] == "106618.53"
+    assert schedule["total_interest"] == "6618.53"
+    assert repayment["value"] == "106618.55"
+
+
+def test_zero_rate_schedule_still_adjusts_the_last_payment_and_displays_unsigned_zero():
+    result = analyze_costs(supported_terms(), {"annual_rate": "0", "tenure_months": "3"})["scenario"]
+    summary = result["repayment"]
+    rows = summary["schedule"]["installments"]
+    assert summary["value"] == summary["schedule"]["total_amount"] == "100000.00"
+    assert summary["interest"] == summary["schedule"]["total_interest"] == "0.00"
+    assert [row["amount"] for row in rows] == ["33333.33", "33333.33", "33333.34"]
+    assert rows[-1]["outstanding_principal"] == "0.00"
+    assert result["net_disbursement"]["value"] == "97000"
+    assert result["apr"]["value"] is None
+
+
+def test_repayment_dates_require_reliable_evidence_and_remain_out_of_scenarios():
+    explicit_date = term("installment_due_date_1", "2027-01-12", "date", clause="Installment 1 due date: 2027-01-12.")
+    data = [*supported_terms(), explicit_date,
+            term("installment_due_date_2", "2027-02-12", "date", confidence=0.6),
+            term("installment_due_date_3", "2027-02-30", "date"),
+            term("installment_due_date_4", "2027-04-12", "date"),
+            term("installment_due_date_4", "2027-04-15", "date"),
+            term("installment_due_date_13", "2028-01-12", "date")]
+    result = analyze_costs(data, {"frequency": "monthly"})
+    baseline = result["repayment"]["schedule"]
+    assert [row["due_date"] for row in baseline["installments"]] == ["2027-01-12", *([None] * 11)]
+    assert baseline["inputs"][explicit_date.key]["evidence"]["text"] == explicit_date.evidence.text
+    assert all(key not in baseline["inputs"] for key in ("installment_due_date_2", "installment_due_date_13"))
+    hypothetical = result["scenario"]["repayment"]["schedule"]
+    assert explicit_date.key not in hypothetical["inputs"]
+    assert all(row["due_date"] is None for row in hypothetical["installments"])
+
+
+def test_what_if_recalculates_principal_rate_and_duration_without_carrying_net_or_apr():
+    data = [*supported_terms(), term("emi", "8884.88"), term("apr", "18.5", "percent")]
+    request = {"principal": "50000", "annual_rate": "6", "tenure_months": "6", "frequency": "monthly"}
+    overview = analyze_costs(data, request)
+    scenario = overview.pop("scenario")
+    assert overview == analyze_costs(data)
+    assert scenario["changes"] == request
+    assert scenario["net_disbursement"]["value"] is None
+    assert scenario["apr"]["value"] is None
+    repayment = scenario["repayment"]
+    assert repayment["classification"] == "USER_ASSUMPTION"
+    assert repayment["emi"] == "8479.77"
+    schedule = repayment["schedule"]
+    assert schedule["classification"] == "USER_ASSUMPTION"
+    assert schedule["inputs"]["calculation_principal"] == "50000"
+    assert "emi" not in schedule["inputs"]
+    assert schedule["total_amount"] == "50878.65"
+    assert schedule["total_interest"] == "878.65"
+    assert len(schedule["installments"]) == 6
+    assert schedule["installments"][-1] == {
+        "number": 6, "amount": "8479.80", "principal": "8437.61", "interest": "42.19",
+        "outstanding_principal": "0.00", "due_date": None,
+    }
+
+
+def test_assumed_collections_resolve_combined_net_only_with_known_deduction_effects():
+    data = [*supported_terms(),
+            term("processing_fee", "2000", collection_method="deducted_from_disbursement"),
+            term("administration_fee", "1000", collection_method="deducted_from_disbursement"),
+            term("insurance", "required", "condition"),
+            term("insurance_premium", "1000", collection_method="paid_separately")]
+    request = {"processing_fee": "1200", "administration_fee": "500", "administration_collection": "paid_separately",
+               "insurance_cost": "700", "insurance_collection": "deducted_from_disbursement"}
+    result = analyze_costs(data, request)["scenario"]
+    assert result["net_disbursement"]["value"] == "98100"
+    assert result["repayment"]["schedule"]["total_amount"] == "106618.53"
+    assert [(charge["category"], charge["value"], charge["collection"]) for charge in result["charges"]] == [
+        ("processing_fee", "1200", "deducted_from_disbursement"),
+        ("administration_fee", "500", "paid_separately"),
+        ("insurance_premium", "700", "deducted_from_disbursement"),
+    ]
+    assert all(charge["evidence"] is None for charge in result["charges"])
+
+
+def test_known_financed_fee_deltas_adjust_principal_unless_total_principal_is_entered():
+    data = [*supported_terms("0"), term("administration_fee", "500", collection_method="paid_separately"),
+            term("insurance_premium", "200", collection_method="financed_in_loan")]
+    request = {"administration_fee": "1700", "administration_collection": "financed_in_loan",
+               "insurance_cost": "300", "insurance_collection": "paid_separately", "tenure_months": "2"}
+    scenario = analyze_costs(data, request)["scenario"]
+    assert scenario["net_disbursement"]["value"] is None
+    assert scenario["repayment"]["schedule"]["inputs"]["calculation_principal"] == "101500"
+    assert scenario["repayment"]["emi"] == "50750.00"
+    absolute = analyze_costs(data, request | {"principal": "90000"})["scenario"]
+    assert absolute["repayment"]["schedule"]["inputs"]["calculation_principal"] == "90000"
+    assert absolute["repayment"]["emi"] == "45000.00"
+
+
+def test_what_if_requires_financing_evidence_and_an_explicit_repayment_convention():
+    data = supported_terms()
+    result = analyze_costs(data, {"insurance_cost": "200"})["scenario"]
+    assert result["repayment"]["schedule"] is None
+    assert any("insurance premium is financed" in prompt for prompt in result["repayment"]["missing"])
+    assert result["net_disbursement"]["value"] is None
+    no_convention = [item for item in data if item.key != "repayment_structure"]
+    result = analyze_costs(no_convention, {"principal": "50000", "annual_rate": "6",
+                                          "tenure_months": "6", "frequency": "monthly"})["scenario"]
+    assert result["repayment"]["schedule"] is None
+    assert any("reducing-balance" in prompt for prompt in result["repayment"]["missing"])
+    conflicting = analyze_costs([*data, term("emi", "8884.88"), term("emi", "9000")])
+    assert conflicting["repayment"]["schedule"] is None
+    assert any("Reconcile the written installment" in prompt for prompt in conflicting["repayment"]["missing"])
+
+
+@pytest.mark.parametrize("request_body", [
+    {"principal": "0"}, {"principal": "0.001"}, {"annual_rate": "100.0001"}, {"annual_rate": "NaN"},
+    {"tenure_months": "0"}, {"tenure_months": "601"}, {"tenure_months": "3.5"}, {"frequency": "weekly"},
+    {"administration_fee": "-1"}, {"insurance_cost": "1.001"}, {"insurance_collection": "weekly"},
+])
+def test_malformed_or_unsupported_new_scenario_fields_are_rejected(request_body):
+    with pytest.raises(ValueError):
+        analyze_costs(supported_terms(), request_body)
+
+
+@pytest.mark.parametrize(("principal", "rate", "months", "estimated_total"), [
+    ("100000", "100", "600", "5000000.00"),  # Regular payment would be entirely interest.
+    ("0.01", "0", "12", "0.01"),  # Regular payment would be zero paise.
+    ("0.11", "0", "12", "0.11"),  # Regular payment would pay off the loan in month 11.
+])
+def test_schedule_abstains_when_paid_amounts_cannot_amortize_over_the_term(principal, rate, months, estimated_total):
+    data = [item for item in supported_terms(rate) if item.key not in {"repayment_principal", "repayment_duration"}]
+    data += [term("repayment_principal", principal), term("repayment_duration", months, "month")]
+    result = analyze_costs(data, {"frequency": "monthly"})
+    for repayment in (result["repayment"], result["scenario"]["repayment"]):
+        assert repayment["schedule"] is None
+        assert repayment["value"] == estimated_total
+        assert "unrounded" in repayment["assumptions"][0]
+        assert any("Paise-rounded installments cannot amortize" in reason for reason in repayment["missing"])

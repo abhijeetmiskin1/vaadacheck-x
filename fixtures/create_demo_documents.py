@@ -190,8 +190,42 @@ LIFECYCLE_DOCUMENTS = {
     ],
 }
 
+REPAYMENT_DOCUMENTS = {
+    "fictional-repayment-agreement.pdf": [
+        "FICTIONAL DEMONSTRATION DOCUMENT",
+        "SAMPLE LOAN AGREEMENT | Repayment addendum",
+        "Loan principal: INR 100000.",
+        "Processing fee: INR 0.",
+        "Administration fee: INR 500, paid separately upfront.",
+        "Credit life insurance is mandatory.",
+        "Net disbursement: INR 100000.",
+        "Principal used to calculate installments: INR 100000.",
+        "Nominal annual interest rate: 12%.",
+        "Repayment duration: 12 months.",
+        "Repayment schedule: fixed-rate, equal monthly reducing balance; starts month 1; no grace or balloon.",
+        "Installment 1 due date: 2027-01-15.",
+        "Installment 2 due date: 2027-02-15.",
+    ],
+    "fictional-repayment-match.pdf": [
+        "FICTIONAL DEMONSTRATION DOCUMENT",
+        "SAMPLE PAYMENT RECEIPT",
+        "Payment status: completed.",
+        "Payment amount: INR 8884.88.",
+        "Installment number: 1.",
+        "Payment date: 2027-01-15.",
+    ],
+    "fictional-repayment-partial.pdf": [
+        "FICTIONAL DEMONSTRATION DOCUMENT",
+        "SAMPLE PAYMENT RECEIPT",
+        "Payment status: completed.",
+        "Payment amount: INR 8500.",
+        "Installment number: 2.",
+        "Payment date: 2027-02-15.",
+    ],
+}
+
 
 if __name__ == "__main__":
-    for filename, lines in (VERSIONS | LIFECYCLE_DOCUMENTS).items():
+    for filename, lines in (VERSIONS | LIFECYCLE_DOCUMENTS | REPAYMENT_DOCUMENTS).items():
         (ROOT / filename).write_bytes(make_pdf(lines))
     (ROOT / "fictional-camera-agreement-v1.pdf").write_bytes(make_multi_page_pdf(CAMERA_PAGES))

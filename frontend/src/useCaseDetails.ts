@@ -75,6 +75,12 @@ export function useCaseDetails(currentCase: RefObject<string>, caseEpoch: RefObj
   const loadCosts = useCallback((id: string) => request(id, 'costs', setCosts, 'Cost evidence could not be loaded.'), [request]);
   const loadLifecycle = useCallback((id: string) => request(id, 'lifecycle', setLifecycle, 'Documents and timeline could not be loaded.'), [request]);
 
+  function clearScenario() {
+    controllers.current.get('scenarios')?.abort();
+    controllers.current.delete('scenarios');
+    setScenario(emptyRequest);
+  }
+
   function runScenario(id: string, changes: ScenarioRequest) {
     setScenario(emptyRequest);
     return request(id, 'scenarios', setScenario, 'The scenario could not be calculated.', {
@@ -117,6 +123,6 @@ export function useCaseDetails(currentCase: RefObject<string>, caseEpoch: RefObj
 
   return {
     costs, lifecycle, scenario, supporting, clarification, resetVersion, resetDetails,
-    loadCosts, loadLifecycle, runScenario, attachSupporting, changeClarification,
+    loadCosts, loadLifecycle, runScenario, clearScenario, attachSupporting, changeClarification,
   };
 }

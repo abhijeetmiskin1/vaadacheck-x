@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "agreement": "fictional-repayment-agreement.pdf",
+  "repayment_principal": "100000",
+  "nominal_annual_rate_percent": "12",
+  "tenure_months": 12,
+  "monthly_emi_estimate_inr": "8884.88",
+  "unrounded_installment_series_total_inr": "106618.55",
+  "explicit_due_dates": {"1": "2027-01-15", "2": "2027-02-15"},
+  "principal_total_inr": "100000.00",
+  "closing_principal_inr": "0.00",
+  "receipt_cases": [
+    {"file": "fictional-repayment-match.pdf", "installment": 1, "observed_inr": "8884.88", "status": "MATCHES", "difference_inr": "0.00"},
+    {"file": "fictional-repayment-partial.pdf", "installment": 2, "observed_inr": "8500.00", "status": "PARTIAL", "difference_inr": "-384.88"}
+  ],
+  "hypothetical": {"tenure_months": "24", "monthly_emi_estimate_inr": "4707.35", "dates_inherited": false}
+}

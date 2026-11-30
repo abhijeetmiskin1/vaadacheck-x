@@ -1,5 +1,6 @@
 """Read explicitly labeled calculation inputs from agreement pages."""
 from collections import defaultdict
+from datetime import date
 from decimal import Decimal
 import re
 
@@ -21,6 +22,7 @@ _SEPARATE_CHARGE = re.compile(
     r"(?:processing|administration|documentation|service|platform) fee: INR "
     + _AMOUNT + r", paid separately upfront\.?", re.IGNORECASE,
 )
+_DUE_DATE = re.compile(r"Installment ([1-9][0-9]{0,2}) due date: ([0-9]{4}-[0-9]{2}-[0-9]{2})\.?", re.IGNORECASE)
 
 
 def explicitly_paid_separately(clause: str) -> bool:
@@ -50,6 +52,14 @@ def calculation_terms(document: dict, extracted: list[DocumentTerm]) -> list[Doc
             duration = re.fullmatch(r"Repayment duration: ([0-9]{1,3}) months\.?", clause, re.IGNORECASE)
             if duration:
                 fields.append(("repayment_duration", Decimal(duration[1]), "month"))
+            due = _DUE_DATE.fullmatch(clause)
+            if due:
+                try:
+                    due_date = date.fromisoformat(due[2]).isoformat()
+                except ValueError:
+                    pass
+                else:
+                    fields.append((f"installment_due_date_{due[1]}", due_date, "date"))
             for key, value, unit in fields:
                 structural[key].append(DocumentTerm(key=key, value=value, unit=unit,
                     confidence=page.get("quality", 0), evidence=ClauseEvidence(document_id=document["id"],

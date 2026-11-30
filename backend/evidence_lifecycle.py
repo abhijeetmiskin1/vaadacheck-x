@@ -5,9 +5,10 @@ import hashlib
 import json
 import re
 import sqlite3
+from collections import defaultdict
 from collections.abc import Callable
 from contextlib import closing, contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from enum import Enum
 from functools import wraps
@@ -21,13 +22,14 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from persistence import SQLiteStore
-from revision import DocumentTerm
+from revision import ClauseEvidence, DocumentTerm
 
 
 class SourceType(str, Enum):
     FINANCIAL_DISCLOSURE = "financial_disclosure"
     SANCTION_LETTER = "sanction_letter"
     DISBURSEMENT_RECEIPT = "disbursement_receipt"
+    PAYMENT_RECEIPT = "payment_receipt"
     WRITTEN_CLARIFICATION = "written_clarification"
 
 
@@ -41,12 +43,14 @@ _RELATIONSHIPS = {
     SourceType.FINANCIAL_DISCLOSURE: Relationship.SUPPLEMENTS,
     SourceType.SANCTION_LETTER: Relationship.SUPPLEMENTS,
     SourceType.DISBURSEMENT_RECEIPT: Relationship.RECORDS_EVENT,
+    SourceType.PAYMENT_RECEIPT: Relationship.RECORDS_EVENT,
     SourceType.WRITTEN_CLARIFICATION: Relationship.CLARIFIES,
 }
 _SOURCE_LABELS = {
     SourceType.FINANCIAL_DISCLOSURE: "Financial disclosure added",
     SourceType.SANCTION_LETTER: "Sanction letter added",
     SourceType.DISBURSEMENT_RECEIPT: "Disbursement receipt added",
+    SourceType.PAYMENT_RECEIPT: "Payment receipt added",
     SourceType.WRITTEN_CLARIFICATION: "Written clarification added",
 }
 _DISBURSEMENT_KEYS = {"disbursed_amount", "net_disbursement"}
@@ -59,6 +63,20 @@ _UNPOSTED_STATUS = re.compile(
     r"^\s*(?:(?:transaction|payment|disbursement)\s+)?(?:status|state)\s*[:=-]?\s*"
     r"(?:pending|failed|reversed|cancel[le]+d|declined|awaiting|not (?:posted|credited|completed))\b"
     r"|^\s*स्थिति\s*[:=-]?\s*(?:रद्द|लंबित|विफल)", re.I,
+)
+_PAYMENT_FIELDS = {"payment amount": "amount", "installment number": "installment_number",
+                   "payment date": "payment_date"}
+_PAYMENT_FIELD = re.compile(r"^(payment amount|installment number|payment date)\b\s*(.*)$", re.I)
+_PAYMENT_STATUS = re.compile(r"^(?:(?:payment|transaction)\s+)?(?:status|state)\b\s*[:=-]?\s*(.*)$", re.I)
+_NONFINAL_PAYMENT = re.compile(
+    r"^(?:(?:expected|scheduled|proposed|estimated|planned|pending|draft)\s+payment\b|"
+    r"(?:payment|transaction)\s+(?:(?:is|was)\s+)?"
+    r"(?:pending|failed|reversed|cancel[le]+d|declined|awaiting|not|due|scheduled|expected)\b)", re.I,
+)
+_COMPLETED_PAYMENT_STATUSES = {"complete", "completed", "paid", "posted", "success", "successful"}
+_INR_PAYMENT = re.compile(
+    r"INR\s+([0-9]{1,15}|[0-9]{1,3}(?:,[0-9]{3}){1,4}|[0-9]{1,2}(?:,[0-9]{2}){1,5},[0-9]{3})(\.[0-9]{1,2})?",
+    re.I,
 )
 _STATE_KEY = "lifecycle_documents"
 _CLARIFICATIONS_KEY = "lifecycle_clarifications"
@@ -432,6 +450,193 @@ def _issue_id(document_id: str, category: str) -> str:
     return str(uuid5(NAMESPACE_URL, f"vaadacheck:lifecycle:{document_id}:{category}"))
 
 
+def _payment_value(field: str, raw: str) -> Decimal | int | str | None:
+    if not raw.startswith(":"):
+        return None
+    value = raw[1:].strip().removesuffix(".")
+    if field == "amount":
+        match = _INR_PAYMENT.fullmatch(value)
+        if match:
+            amount = Decimal(match[1].replace(",", "") + (match[2] or ""))
+            if amount > 0:
+                return amount
+    if field == "installment_number" and re.fullmatch(r"[1-9][0-9]{0,3}", value):
+        return int(value)
+    if field == "payment_date" and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        try:
+            return date.fromisoformat(value).isoformat()
+        except ValueError:
+            return None
+    return None
+
+
+def _payment_record(runtime, record: SupportingDocument) -> tuple[dict, set[int]]:
+    document = {"id": record.id, "sha256": record.sha256, "pages": record.pages}
+    candidates = defaultdict(list)
+    uncertain_page = False
+    for page in record.pages:
+        quality = page.get("quality", 1.0)
+        method = page.get("method", "pdf_text")
+        reliable = quality >= 0.75 and method != "unreadable"
+        uncertain_page |= not reliable
+        for raw in page["text"].splitlines():
+            line = raw.strip()
+            field = _PAYMENT_FIELD.fullmatch(line)
+            status = _PAYMENT_STATUS.fullmatch(line)
+            if field:
+                key = _PAYMENT_FIELDS[field[1].lower()]
+                value = _payment_value(key, field[2])
+            elif status or _NONFINAL_PAYMENT.search(line) or _UNPOSTED_STATUS.search(line):
+                key = "status"
+                value = status[1].strip().removesuffix(".").lower() if status else None
+            else:
+                continue
+            quote = ClauseEvidence(document_id=record.id, document_hash=record.sha256,
+                                   page=page["page"], text=line, method=method)
+            term = DocumentTerm(key=key, value=None, confidence=quality, evidence=quote)
+            candidates[key].append((value if reliable else None, runtime._term_evidence(document, term)))
+
+    values = {key: {value for value, _ in entries} for key, entries in candidates.items()}
+    fields = {key: next(iter(options)) for key, options in values.items() if len(options) == 1}
+    citations = {key: entries[0][1] for key, entries in candidates.items()}
+    alternate_citations = {key: [evidence for _, evidence in entries]
+                           for key, entries in candidates.items() if len(values[key]) > 1}
+    statuses = values.get("status")
+    incomplete = not statuses or not statuses.issubset(_COMPLETED_PAYMENT_STATUSES)
+    number = fields.get("installment_number")
+    amount = fields.get("amount")
+    payment_date = fields.get("payment_date")
+    reason = None
+    if not statuses:
+        reason = "The receipt needs an explicit completed payment status."
+    elif incomplete:
+        reason = "The receipt has unclear or non-final payment status."
+    elif uncertain_page:
+        reason = "At least one receipt page needs a clearer copy before the payment can be compared."
+    elif number is None:
+        reason = "The receipt needs a single explicit installment number. A payment date alone cannot establish the installment."
+    elif amount is None:
+        reason = "The receipt needs a single explicit completed payment amount in INR."
+    elif "payment_date" in candidates and payment_date is None:
+        reason = "The receipt gives an unclear or conflicting payment date."
+
+    possible_numbers = {value for value in values.get("installment_number", ()) if isinstance(value, int)}
+    if incomplete or not any(isinstance(value, Decimal) for value in values.get("amount", ())):
+        possible_numbers = set()
+    return {
+        "document_id": record.id, "related_document_id": record.related_document_id,
+        "installment_number": number, "amount": format(amount, ".2f") if amount and not incomplete else None,
+        "payment_date": payment_date, "reason": reason,
+        "evidence": citations.get("amount") or citations.get("installment_number")
+        or citations.get("payment_date") or citations.get("status"),
+        "provenance": {"receipt_fields": citations, "conflicting_receipt_fields": alternate_citations},
+    }, possible_numbers
+
+
+def _schedule_citation(runtime, agreement: dict, inputs: dict, *keys: str) -> dict | None:
+    term = next((inputs[key] for key in keys if key in inputs and inputs[key].get("evidence")), None)
+    return runtime._term_evidence(agreement, DocumentTerm.model_validate(term)) if term else None
+
+
+def _payment_comparison(row: dict, installment: dict | None, has_schedule: bool, conflicts: set[str]) -> dict:
+    expected = installment["amount"] if installment else None
+    difference = None
+    status = "NEEDS_REVIEW"
+    reason = row["reason"]
+    if conflicts:
+        reason = ("Multiple receipt records could refer to this payment. Confirm the agreement and installment "
+                  "that each receipt applies to.")
+    elif reason is None:
+        if not has_schedule:
+            status = "UNCOMPARABLE"
+            reason = "The linked agreement lacks a validated installment schedule for comparison."
+        elif expected is None:
+            reason = "The cited installment number falls outside the linked agreement's validated schedule."
+        else:
+            difference = Decimal(row["amount"]) - Decimal(expected)
+            if difference == 0:
+                status = "MATCHES"
+                reason = "The receipt amount matches the estimated installment amount."
+            else:
+                status = "PARTIAL" if difference < 0 else "ADDITIONAL"
+                relation = "below" if difference < 0 else "above"
+                reason = (f"The receipt amount is {relation} the estimated installment amount. "
+                          "The reason for the difference is unverified.")
+    return {
+        "status": status, "reason": reason, "expected_amount": expected,
+        "difference": format(difference, ".2f") if difference is not None else None,
+        "due_date": installment["due_date"] if installment else None,
+        "issue_id": _issue_id(row["document_id"], "repayment_receipt") if status != "MATCHES" else None,
+    }
+
+
+def _repayment_snapshot(runtime, case, documents: list[SupportingDocument]) -> dict:
+    receipts = [record for record in documents if record.source_type == SourceType.PAYMENT_RECEIPT]
+    agreement_ids = dict.fromkeys([case.active_document_id] + [record.related_document_id for record in receipts])
+    schedules, installments, provenance = {}, {}, {}
+    agreement_evidence, due_date_evidence = {}, {}
+    for document_id in filter(None, agreement_ids):
+        agreement = runtime._find_document(case.case_id, document_id)
+        if agreement is None or agreement.get("source_document_type", "loan_agreement") != "loan_agreement":
+            continue
+        schedule = runtime._costs_for_document(agreement)["repayment"]["schedule"]
+        provenance[document_id] = {
+            "agreement": {"document_id": document_id, "document_hash": agreement["sha256"],
+                          "document_version": agreement["version"]},
+            "schedule_classification": schedule["classification"] if schedule else None,
+            "schedule_method": schedule["method"] if schedule else None,
+        }
+        if schedule:
+            inputs = schedule["inputs"]
+            schedules[document_id] = provenance[document_id] | {"inputs": inputs}
+            installments[document_id] = {row["number"]: row for row in schedule["installments"]}
+            agreement_evidence[document_id] = _schedule_citation(runtime, agreement, inputs, "emi", "repayment_structure")
+            for row in schedule["installments"]:
+                if row["due_date"]:
+                    number = row["number"]
+                    due_date_evidence[document_id, number] = _schedule_citation(
+                        runtime, agreement, inputs, f"installment_due_date_{number}",
+                    )
+
+    indexed = []
+    by_installment = defaultdict(set)
+    by_hash = defaultdict(set)
+    for receipt in receipts:
+        row, numbers = _payment_record(runtime, receipt)
+        indexed.append((receipt, row, numbers))
+        by_hash[receipt.sha256].add(receipt.id)
+        for number in numbers:
+            by_installment[receipt.related_document_id, number].add(receipt.id)
+
+    records, covered = [], set()
+    for receipt, row, numbers in indexed:
+        agreement_id, number = receipt.related_document_id, row["installment_number"]
+        conflicts = by_hash[receipt.sha256] - {receipt.id}
+        for possible_number in numbers:
+            conflicts |= by_installment[agreement_id, possible_number] - {receipt.id}
+        installment = installments.get(agreement_id, {}).get(number)
+        comparison = _payment_comparison(row, installment, agreement_id in schedules, conflicts)
+        row.update(comparison, agreement_evidence=agreement_evidence.get(agreement_id))
+        row["provenance"].update(provenance.get(agreement_id, {}),
+                                 due_date_evidence=due_date_evidence.get((agreement_id, number)),
+                                 conflicting_document_ids=sorted(conflicts))
+        records.append(row)
+        if row["difference"] is not None:
+            covered.add((agreement_id, number))
+
+    missing = [
+        {"document_id": None, "related_document_id": agreement_id, "installment_number": number,
+         "status": "MISSING_EVIDENCE", "expected_amount": installment["amount"], "due_date": installment["due_date"],
+         "reason": "No unambiguous payment receipt is linked to this expected installment. Payment status is unknown.",
+         "agreement_evidence": agreement_evidence[agreement_id],
+         "provenance": provenance[agreement_id] | {"due_date_evidence": due_date_evidence.get((agreement_id, number))},
+         "issue_id": _issue_id(agreement_id, f"payment_receipt_missing:{number}")}
+        for agreement_id, rows in installments.items() for number, installment in rows.items()
+        if (agreement_id, number) not in covered
+    ]
+    return {"records": records, "missing_evidence": missing, "schedules": schedules}
+
+
 def _comparison_snapshot(runtime, case_id: str, documents: list[SupportingDocument]) -> tuple[list[dict], list[dict]]:
     comparisons, warnings = [], []
     agreements: dict = {}
@@ -444,6 +649,8 @@ def _comparison_snapshot(runtime, case_id: str, documents: list[SupportingDocume
         })
 
     for record in documents:
+        if record.source_type == SourceType.PAYMENT_RECEIPT:
+            continue
         if record.related_document_id not in agreements:
             agreement = runtime._find_document(case_id, record.related_document_id)
             if agreement:
@@ -471,6 +678,7 @@ def _get_lifecycle(runtime, case_id: str) -> dict:
         "documents": [document.public() for document in documents], "comparisons": comparisons,
         "timeline": _timeline(runtime, case, documents),
         "warnings": [warning["explanation"] for warning in warnings], "warning_issues": warnings,
+        "repayments": _repayment_snapshot(runtime, case, documents),
         "clarifications": [_public_clarification(request, events)
                            for request, events in _list_clarifications(runtime, case_id)],
     }
@@ -537,10 +745,16 @@ def _require_clarification(runtime, case_id: str, clarification_id: str, *, db=N
 
 
 def _find_issue(runtime, case_id: str, issue_id: str) -> dict:
-    comparisons, warnings = _comparison_snapshot(runtime, case_id, _documents(runtime, case_id))
+    documents = _documents(runtime, case_id)
+    comparisons, warnings = _comparison_snapshot(runtime, case_id, documents)
     issue = next((item for item in comparisons + warnings if item["issue_id"] == issue_id), None)
     if issue is not None and issue["category"] != "unavailable_agreement":
         return issue | {"source": "supporting_document"}
+    repayments = _repayment_snapshot(runtime, _require_case(runtime, case_id), documents)
+    issue = next((item for item in repayments["records"] + repayments["missing_evidence"]
+                  if item["issue_id"] == issue_id), None)
+    if issue is not None:
+        return issue | {"source": "supporting_document", "category": "repayment_receipt", "explanation": issue["reason"]}
     case = runtime.get_case(case_id)
     finding = next((item for item in case["findings"] if item["finding_id"] == issue_id
                     and item["status"] != "MATCHED"), None)
@@ -552,6 +766,19 @@ def _find_issue(runtime, case_id: str, issue_id: str) -> dict:
 
 def _generated_question(issue: dict) -> str:
     category = issue.get("comparison_category", issue["category"] or "loan terms").replace("_", " ")
+    if issue["category"] == "repayment_receipt":
+        number = issue["installment_number"]
+        if issue["status"] == "MISSING_EVIDENCE":
+            return (f"Could you provide a completed payment receipt or confirm the payment status in writing "
+                    f"for installment {number} of this agreement?")
+        if issue["status"] in {"PARTIAL", "ADDITIONAL"}:
+            return (f"The estimate from the linked agreement gives {issue['expected_amount']} INR for installment {number} and "
+                    f"the receipt gives {issue['amount']} INR. Could you explain the difference in writing "
+                    "and provide an itemized breakdown of how the payment was applied?")
+        if issue["status"] == "UNCOMPARABLE":
+            return "Could you share the installment schedule for this agreement and confirm how the payment was applied?"
+        return ("Could you confirm which installment this payment applies to and provide a clear receipt "
+                "showing the completed amount and payment date?")
     if issue["category"] in {"unreadable_financial_terms", "unreadable_pages"}:
         return ("Could you provide a clear, complete copy of the supporting document and point to the pages "
                 "that explain the financial terms for this loan?")
@@ -639,8 +866,11 @@ def _export_clarification(request: ClarificationRequest, events: list[Clarificat
     lines = ["VaadaCheck X clarification", "",
              f"Issue: {issue.get('category') or 'Loan terms'} ({issue['status']})",
              issue.get("explanation") or "", f"Reference: {request.issue_id}", ""]
-    for label, field in (("Agreement", "agreement_evidence"), ("Source", "evidence")):
-        evidence = issue.get(field)
+    sources = [("Agreement", issue.get("agreement_evidence")), ("Source", issue.get("evidence"))]
+    receipt_fields = issue.get("provenance", {}).get("receipt_fields", {})
+    sources.extend((field.replace("_", " ").capitalize(), citation)
+                   for field, citation in receipt_fields.items() if citation != issue.get("evidence"))
+    for label, evidence in sources:
         if evidence:
             lines.extend((f"{label} — page {evidence['page']}, document {evidence['document_id']}",
                           evidence["text"], ""))

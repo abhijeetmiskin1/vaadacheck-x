@@ -9,6 +9,8 @@ const sections = {
   revisions: 'Agreement changes',
   clarifications: 'Clarification records',
   costs: 'Costs and consequences',
+  repayments: 'Repayment evidence',
+  timeline: 'Case timeline',
   quotes: 'Quoted source text',
 };
 type Section = keyof typeof sections;
