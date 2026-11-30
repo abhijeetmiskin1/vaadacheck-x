@@ -59,9 +59,6 @@ await context.addInitScript(recordings => {
       const source = audio.createBufferSource();
       source.buffer = padded;
       source.connect(output);
-      const muted = audio.createGain();
-      muted.gain.value = 0;
-      source.connect(muted).connect(audio.destination);
       take.fixtureEndedAt = performance.now() + decoded.duration * 1000;
       source.start();
     };

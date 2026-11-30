@@ -56,6 +56,8 @@ WebM/Opus. It kept both clauses across the 1.6-second pause, proposed ₹1,00,00
 and ₹500, and waited for explicit confirmation. An unsupported recording and its
 review left the confirmed case unchanged. A 0.525-second test clip routed to
 Stop without altering the case. The recording track ended on all three turns.
+The full browser fixture passed once. An injected-stream repeat remained in
+Listening until the test timed out, so live automatic stop still needs a check.
 
 Native English playback and replay emitted start and end events in Chromium
 and Playwright WebKit. Controlled tests in both covered stop, failure, missing
