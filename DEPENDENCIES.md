@@ -15,7 +15,7 @@ Direct pins come from [`backend/requirements.txt`](backend/requirements.txt). Di
 | python-multipart | direct form uploads | 0.0.34 | Apache-2.0 | [python-multipart](https://github.com/Kludex/python-multipart) |
 | pydantic | direct validation | 2.10.4 | MIT | [Pydantic](https://github.com/pydantic/pydantic) |
 | faster-whisper | direct speech recognition | 1.1.0 | MIT | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) |
-| av | direct media decoding | 18.1.1 | BSD-3-Clause | [PyAV](https://github.com/PyAV-Org/PyAV) |
+| av | application and faster-whisper audio decoding | 18.1.1 | PyAV source metadata: BSD-3-Clause; bundled FFmpeg/codec binary distribution terms unresolved. A narrower PCM/NumPy path is only a hypothesis and has not been verified. | [PyAV](https://github.com/PyAV-Org/PyAV) |
 | requests | direct HTTP client | 2.34.2 | Apache-2.0 | [Requests](https://github.com/psf/requests) |
 | pytesseract | direct OCR wrapper | 0.3.13 | Apache-2.0 | [pytesseract](https://github.com/madmaze/pytesseract) |
 | Pillow | direct image handling | 13.0.0 | MIT-CMU | [Pillow](https://github.com/python-pillow/Pillow) |
