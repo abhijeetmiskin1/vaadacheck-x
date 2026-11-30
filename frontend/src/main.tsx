@@ -1,4 +1,5 @@
-import { createVoiceRecorder, MicrophoneDiagnostics } from './MicrophoneDiagnostics';
+import { MicrophoneDiagnostics } from './MicrophoneDiagnostics';
+import { createVoiceRecorder, prepareAudioUpload } from './audioCapture';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowDown, ArrowUpRight, AudioLines, Calculator, Camera, Check, ChevronDown, ChevronRight, CircleAlert, Clipboard, Download, FileText, History, Info, Mic, Send, ShieldCheck, Square, Trash2, Upload, Volume2 } from 'lucide-react';
@@ -22,9 +23,9 @@ type RevisionChange={key:string;category:string;explanation:string;previous_conf
 type CapabilityValue=boolean|{available:boolean;detail?:string;languages?:string[]};
 type CapabilityReport={app_version?:string;verification_engine_version?:string;source_commit?:string;build_id?:string;pdf_engine?:{name:string;version:string};storage?:{ready:boolean;mode?:string};capabilities?:Record<string,CapabilityValue>};
 const API='';
-const labels:Record<string,string>={principal:'Loan amount',processing_fee:'Processing fee',administration_fee:'Administration fee',insurance:'Insurance',interest_rate:'Interest rate',reported_promise:'Reported promise'};
+const labels:Record<string,string>={principal:'Loan amount',processing_fee:'Processing fee',transaction_fee:'Transaction fee',administration_fee:'Administration fee',insurance:'Insurance',interest_rate:'Interest rate',reported_promise:'Reported promise'};
 const amountFormat=new Intl.NumberFormat('en-IN');
-const chargeFindingCategories=new Set(['processing_fee','documentation_fee','administration_fee','platform_fee','service_charge',
+const chargeFindingCategories=new Set(['processing_fee','documentation_fee','administration_fee','platform_fee','service_charge','transaction_fee',
   'insurance_premium','late_payment_charge','foreclosure_charge','prepayment_charge','penalty','tax','security_deposit']);
 const deductionCheckStatuses=new Set(['CONTRADICTED','AMBIGUOUS','CONDITIONAL','ADDITIONAL_TERM']);
 const unresolvedPromiseStatuses=new Set(['CONTRADICTED','AMBIGUOUS','CONDITIONAL','NOT_FOUND']);
@@ -225,11 +226,11 @@ function App(){
           setBusy('');setError('No speech was detected. Tap the microphone and try again, or type your words.');
           return;
         }
-        const blob=new Blob(chunks,{type:activeRecorder.mimeType||chunks[0]?.type});
-        if(!blob.size){recordingSession.current.finish(attempt);setBusy('');setError('No audio was captured. Check the microphone and try again.');return;}
+        const prepared=await prepareAudioUpload(chunks,activeRecorder.mimeType,'promise-audio');
+        if(!prepared.ok){recordingSession.current.finish(attempt);setBusy('');setError(prepared.error);return;}
         setBusy('Transcribing audio');
         try{
-          const form=new FormData();form.append('file',blob,'promise-audio');form.append('language',recognitionLanguage);
+          const form=new FormData();form.append('file',prepared.blob,prepared.filename);form.append('language',recognitionLanguage);
           const response=await fetch(`${API}/api/voice/transcribe`,{method:'POST',body:form,signal});
           const data=await response.json();
           if(!response.ok)throw new Error(data.detail||'Speech transcription failed.');
@@ -464,17 +465,41 @@ function App(){
       if(parsed?.some(c=>c.category!=='reported_promise')){
         correctionCategory.current=undefined;
         const combined=mergeClaims(claims,parsed);
+        const parsedCharges=parsed.filter(c=>chargeFindingCategories.has(c.category));
+        const hasUnclearFeeMention=/\b(?:fee|fees|charge|charges|cost|process(?:ing)?|transaction)\b|शुल्क|फीस/i.test(text)&&parsedCharges.length===0;
         const next=[['processing_fee','the processing fee'],['insurance','insurance'],['interest_rate','the interest rate']].find(([key])=>!combined.some(c=>c.category===key));
         const coreTermsCollected=['principal','processing_fee','insurance'].every(category=>combined.some(claim=>claim.category===category));
-        if(action.finishAfter||target||!next||coreTermsCollected)response=reviewPrompt(combined);
+        const heard=parsed.filter(c=>c.category!=='reported_promise').map(c=>`${labels[c.category]||c.category.replace(/_/g,' ')}${c.value===null?' needs review':`: ${c.value}${c.unit==='INR'?' rupees':c.unit==='percent'?' percent':''}`}`).join('; ');
+        if(hasUnclearFeeMention){
+          promptCategory.current='processing_fee';
+          response=speechLanguage==='hi'
+            ?`मैंने ${parsed.filter(c=>c.category!=='reported_promise').map(c=>`${termLabel(c.category,'hi')} ${displayVoiceValue(c.value,c.category,c.unit,'hi')}`).join('। ')} नोट किया। आपने किसी शुल्क का भी ज़िक्र किया—क्या वह प्रोसेसिंग शुल्क था या कोई अलग ट्रांजैक्शन शुल्क?`
+            :`I noted ${heard}. You also mentioned a fee that wasn’t clear—did you mean the processing fee or a separate transaction fee?`;
+        }else if(action.finishAfter||target||!next||coreTermsCollected)response=reviewPrompt(combined);
         else {
           promptCategory.current=next[0];
-          const heard=parsed.filter(c=>c.category!=='reported_promise').map(c=>`${labels[c.category]||c.category.replace(/_/g,' ')}${c.value===null?' needs review':`: ${c.value}${c.unit==='INR'?' rupees':c.unit==='percent'?' percent':''}`}`).join('; ');
           response=speechLanguage==='hi'?`मैंने समझा: ${parsed.filter(c=>c.category!=='reported_promise').map(c=>`${termLabel(c.category,'hi')} ${displayVoiceValue(c.value,c.category,c.unit,'hi')}`).join('। ')}। क्या एजेंट ने ${termLabel(next[0],'hi')} के बारे में कुछ कहा? सब बताने के बाद कहें, ‘बस इतना ही’।`:`I noted ${heard}. Did the agent say anything about ${next[1]}? You can say “that’s all” to review.`;
         }
-      }else response=/\d|\b(?:lakh|lac|crore|thousand|hazaar|hazar|rupees?|rupaye?|inr|rs|percent)\b|₹|लाख|करोड़|हजार|हज़ार|रुपये/i.test(text)
-        ?(speechLanguage==='hi'?'मैंने एक राशि सुनी, लेकिन यह साफ़ नहीं है कि वह किस शर्त की है। क्या वह लोन की राशि, प्रोसेसिंग शुल्क, किस्त या कोई और शुल्क है?':'I heard a financial amount, but it’s not clear which term it belongs to. Was that the loan amount, processing fee, EMI, or another charge?')
-        :'I could not identify a financial value. Tell me the full term and value the lender or agent reported.';
+      }else{
+        const hasAmount=/\d|\b(?:lakh|lac|crore|thousand|hazaar|hazar|rupees?|rupaye?|inr|rs|percent)\b|₹|लाख|करोड़|हजार|हज़ार|रुपये/i.test(text);
+        const hasFeeCue=/\b(?:fee|fees|charge|charges|cost|process(?:ing)?|transaction)\b|शुल्क|फीस/i.test(text);
+        const missingPrincipal=!claims.some(c=>c.category==='principal');
+        if(hasAmount&&hasFeeCue&&missingPrincipal){
+          response=speechLanguage==='hi'
+            ?'मैंने एक राशि और शुल्क का ज़िक्र सुना, लेकिन शर्तें साफ़ नहीं हुईं। क्या आप लोन की राशि और उस शुल्क का नाम (जैसे प्रोसेसिंग शुल्क या ट्रांजैक्शन शुल्क) बता सकते हैं?'
+            :'I heard an amount and a fee reference, but it wasn’t clear which terms they belong to. Could you confirm the loan amount and which fee you meant (for example, processing fee or transaction fee)?';
+        }else if(hasAmount&&missingPrincipal){
+          response=speechLanguage==='hi'
+            ?'मैंने एक राशि सुनी—क्या वह लोन की राशि है जिसका एजेंट ने वादा किया था?'
+            :'I heard an amount—was that the loan amount your agent promised?';
+        }else if(hasAmount){
+          response=speechLanguage==='hi'
+            ?'मैंने एक राशि सुनी, लेकिन यह साफ़ नहीं है कि वह किस शर्त की है। कृपया शर्त का नाम बताएं।'
+            :'I heard an amount, but it’s not clear which loan term it belongs to. Could you name the term?';
+        }else{
+          response='I could not identify a financial value. Tell me the term and value the lender or agent reported.';
+        }
+      }
     }
     else if(action.type==='review_promises'){
       const included=claims.filter(c=>c.selected!==false&&c.category!=='reported_promise');

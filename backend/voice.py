@@ -52,8 +52,11 @@ PROVISION_MODEL = "Rebuild the API image with internet access to provision the p
 MAX_AUDIO_SECONDS = 60
 MAX_AUDIO_UPLOAD = 15 * 1024 * 1024
 SUPPORTED_AUDIO_MEDIA_TYPES = {
-    "audio/webm": "webm", "audio/ogg": "ogg", "audio/wav": "wav", "audio/x-wav": "wav",
-    "audio/mp4": "mov", "audio/mpeg": "mp3", "audio/aac": "aac",
+    "audio/webm": "webm", "video/webm": "webm",
+    "audio/ogg": "ogg",
+    "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav", "audio/vnd.wave": "wav",
+    "audio/mp4": "mov", "video/mp4": "mov", "audio/x-m4a": "mov", "audio/m4a": "mov",
+    "audio/mpeg": "mp3", "audio/aac": "aac",
 }
 WHISPER_SAMPLE_RATE = 16_000
 SUPPORTED_SPEECH_LANGUAGES = ("hi", "en")
@@ -302,8 +305,10 @@ def recording_format(audio: bytes) -> str | None:
         return "ogg"
     if audio[:4] in (b"RIFF", b"RF64") and audio[8:12] == b"WAVE":
         return "wav"
-    if audio[4:8] in (b"ftyp", b"styp"):
-        return "mov"
+    if len(audio) >= 8 and audio[4:8] in (b"ftyp", b"styp", b"moov", b"mdat", b"free", b"wide"):
+        box_size = int.from_bytes(audio[:4], "big")
+        if box_size >= 8 or box_size == 1:
+            return "mov"
     if audio.startswith(b"ID3"):
         return "mp3"
     if len(audio) >= 2 and audio[0] == 0xff:

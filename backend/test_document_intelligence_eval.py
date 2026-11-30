@@ -40,6 +40,7 @@ _CATEGORY_MAP = {
     Concept.ADMINISTRATION_FEE: "administration_fee",
     Concept.PLATFORM_FEE: "platform_fee",
     Concept.SERVICE_CHARGE: "service_charge",
+    Concept.TRANSACTION_FEE: "transaction_fee",
     Concept.INSURANCE_PREMIUM: "insurance_premium",
     Concept.INSURANCE_OBLIGATION: "insurance",
     Concept.INTEREST_RATE: "interest_rate",

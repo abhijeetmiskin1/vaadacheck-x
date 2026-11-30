@@ -97,6 +97,7 @@ export type FindingsBreakdown = {
 const LABELS_EN: Record<string, string> = {
   principal: 'loan amount',
   processing_fee: 'processing fee',
+  transaction_fee: 'transaction fee',
   administration_fee: 'administration fee',
   documentation_fee: 'documentation fee',
   insurance: 'insurance',
@@ -107,6 +108,7 @@ const LABELS_EN: Record<string, string> = {
 const LABELS_HI: Record<string, string> = {
   principal: 'लोन की राशि',
   processing_fee: 'प्रोसेसिंग शुल्क',
+  transaction_fee: 'ट्रांजैक्शन शुल्क',
   administration_fee: 'प्रशासन शुल्क',
   documentation_fee: 'दस्तावेज़ शुल्क',
   insurance: 'बीमा',

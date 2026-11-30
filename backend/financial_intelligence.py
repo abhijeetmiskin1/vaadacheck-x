@@ -23,6 +23,7 @@ class Concept(str, Enum):
     ADMINISTRATION_FEE = "administration_fee"
     PLATFORM_FEE = "platform_fee"
     SERVICE_CHARGE = "service_charge"
+    TRANSACTION_FEE = "transaction_fee"
     INSURANCE_PREMIUM = "insurance_premium"
     INSURANCE_OBLIGATION = "insurance_obligation"
     INTEREST_RATE = "interest_rate"
@@ -42,7 +43,7 @@ class Concept(str, Enum):
 
 CHARGE_CONCEPTS = frozenset({
     Concept.PROCESSING_FEE, Concept.DOCUMENTATION_FEE, Concept.ADMINISTRATION_FEE,
-    Concept.PLATFORM_FEE, Concept.SERVICE_CHARGE, Concept.INSURANCE_PREMIUM,
+    Concept.PLATFORM_FEE, Concept.SERVICE_CHARGE, Concept.TRANSACTION_FEE, Concept.INSURANCE_PREMIUM,
     Concept.LATE_PAYMENT_CHARGE, Concept.FORECLOSURE_CHARGE, Concept.PREPAYMENT_CHARGE,
     Concept.PENALTY, Concept.TAX, Concept.SECURITY_DEPOSIT,
 })
@@ -397,6 +398,7 @@ _ONTOLOGY: dict[Concept, tuple[str, ...]] = {
     Concept.ADMINISTRATION_FEE: ("administration fee", "administration charge", "administrative fee", "administrative charge", "admin fee", "admin charge", "प्रशासनिक शुल्क"),
     Concept.PLATFORM_FEE: ("platform fee", "platform charge", "प्लेटफॉर्म फीस"),
     Concept.SERVICE_CHARGE: ("service charge", "service fee", "सेवा शुल्क"),
+    Concept.TRANSACTION_FEE: ("transaction fee", "transaction fees", "transaction charge", "transaction charges", "लेनदेन शुल्क", "ट्रांजैक्शन फीस", "ट्रांजैक्शन शुल्क"),
     Concept.INSURANCE_PREMIUM: ("insurance premium", "premium amount", "बीमा प्रीमियम", "bima premium"),
     Concept.INSURANCE_OBLIGATION: ("credit life insurance", "loan insurance", "insurance", "बीमा", "bima"),
     Concept.APR: ("annual percentage rate", "apr", "एपीआर"),

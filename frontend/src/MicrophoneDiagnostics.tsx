@@ -1,18 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { createVoiceRecorder, prepareAudioUpload } from './audioCapture';
+
+export { createVoiceRecorder };
 
 const MAX_SECONDS = 8;
-const FORMATS = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
-
-export function createVoiceRecorder(stream: MediaStream): MediaRecorder {
-  for (const mimeType of FORMATS) {
-    if (!MediaRecorder.isTypeSupported(mimeType)) continue;
-    try { return new MediaRecorder(stream, { mimeType }); }
-    catch (error) {
-      if (!(error instanceof DOMException) || error.name !== 'NotSupportedError') throw error;
-    }
-  }
-  return new MediaRecorder(stream);
-}
 
 type Summary = {
   microphone: string;
@@ -148,8 +139,10 @@ export function MicrophoneDiagnostics({ disabled, active, onActiveChange, recogn
     setError('');
     setAsrResult(null);
     try {
+      const prepared = await prepareAudioUpload([clip], clip.type, 'diagnostic-clip');
+      if (!prepared.ok) throw new Error(prepared.error);
       const form = new FormData();
-      form.append('file', clip, 'diagnostic-clip');
+      form.append('file', prepared.blob, prepared.filename);
       form.append('language', recognitionLanguage);
       const response = await fetch('/api/voice/transcribe', { method: 'POST', body: form });
       const data = await response.json();
@@ -201,14 +194,15 @@ export function MicrophoneDiagnostics({ disabled, active, onActiveChange, recogn
       recorder.onerror = () => {
         if (complete(current)) setError('Recording interrupted. Check the selected microphone and try again.');
       };
-      recorder.onstop = () => {
+      recorder.onstop = async () => {
         const durationSeconds = Math.max(0, (performance.now() - startedAt) / 1000);
         if (!complete(current)) return;
-        const clip = new Blob(chunks, { type: recorder.mimeType || chunks[0]?.type });
-        if (!clip.size) {
-          setError('No audio was captured. Check the browser’s microphone permissions and input device.');
+        const prepared = await prepareAudioUpload(chunks, recorder.mimeType, 'diagnostic-clip');
+        if (!prepared.ok) {
+          setError(prepared.error);
           return;
         }
+        const clip = prepared.blob;
         clipBlob.current = clip;
         const address = URL.createObjectURL(clip);
         objectUrl.current = address;
