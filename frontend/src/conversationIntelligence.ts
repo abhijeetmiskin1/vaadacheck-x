@@ -45,6 +45,8 @@ const ALLOWED_ADAPTER_ACTIONS = new Set<VoiceAction['type']>([
   'no_action',
   'ask_clarification',
   'repeat_last_response',
+  'review_promises',
+  'compare_promises',
   'explain_current_case',
   'navigate_selected_finding',
   'navigate_term',

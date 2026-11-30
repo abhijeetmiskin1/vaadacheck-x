@@ -92,3 +92,91 @@ test('Section 5 structured semantic proposal validator enforces verbatim groundi
     uncertainty: false,
   }, 'My agent promised two lakh rupees'));
 });
+
+test('contextual intent routing distinguishes verbal promises, written terms, and comparisons even with an uploaded document', () => {
+  const uploadedOnly = { ...empty, document: { id: 'd2', name: 'fresh-agreement.pdf', pages: [{ page: 1, text: 'Loan INR 250000' }] } };
+  const docWithPendingPromises = {
+    ...uploadedOnly,
+    claims: [
+      { id: 'c1', category: 'principal', value: '250000', unit: 'INR', confirmed: false },
+      { id: 'c2', category: 'processing_fee', value: '0', unit: 'INR', confirmed: false },
+      { id: 'c3', category: 'insurance', value: 'optional', unit: 'policy', confirmed: false },
+    ],
+    promisesConfirmed: false,
+  };
+  const docWithConfirmedPromises = {
+    ...docWithPendingPromises,
+    claims: docWithPendingPromises.claims.map(c => ({ ...c, confirmed: true })),
+    promisesConfirmed: true,
+  };
+
+  // Promise-summary / recall queries MUST NOT be overridden by the presence of an uploaded document
+  for (const phrase of [
+    'Tell me what my agent promised.',
+    'What did my lender promise me?',
+    'List the promises I reported.',
+    'Remind me what I told you about the loan.',
+    'Are my reported promises confirmed?',
+    'एजेंट ने क्या वादा किया था?',
+    'मैंने जो वादे बताए हैं वो दिखाओ',
+  ]) {
+    const pendingRes = guideVoice(phrase, docWithPendingPromises);
+    assert.equal(pendingRes.intent, 'promise_summary', `Pending: "${phrase}" got ${pendingRes.intent}`);
+    assert.equal(pendingRes.action.type, 'review_promises', phrase);
+    assert.match(pendingRes.response, /2,50,000|zero rupees|optional/i, phrase);
+    assert.match(pendingRes.response, /pending your confirmation/i, phrase);
+    assert.doesNotMatch(pendingRes.response, /Your agreement is already here/i, phrase);
+
+    const confirmedRes = guideVoice(phrase, docWithConfirmedPromises);
+    assert.equal(confirmedRes.intent, 'promise_summary', `Confirmed: "${phrase}" got ${confirmedRes.intent}`);
+    assert.match(confirmedRes.response, /confirmed/i, phrase);
+    assert.doesNotMatch(confirmedRes.response, /pending your confirmation/i, phrase);
+  }
+
+  // Term-specific promise recall
+  const specificPromise = guideVoice('What did my agent say about insurance?', docWithConfirmedPromises);
+  assert.equal(specificPromise.intent, 'promise_summary');
+  assert.deepEqual(specificPromise.action, { type: 'review_promises', category: 'insurance' });
+  assert.match(specificPromise.response, /insurance is optional \(confirmed\)/i);
+
+  // Written-term questions route to document evidence / explain
+  for (const phrase of [
+    'What does the written agreement say about insurance?',
+    'What is written in the document for processing fee?',
+    'Check the written terms in the PDF.',
+    'दस्तावेज़ में क्या लिखा है?',
+  ]) {
+    const res = guideVoice(phrase, compared);
+    assert.equal(res.intent, 'explain', `Written: "${phrase}" got ${res.intent}`);
+    assert.equal(res.action.type, 'explain_current_case', phrase);
+  }
+
+  // Comparison / contradiction questions route to compare
+  for (const phrase of [
+    'Compare my promises with the agreement.',
+    'Do my reported promises match the written document?',
+    'Where does the agreement contradict what my agent said?',
+    'Are there any differences between the promises and the contract?',
+    'वादे और समझौते में क्या अंतर है?',
+  ]) {
+    const res = guideVoice(phrase, docWithConfirmedPromises);
+    assert.equal(res.intent, 'compare', `Compare: "${phrase}" got ${res.intent}`);
+    assert.equal(res.action.type, 'compare_promises', phrase);
+  }
+
+  // Genuinely ambiguous utterance with both document and promises asks a targeted clarification
+  const ambiguous = guideVoice('Hmm check that one', docWithPendingPromises);
+  assert.equal(ambiguous.intent, 'unknown');
+  assert.match(ambiguous.response, /promises you reported.*written term.*comparison/i);
+  assert.doesNotMatch(ambiguous.response, /Your agreement is already here/i);
+
+  // Reporting new promises still routes to promise capture even when a document is uploaded
+  for (const phrase of [
+    'My agent promised me 250000 rupees.',
+    'There is no processing fee.',
+    'Insurance is optional.',
+  ]) {
+    const res = guideVoice(phrase, uploadedOnly);
+    assert.equal(res.intent, 'promise', `New promise: "${phrase}" got ${res.intent}`);
+  }
+});

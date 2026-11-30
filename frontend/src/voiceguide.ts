@@ -72,6 +72,8 @@ export type VoiceStage =
 
 export type VoiceIntent =
   | 'promise'
+  | 'promise_summary'
+  | 'compare'
   | 'finish_report'
   | 'affirm'
   | 'deny'
@@ -110,6 +112,8 @@ export type RepaymentEvidenceTopic = 'history' | 'difference' | 'needed' | 'clar
 
 export type VoiceAction =
   | { type: 'start_promise_capture'; transcript: string; finishAfter?: boolean }
+  | { type: 'review_promises'; category?: string }
+  | { type: 'compare_promises'; category?: string }
   | { type: 'request_confirmation'; paperFollowup?: true }
   | { type: 'decline_confirmation' }
   | { type: 'edit_claim'; category?: string; transcript?: string }
@@ -329,6 +333,34 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
   if (!declinesMedia&&(has(t, ['upload', 'choose file', 'select file', 'अपलोड', 'फ़ाइल चुन', 'file chuno']) ||
       has(t, ['pdf']) && has(t, ['add', 'send', 'bhej', 'mere paas', 'i have'])))
     return { intent: 'choose_upload', action: { type: 'offer_upload_choice' } };
+  const comparisonCue = has(t, [
+    'compare', 'comparison', 'mismatch', 'mismatches', 'contradict', 'contradicts', 'contradiction', 'contradictions',
+    'discrepancy', 'discrepancies', 'conflict', 'conflicts', 'differ', 'differs', 'difference', 'differences',
+    'match', 'matches', 'matching', 'versus', 'vs', 'against', 'tulna', 'fark', 'antar', 'alag',
+    'तुलना', 'अंतर', 'फर्क', 'विरोध', 'अलग',
+  ]);
+  const writtenSourceCue = has(t, [
+    'agreement', 'document', 'written', 'paper', 'papers', 'contract', 'pdf', 'clause', 'page', 'file',
+    'दस्तावेज़', 'समझौता', 'लिखित', 'कागज', 'काग़ज़', 'पन्ना',
+  ]);
+  const promiseSourceCue = has(t, [
+    'promise', 'promises', 'promised', 'reported', 'commitment', 'commitments', 'committed', 'verbal', 'spoken',
+    'agent', 'lender', 'told', 'said', 'vaada', 'vaade', 'wada', 'wade',
+    'वादा', 'वादे', 'एजेंट', 'बताया', 'बोला', 'कहा',
+  ]);
+  const recallQueryCue = text.includes('?') || has(t, [
+    'what', 'which', 'tell', 'show', 'list', 'remind', 'recap', 'summary', 'summarize', 'summarise', 'review',
+    'read back', 'are my', 'check', 'kya', 'kaun', 'batao', 'bataiye', 'dikhao', 'sunao', 'yaad',
+    'क्या', 'कौन', 'बताओ', 'बताइए', 'दिखाओ', 'सारांश', 'याद',
+  ]);
+  const declarativeNewValue = !text.includes('?') && (NUMERIC_VALUE.test(t) || TERM_STATUS.test(t)) && !has(t, [
+    'remind', 'recap', 'summary', 'summarize', 'summarise', 'list', 'review', 'show', 'tell me what', 'what did', 'are my', 'which',
+  ]);
+  const explicitCategory = Object.keys(TERM_ALIASES).find(key => has(t, TERM_ALIASES[key]));
+
+  if (!context.question && comparisonCue && (promiseSourceCue || writtenSourceCue || category || explicitCategory || context.claims.length || context.document)) {
+    return { intent: 'compare', action: { type: 'compare_promises', category: category ?? explicitCategory } };
+  }
   if (requestedReplyLanguage(text)||has(t, ['explain', 'समझाओ', 'समझाइए', 'samjhao', 'samjhaiye', 'what did you find', 'what does it say', 'why does it matter', 'important kyun', 'short mein batao', 'seedha batao'])) {
     if (categories.length>1) return { intent:'clarify',action:{type:'ask_clarification'} };
     return { intent: 'explain', action: { type: 'explain_current_case', category, useSelected: has(t, ['this', 'it', 'ye', 'yeh', 'iska', 'इसका', 'इसे']) } };
@@ -352,7 +384,11 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
   if (context.question && !context.pendingConfirmation)
     return { intent: 'teach_back_answer', action: { type: 'answer_teach_back' } };
   if (has(t, ['review my promises', 'review the promises', 'review promises', 'summarize my promises', 'show what i reported', 'promises dikhao']))
-    return { intent: 'finish_report', action: { type: 'request_confirmation' } };
+    return { intent: 'promise_summary', action: { type: 'review_promises' } };
+  if (!writtenSourceCue && recallQueryCue && promiseSourceCue && !declarativeNewValue)
+    return { intent: 'promise_summary', action: { type: 'review_promises', category: category ?? explicitCategory } };
+  if (writtenSourceCue && recallQueryCue && !promiseSourceCue && !declarativeNewValue && !has(t, ['help', 'assist', 'walk', 'guide', 'madad', 'मदद']))
+    return { intent: 'explain', action: { type: 'explain_current_case', category: category ?? explicitCategory, useSelected: false } };
   if (AFFIRM.test(t)) return { intent: 'affirm', action: { type: 'request_confirmation' } };
 
   const finishAfter = FINISH.test(text.trim());
@@ -392,6 +428,52 @@ function termName(category: string): string {
   return LABELS[category] ?? category.replace(/_/g, ' ');
 }
 
+function describeClaimValue(claim: VoiceClaim): string {
+  if (claim.value === null) return `${termName(claim.category)} needs review`;
+  if (claim.category === 'insurance') {
+    const map: Record<string, string> = {
+      optional: 'insurance is optional',
+      required: 'insurance is compulsory',
+      not_required: 'insurance is not required',
+      absent: 'insurance is not included',
+    };
+    return map[claim.value] ?? `insurance is ${claim.value}`;
+  }
+  if (claim.value === '0' && (!claim.unit || claim.unit === 'INR')) return `the ${termName(claim.category)} is zero rupees`;
+  if (claim.unit === 'percent') return `the ${termName(claim.category)} is ${claim.value}%`;
+  if (claim.unit === 'INR' || /^\d+(?:\.\d+)?$/.test(claim.value)) {
+    const formatted = /^\d+$/.test(claim.value) ? `₹${new Intl.NumberFormat('en-IN').format(BigInt(claim.value))}` : claim.value;
+    return `the ${termName(claim.category)} is ${formatted}`;
+  }
+  return `the ${termName(claim.category)} is ${claim.value}`;
+}
+
+function summarizeReportedPromises(context: VoiceGuideContext, requestedCategory?: string): string {
+  const reported = context.claims.filter(c => c.selected !== false && c.category !== 'reported_promise');
+  if (!reported.length) {
+    return 'You haven’t reported any verbal promises yet. Tell me what your lender or agent promised, such as the loan amount, processing fee, or insurance.';
+  }
+  if (requestedCategory) {
+    const matched = reported.find(c => c.category === requestedCategory);
+    if (!matched) {
+      return `You haven’t reported a promise for ${termName(requestedCategory)} yet. Tell me what your agent said about it if you’d like to add it.`;
+    }
+    const status = (context.promisesConfirmed || matched.confirmed) ? 'confirmed' : 'pending your confirmation';
+    return `You reported that ${describeClaimValue(matched)} (${status}).`;
+  }
+  const items = reported.map(describeClaimValue);
+  const joined = items.length === 1 ? items[0] : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+  if (context.promisesConfirmed) {
+    const next = context.findings.length
+      ? 'Ask me to compare them with the agreement or explain any term.'
+      : context.document
+        ? 'Your agreement is already uploaded — ask me to compare them whenever you’re ready.'
+        : 'Add your written agreement to compare them.';
+    return `You reported that ${joined}. These reported promises are confirmed. ${next}`;
+  }
+  return `You reported that ${joined}. These reported promises are still pending your confirmation — review them and say yes or tap confirm if they are right.`;
+}
+
 function groundedResponse(intent: VoiceIntent, action: VoiceAction, stage: VoiceStage, context: VoiceGuideContext): string {
   const nextStep = () => {
     if (stage === 'teach_back') return context.question;
@@ -410,8 +492,27 @@ function groundedResponse(intent: VoiceIntent, action: VoiceAction, stage: Voice
       ? 'Please tell me which reported value or term you want clarified.'
       : 'Please name the term or finding you want me to clarify.';
     case 'promise': return 'Tell me what you were told. I’ll show the values I can identify for you to review.';
+    case 'promise_summary':
+      return summarizeReportedPromises(context, (action as Extract<VoiceAction, { type: 'review_promises' }>).category);
+    case 'compare': {
+      const cat = (action as Extract<VoiceAction, { type: 'compare_promises' }>).category;
+      if (context.findings.length) {
+        const scoped = cat ? context.findings.filter(f => f.category === cat) : context.findings;
+        if (scoped.length) return scoped.map(f => `${termName(f.category)}: ${f.explanation}`).join(' ');
+        return `I don’t have a comparison finding for ${termName(cat!)} yet.`;
+      }
+      if (context.document && context.claims.length && context.promisesConfirmed)
+        return 'I’ll compare your confirmed promises with your uploaded agreement now.';
+      if (context.document && context.claims.length && !context.promisesConfirmed)
+        return 'I have both your reported promises and the agreement. Confirm your reported promises first so I can compare them.';
+      if (context.claims.length && !context.document)
+        return 'I have your reported promises. Add the written agreement so I can compare them.';
+      if (context.document && !context.claims.length)
+        return 'Your agreement is uploaded. Tell me what your lender promised so I can compare it with the written terms.';
+      return 'Tell me what your lender promised and add the written agreement so I can compare them.';
+    }
     case 'finish_report': return context.claims.length
-      ? 'I’ll summarize the promises currently listed so you can review and confirm them.'
+      ? summarizeReportedPromises(context)
       : 'I do not have a reported promise to confirm yet. Tell me what the lender or agent said.';
     case 'affirm': return context.promisesConfirmed
       ? 'Your reported promises are already marked confirmed.'
@@ -448,10 +549,20 @@ function groundedResponse(intent: VoiceIntent, action: VoiceAction, stage: Voice
     case 'choose_camera': return 'You chose the camera option. The app can offer its available document capture controls; no camera permission has been granted.';
     case 'choose_upload': return 'Choose the agreement file to upload when you’re ready.';
     case 'explain': {
-      if (!context.findings.length) return context.claims.length
-        ? 'I have your reported promises. Upload the written agreement and compare it to see document findings.'
-        : 'Start by telling me what you were promised.';
-      const summary = context.findings.map((f) => `${termName(f.category)}: ${f.explanation}`).join(' ');
+      if (!context.findings.length) {
+        if (context.document && context.claims.length && context.promisesConfirmed)
+          return 'Your agreement and confirmed promises are both ready. Compare them to inspect the written term evidence.';
+        if (context.document && context.claims.length)
+          return 'Your agreement is uploaded. Confirm your reported promises so I can compare them and show the written term evidence.';
+        if (context.document)
+          return 'Your agreement is uploaded. Tell me what your lender promised so I can check the written terms against your report, or inspect the extracted document text below.';
+        return context.claims.length
+          ? 'I have your reported promises. Upload the written agreement and compare it to see document findings.'
+          : 'Start by telling me what you were promised or upload your agreement.';
+      }
+      const cat = (action as Extract<VoiceAction, { type: 'explain_current_case' }>).category;
+      const scoped = cat ? context.findings.filter(f => f.category === cat) : context.findings;
+      const summary = (scoped.length ? scoped : context.findings).map((f) => `${termName(f.category)}: ${f.explanation}`).join(' ');
       return summary;
     }
     case 'navigate_selected': return context.selectedFinding
@@ -481,9 +592,11 @@ function groundedResponse(intent: VoiceIntent, action: VoiceAction, stage: Voice
     case 'unsupported': return 'I can explain the terms found in your document, but I cannot predict loan approval or decide whether someone acted fraudulently or whether an agreement is legally valid. I can show the evidence and help you prepare a clarification question.';
     case 'unknown': return context.findings.length
       ? 'Which term are you asking about? Name one from the comparison so I can show the right evidence.'
-      : context.document
-        ? 'Your agreement is already here. Which written term would you like to check? For example, ask about insurance or the processing fee.'
-        : 'Are you trying to check a loan agreement or report a promise? You can add the agreement, or tell me the term you want to check.';
+      : context.document && context.claims.length
+        ? 'Are you asking about the promises you reported, a written term in your uploaded agreement, or a comparison between the two?'
+        : context.document
+          ? 'Your agreement is uploaded. Would you like to report what your lender promised, or check a written term in the agreement?'
+          : 'Are you trying to check a loan agreement or report a promise? You can add the agreement, or tell me the term you want to check.';
   }
 }
 

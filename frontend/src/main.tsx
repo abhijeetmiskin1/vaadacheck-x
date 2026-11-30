@@ -272,11 +272,11 @@ function App(){
     }
   }
   async function upload(file?:File):Promise<boolean>{if(!file||!caseId||caseIdRef.current!==caseId||busy||listening)return false;const requestCaseId=caseId, epoch=caseSwitchEpoch.current;const parentDocumentId=doc?.id;setBusy('Reading your agreement');setError('');try{const form=new FormData();form.append('file',file);form.append('case_id',requestCaseId);if(parentDocumentId)form.append('parent_document_id',parentDocumentId);const r=await fetch(`${API}/api/documents`,{method:'POST',body:form});const d=await r.json();if(!r.ok)throw new Error(d.detail||'Document could not be read.');if((caseIdRef.current!==requestCaseId||caseSwitchEpoch.current!==epoch))return false;if(d.duplicate&&d.id===parentDocumentId){addGuideMessage('assistant','This file is identical to the current agreement. Your findings and understanding check are still available.');return true;}resetDetails();setDoc(d);setSelectedEvidencePage(null);setSelectedFinding('');setFindings([]);setUnderstanding('');setUnderstandingStatus('');setAnswer('');const changes=d.revision?.changes||[];setRevisionChanges(changes);setRevisionSummary(changes.length?describeRevision(changes):'');setQuestion('');setCheckId('');if(changes.length)setUnderstanding('A new version was compared with the previous agreement. Review the changed terms before continuing.');addGuideMessage('assistant',changes.length?`The new document was read. ${describeRevision(changes)}`:`The document was read: ${d.name}, ${d.pages.length} ${d.pages.length===1?'page':'pages'}.`,!promisesConfirmed);if(promisesConfirmed)await verifyDocument(d.id,requestCaseId);return true;}catch(e){if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch){setError(String(e));addGuideMessage('assistant','I could not read that document. Your current case remains available; try another file or capture again.');}return false;}finally{if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch){setBusy('');if(inputRef.current)inputRef.current.value='';}} }
-  async function verifyDocument(documentId:string,requestCaseId:string):Promise<boolean>{if(!documentId||!claims.length||!promisesConfirmed||caseIdRef.current!==requestCaseId)return false;const epoch=caseSwitchEpoch.current;setBusy('Comparing promises with evidence');setError('');try{const r=await fetch(`${API}/api/verify`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case_id:requestCaseId,document_id:documentId,promises:claims})});const d=await r.json();if(!r.ok)throw new Error(d.detail||'Could not compare these terms.');if((caseIdRef.current!==requestCaseId||caseSwitchEpoch.current!==epoch))return false;setFindings(d.findings);const all=d.findings as Finding[];const relevant=all.filter(f=>f.status!=='MATCHED');const summary=(relevant.length?relevant:all).slice(0,2).map(f=>describeFinding(f,speechLanguage)).join(' ');addGuideMessage('assistant',summary||(speechLanguage==='hi'?'तुलना में कोई निष्कर्ष नहीं मिला।':'The comparison returned no findings.'),true);return true;}catch(e){if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch){setError(String(e));addGuideMessage('assistant','The document was read, but verification did not complete. Please try the compare action again.');}return false;}finally{if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch)setBusy('');}}
+  async function verifyDocument(documentId:string,requestCaseId:string,overrideClaims?:Claim[]):Promise<boolean>{const activeClaims=overrideClaims??claims;const isConfirmed=overrideClaims?true:promisesConfirmed;if(!documentId||!activeClaims.length||!isConfirmed||caseIdRef.current!==requestCaseId)return false;const epoch=caseSwitchEpoch.current;setBusy('Comparing promises with evidence');setError('');try{const r=await fetch(`${API}/api/verify`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case_id:requestCaseId,document_id:documentId,promises:activeClaims})});const d=await r.json();if(!r.ok)throw new Error(d.detail||'Could not compare these terms.');if((caseIdRef.current!==requestCaseId||caseSwitchEpoch.current!==epoch))return false;setFindings(d.findings);const all=d.findings as Finding[];const relevant=all.filter(f=>f.status!=='MATCHED');const summary=(relevant.length?relevant:all).slice(0,2).map(f=>describeFinding(f,speechLanguage)).join(' ');addGuideMessage('assistant',summary||(speechLanguage==='hi'?'तुलना में कोई निष्कर्ष नहीं मिला।':'The comparison returned no findings.'),true);return true;}catch(e){if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch){setError(String(e));addGuideMessage('assistant','The document was read, but verification did not complete. Please try the compare action again.');}return false;}finally{if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch)setBusy('');}}
   async function verify(){if(!doc||!claims.length||!promisesConfirmed)return;await verifyDocument(doc.id,caseId);}
   function updateClaim(id:string,value:string){setClaims(old=>old.map(c=>c.id===id?{...c,value,confirmed:false,ambiguity_indicators:value.trim()?[]:c.ambiguity_indicators,candidate_interpretation:value.trim()?undefined:c.candidate_interpretation}:c));setConfirmation(null);setPromisesConfirmed(false);setFindings([]);setUnderstanding('');setUnderstandingStatus('');setQuestion('');setCheckId('');}
   function toggleClaim(id:string,selected:boolean){setClaims(old=>old.map(item=>item.id===id?{...item,selected}:item));setConfirmation(null);setPromisesConfirmed(false);setFindings([]);setUnderstanding('');setUnderstandingStatus('');setQuestion('');setCheckId('');}
-  async function confirmPromises():Promise<boolean>{const selected=claims.filter(c=>c.selected!==false);if(!caseId||caseIdRef.current!==caseId||!selected.length){setError('Select at least one reported promise to confirm.');return false;}if(selected.some(c=>c.ambiguity_indicators?.length)){setError('Review and correct every unclear financial value before confirming.');return false;}const requestCaseId=caseId, epoch=caseSwitchEpoch.current;setBusy('Saving your confirmed promises');setError('');try{const updated=await fetch(`${API}/api/claims`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({case_id:requestCaseId,claims:selected.map(c=>({claim_id:c.id,normalized_value:c.value,expected_revision:c.revision||1}))})});const updatedBody=await updated.json();if(!updated.ok)throw new Error(updatedBody.detail||'Could not save the corrected values.');if((caseIdRef.current!==requestCaseId||caseSwitchEpoch.current!==epoch))return false;const currentClaims=(updatedBody.claims||[]).map((c:Record<string,any>)=>({id:c.claim_id,revision:c.revision_number}));const returnedRevisionMap=Object.fromEntries(currentClaims.map((c:{id:string;revision:number})=>[c.id,c.revision]));const revisionMap=Object.fromEntries(claims.map(c=>[c.id,returnedRevisionMap[c.id]||c.revision||1]));const confirmation=await fetch(`${API}/api/claims/confirm`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case_id:requestCaseId,claim_ids:selected.map(c=>c.id),claim_revisions:revisionMap})});const confirmationBody=await confirmation.json();if(!confirmation.ok)throw new Error(confirmationBody.detail||'Could not confirm the extracted promises.');if((caseIdRef.current!==requestCaseId||caseSwitchEpoch.current!==epoch))return false;const confirmedIds=new Set(selected.map(c=>c.id));setPromisesConfirmed(true);setConfirmation(null);setClaims(old=>old.map(c=>({...c,confirmed:confirmedIds.has(c.id),revision:revisionMap[c.id]||c.revision})));return true;}catch(e){if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch)setError(String(e));return false;}finally{if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch)setBusy('');}}
+  async function confirmPromises(autoCompare=true):Promise<Claim[]|null>{const selected=claims.filter(c=>c.selected!==false);if(!caseId||caseIdRef.current!==caseId||!selected.length){setError('Select at least one reported promise to confirm.');return null;}if(selected.some(c=>c.ambiguity_indicators?.length)){setError('Review and correct every unclear financial value before confirming.');return null;}const requestCaseId=caseId, epoch=caseSwitchEpoch.current;setBusy('Saving your confirmed promises');setError('');try{const updated=await fetch(`${API}/api/claims`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({case_id:requestCaseId,claims:selected.map(c=>({claim_id:c.id,normalized_value:c.value,expected_revision:c.revision||1}))})});const updatedBody=await updated.json();if(!updated.ok)throw new Error(updatedBody.detail||'Could not save the corrected values.');if((caseIdRef.current!==requestCaseId||caseSwitchEpoch.current!==epoch))return null;const currentClaims=(updatedBody.claims||[]).map((c:Record<string,any>)=>({id:c.claim_id,revision:c.revision_number}));const returnedRevisionMap=Object.fromEntries(currentClaims.map((c:{id:string;revision:number})=>[c.id,c.revision]));const revisionMap=Object.fromEntries(claims.map(c=>[c.id,returnedRevisionMap[c.id]||c.revision||1]));const confirmation=await fetch(`${API}/api/claims/confirm`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case_id:requestCaseId,claim_ids:selected.map(c=>c.id),claim_revisions:revisionMap})});const confirmationBody=await confirmation.json();if(!confirmation.ok)throw new Error(confirmationBody.detail||'Could not confirm the extracted promises.');if((caseIdRef.current!==requestCaseId||caseSwitchEpoch.current!==epoch))return null;const confirmedIds=new Set(selected.map(c=>c.id));const nextClaims=claims.map(c=>({...c,confirmed:confirmedIds.has(c.id),revision:revisionMap[c.id]||c.revision}));setPromisesConfirmed(true);setConfirmation(null);setClaims(nextClaims);if(autoCompare&&doc?.id){setBusy('');await verifyDocument(doc.id,requestCaseId,nextClaims);}return nextClaims;}catch(e){if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch)setError(String(e));return null;}finally{if(caseIdRef.current===requestCaseId&&caseSwitchEpoch.current===epoch)setBusy('');}}
   async function saveCurrentCase(){if(!caseId||caseIdRef.current!==caseId)return;const epoch=caseSwitchEpoch.current;try{const r=await fetch(`${API}/api/cases/${caseId}/save`,{method:'POST'});if(!r.ok)throw new Error('The case could not be saved locally.');if(epoch!==caseSwitchEpoch.current)return;setCaseSaved(true);await refreshSavedCases();}catch(e){setError(String(e));}}
   function resetGuide(){
     resetDetails();
@@ -471,12 +471,58 @@ function App(){
         }
       }else response='I could not identify a financial value. Tell me the full term and value the lender or agent reported.';
     }
-    else if(result.intent==='finish_report')response=claims.length?reviewPrompt(claims):'Tell me what the lender or agent promised first.';
+    else if(action.type==='review_promises'){
+      const included=claims.filter(c=>c.selected!==false&&c.category!=='reported_promise');
+      if(!included.length){
+        response=replyLanguage==='hi'?'आपने अभी तक कोई मौखिक वादा नहीं बताया है। बताइए कि एजेंट ने लोन की राशि, प्रोसेसिंग शुल्क या बीमा के बारे में क्या कहा था।':'You haven’t reported any verbal promises yet. Tell me what your lender or agent promised, such as the loan amount, processing fee, or insurance.';
+      }else if(action.category){
+        const matched=included.find(c=>c.category===action.category);
+        if(!matched){
+          response=replyLanguage==='hi'?`आपने अभी तक ${termLabel(action.category,'hi')} के बारे में कोई वादा नहीं बताया है।`:`You haven’t reported a promise for ${termLabel(action.category,'en').toLowerCase()} yet. Tell me what your agent said about it if you’d like to add it.`;
+        }else{
+          const isConfirmed=promisesConfirmed||matched.confirmed;
+          if(!isConfirmed)setConfirmation(claims);
+          response=replyLanguage==='hi'
+            ?`आपने बताया कि ${naturalClaimPhrase(matched,'hi')} (${isConfirmed?'पुष्टि हो चुकी है':'पुष्टि बाकी है'})।`
+            :`You reported that ${naturalClaimPhrase(matched,'en')} (${isConfirmed?'confirmed':'pending your confirmation'}).`;
+        }
+      }else{
+        const phrases=included.map(c=>naturalClaimPhrase(c,replyLanguage));
+        const joined=replyLanguage==='hi'?phrases.join(' और '):(phrases.length===1?phrases[0]:`${phrases.slice(0,-1).join(', ')} and ${phrases[phrases.length-1]}`);
+        if(promisesConfirmed){
+          response=replyLanguage==='hi'
+            ?`आपने बताया कि ${joined}। इन वादों की पुष्टि हो चुकी है।`
+            :`You reported that ${joined}. These reported promises are confirmed.${findings.length?' Ask me to compare them with the agreement or explain any term.':doc?' Your agreement is already uploaded — ask me to compare them whenever you’re ready.':' Add your written agreement to compare them.'}`;
+        }else{
+          setConfirmation(claims);
+          response=replyLanguage==='hi'
+            ?`आपने बताया कि ${joined}। इनकी पुष्टि अभी बाकी है। क्या यह सही है?`
+            :`You reported that ${joined}. These reported promises are still pending your confirmation. ${included.length===1?'Is that correct?':'Are these correct?'}`;
+        }
+      }
+    }
+    else if(action.type==='compare_promises'){
+      if(findings.length){
+        const scoped=action.category?findings.filter(f=>f.category===action.category):findings.filter(f=>f.status!=='MATCHED');
+        const list=scoped.length?scoped:findings;
+        if(scoped.length===1&&scoped[0].evidence)jumpToEvidence(scoped[0].evidence.page);
+        response=list.map(f=>describeFinding(f,replyLanguage)).join(' ');
+      }else if(doc&&claims.length&&promisesConfirmed){
+        await verifyDocument(doc.id,caseId);
+        return;
+      }
+    }
+    else if(result.intent==='finish_report')response=claims.length?(promisesConfirmed?result.response:reviewPrompt(claims)):'Tell me what the lender or agent promised first.';
     else if(result.intent==='affirm'){
       if(pendingConfirmation.current===confirmationSnapshot(claims)&&!promisesConfirmed){
-        const confirmed=await confirmPromises();if(!current())return;
+        const confirmedClaims=await confirmPromises(false);if(!current())return;
         const paperFollowup=action.type==='request_confirmation'&&action.paperFollowup;
-        response=confirmed?(paperFollowup
+        if(confirmedClaims&&doc?.id){
+          addGuideMessage('assistant',speechLanguage==='hi'?'आपके बताए वादों की पुष्टि हो गई। अब अपलोड किए गए समझौते से तुलना की जा रही है।':'Your reported promises are confirmed. Comparing them with your uploaded agreement now.',false,replyLanguage);
+          await verifyDocument(doc.id,caseId,confirmedClaims);
+          return;
+        }
+        response=confirmedClaims?(paperFollowup
           ? speechLanguage==='hi'?'वादों की पुष्टि हो गई। कागज़ की तस्वीर लेने के लिए “कैमरा खोलो” कहें या Take agreement photos दबाएँ।':'Your reported promises are confirmed. Say “open camera” or choose Take agreement photos to capture the paper agreement.'
           : speechLanguage==='hi'?'आपने चुने हुए वादों की पुष्टि कर दी है। अब तुलना के लिए लिखित समझौता जोड़ें।':'Your selected reported promises are now confirmed. Add the written agreement to compare them.')
           :'Review the values and use the confirmation control to try again.';
@@ -598,7 +644,15 @@ function App(){
       if(action.category==='net_disbursement'&&(!selected?.evidence||selected.document_value==null||['NOT_FOUND','AMBIGUOUS','CONDITIONAL'].includes(selected.status))){
         response=replyLanguage==='hi'?'हाथ में मिलने वाली रकम स्पष्ट नहीं है। एजेंट से कटौतियाँ और खाते में मिलने वाली कुल रकम लिखित में पूछें।':'I cannot verify the amount you would receive. Ask for the written net disbursement and an itemized list of deductions.';
       }else if(!findings.length){
-        response=replyLanguage==='hi'?'पहले लिखित समझौते से तुलना करें।':'Compare the written agreement first.';
+        if(doc&&claims.length&&promisesConfirmed){
+          await verifyDocument(doc.id,caseId);
+          return;
+        }
+        response=doc
+          ?(claims.length
+            ?(replyLanguage==='hi'?'आपका समझौता अपलोड हो चुका है। लिखित शर्तों से तुलना करने के लिए पहले अपने बताए वादों की पुष्टि करें।':'Your agreement is uploaded. Confirm your reported promises first so I can compare them and show the written evidence.')
+            :(replyLanguage==='hi'?'आपका समझौता अपलोड हो चुका है। तुलना करने के लिए बताइए कि एजेंट ने क्या वादा किया था, या नीचे निकाले गए पाठ को देखें।':'Your agreement is uploaded. Tell me what your lender promised so I can compare it with the written terms, or inspect the extracted text below.'))
+          :(replyLanguage==='hi'?'पहले लिखित समझौते से तुलना करें।':'Upload the written agreement and compare it first.');
       }else response=relevant.length?relevant.map(f=>describeFinding(f,replyLanguage)).join(' '):replyLanguage==='hi'?'जाँची गई शर्तों में कोई खुला सवाल नहीं मिला। प्रमाण देखने के लिए शर्त का नाम बताइए।':'I found no open issues in the compared terms. You can name a term to review its evidence.';
     }
     else if(result.intent==='clarify'){
