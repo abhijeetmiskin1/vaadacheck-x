@@ -1,3 +1,4 @@
+import { createVoiceRecorder, MicrophoneDiagnostics } from './MicrophoneDiagnostics';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowDown, ArrowUpRight, AudioLines, Calculator, Camera, Check, ChevronDown, ChevronRight, CircleAlert, Clipboard, Download, FileText, History, Info, Mic, Send, ShieldCheck, Square, Trash2, Upload, Volume2 } from 'lucide-react';
@@ -8,7 +9,7 @@ import { EvidencePackage } from './EvidencePackage';
 import { describeCostCalculation, describeCosts, describeLifecycle, describeRepaymentEvidence } from './caseDetails';
 import { useCaseDetails } from './useCaseDetails';
 import { deriveVoiceStage, guideVoice, requestedReplyLanguage, type VoiceGuideContext } from './voiceguide';
-import { chooseLocalVoice, localVoices, SpeechOutputController, type SpeechPhase } from './speechController';
+import { chooseLocalVoice, localVoices, replyVoiceLanguage, speechRecoveryMessage, SpeechOutputController, type SpeechPhase } from './speechController';
 import { formatFinancialSpeech } from './financialSpeech';
 import { RecordingSession } from './recordingSession';
 import { RecordingPauseMonitor } from './recordingPause';
@@ -65,7 +66,7 @@ function App(){
   const [capabilityReport,setCapabilityReport]=useState<CapabilityReport|null>(null); const [capabilityState,setCapabilityState]=useState<'checking'|'ready'|'unavailable'>('checking');
   const [playbackState,setPlaybackState]=useState<SpeechPhase|'idle'>('idle');
   const [deviceVoices,setDeviceVoices]=useState<SpeechSynthesisVoice[]>([]);
-  const [speechLanguage,setSpeechLanguage]=useState<'hi'|'en'>('hi');
+  const [speechLanguage,setSpeechLanguage]=useState<'hi'|'en'>(()=>/^hi(?:-|$)/i.test(navigator.language ?? '')?'hi':'en');
   const [recognitionLanguage,setRecognitionLanguage]=useState<'auto'|'hi'|'en'>('auto');
   const [speechEnabled,setSpeechEnabled]=useState(true); const [guidedSession,setGuidedSession]=useState(false);
   const [latestReply,setLatestReply]=useState<{text:string;id:string;language:'hi'|'en'}|null>(null);
@@ -73,6 +74,7 @@ function App(){
   const playbackSequence=useRef(0);
   const [listening,setListening]=useState(false); const [voiceStatus,setVoiceStatus]=useState('checking'); const [question,setQuestion]=useState(''); const [answer,setAnswer]=useState(''); const [understanding,setUnderstanding]=useState(''); const [understandingStatus,setUnderstandingStatus]=useState(''); const [receiptMessage,setReceiptMessage]=useState(''); const [checkId,setCheckId]=useState(''); const [selectedFinding,setSelectedFinding]=useState('');
   const [autoStopReady,setAutoStopReady]=useState(false);
+  const [diagnosticActive,setDiagnosticActive]=useState(false);
   const [transcriptReview,setTranscriptReview]=useState<{purpose:'guide'|'promise'|'answer'|'navigation';warning:string}|null>(null);
   const [guideInput,setGuideInput]=useState(''); const [guideMessages,setGuideMessages]=useState<{id:number;role:'assistant'|'citizen';text:string}[]>([]); const [guidePaused,setGuidePaused]=useState(false); const [pendingGuideConfirmation,setPendingGuideConfirmation]=useState(false); const [cameraOpen,setCameraOpen]=useState(false); const guideMessageId=useRef(0);
   const guideLog=useRef<HTMLDivElement>(null);
@@ -105,7 +107,7 @@ function App(){
     };
     const controller=new SpeechOutputController({speak:u=>{if(synth.paused)synth.resume();synth.speak(u);},cancel:()=>synth.cancel()},result=>{
       setPlaybackState(result.phase);
-      setSpeechDetail(result.detail||'');
+      setSpeechDetail(result.detail?speechRecoveryMessage(result.detail):'');
     });
     speechController.current=controller;
     const visibility=()=>{if(document.visibilityState==='hidden')controller.cancel();};
@@ -144,6 +146,7 @@ function App(){
     return [...merged.values()];
   }
   async function capture(purpose:'promise'|'answer'|'navigation'|'guide'='promise'){
+    if(diagnosticActive)return;
     if(recorderRef.current?.state==='recording'){recorderRef.current.stop();return;}
     const recordingCaseId=caseId, epoch=caseSwitchEpoch.current;
     if(!recordingCaseId||caseIdRef.current!==recordingCaseId){setError('Starting your private case…');return;}
@@ -175,9 +178,7 @@ function App(){
     try{
       stream=await navigator.mediaDevices.getUserMedia({audio:true});
       if(!current()){cleanup();recordingSession.current.finish(attempt);return;}
-      const types=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'];
-      const mimeType=types.find(type=>MediaRecorder.isTypeSupported(type));
-      const activeRecorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined);
+      const activeRecorder=createVoiceRecorder(stream);
       recorder=activeRecorder;recorderRef.current=activeRecorder;
       const chunks:Blob[]=[];
       activeRecorder.ondataavailable=e=>{if(!signal.aborted&&e.data.size)chunks.push(e.data);};
@@ -194,7 +195,7 @@ function App(){
           setBusy('');setError('No speech was detected. Tap the microphone and try again, or type your words.');
           return;
         }
-        const blob=new Blob(chunks,{type:activeRecorder.mimeType||chunks[0]?.type||mimeType});
+        const blob=new Blob(chunks,{type:activeRecorder.mimeType||chunks[0]?.type});
         if(!blob.size){recordingSession.current.finish(attempt);setBusy('');setError('No audio was captured. Check the microphone and try again.');return;}
         setBusy('Transcribing audio');
         try{
@@ -355,7 +356,7 @@ function App(){
   async function copyReceipt(){try{await navigator.clipboard.writeText(receiptText());setReceiptMessage('Summary copied.');}catch{setReceiptMessage('Copy is unavailable here. Use Download .txt or read the summary aloud.');}}
   function cancelSpeech(){speechController.current?.cancel();}
   function say(text:string,messageId=`message-${guideMessageId.current}`,language=speechLanguage){
-    if(audioAcquisition.current||!text.trim())return;
+    if(diagnosticActive||audioAcquisition.current||!text.trim())return;
     const controller=speechController.current;
     const voices=window.speechSynthesis?.getVoices()||[];
     const voice=chooseLocalVoice(voices.length?voices:deviceVoices,language);
@@ -377,8 +378,10 @@ function App(){
     setGuideMessages(old=>[...old,{id,role,text}].slice(-30));
     const messageId=`guide-${id}`;
     if(role==='assistant'){
-      setLatestReply({text,id:messageId,language});
-      if(speak&&speechEnabled&&!guideSpeechPaused.current)say(text,messageId,language);
+      const voiceLanguage=replyVoiceLanguage(text,language);
+      setLatestReply({text,id:messageId,language:voiceLanguage});
+      if(speak&&speechEnabled&&!guideSpeechPaused.current)say(text,messageId,voiceLanguage);
+      else setSpeechDetail('');
     }
     return messageId;
   }
@@ -406,7 +409,7 @@ function App(){
     const replyLanguage=changesReplyLanguage?requestedReplyLanguage(text)||speechLanguage:speechLanguage;
     if(replyLanguage!==speechLanguage)setSpeechLanguage(replyLanguage);
     let response=result.response;
-    promptCategory.current=undefined;
+    promptCategory.current=result.promptedCategory;
     if(result.intent==='stop'||result.intent==='pause'){
       stopGuidance();addGuideMessage('assistant','Okay. Voice guidance is paused. Tap Resume when you are ready.');return;
     }
@@ -626,7 +629,7 @@ function App(){
     :{key:'idle',title:'Ready when you are',detail:'Tap the microphone, then say what you were promised.'};
   function startConversation(){
     setGuidedSession(true);guideSpeechPaused.current=false;setGuidePaused(false);
-    const greeting=speechLanguage==='hi'?'नमस्ते। मैं वादाचेक हूँ। लोन एजेंट ने आपको क्या बताया था?':'Hello. Tell me what your loan agent promised you.';
+    const greeting=speechLanguage==='hi'?'नमस्ते। मैं वादाचेक हूँ। लोन एजेंट ने आपको क्या बताया था?':'Hello. I can help check your loan agreement. Tell me what you were promised, or add the agreement.';
     say(greeting,addGuideMessage('assistant',greeting,false));
   }
   return <main className="shell" id="main-content">
@@ -669,7 +672,7 @@ function App(){
         <div className="voice-interaction">
           <div className="voice-dial">
             <button className="voice-mic" type="button" aria-label={guideRecording?'Stop recording':'Speak to Vaada VoiceGuide'}
-              aria-pressed={guideRecording} disabled={!!busy||listening&&!guideRecording}
+              aria-pressed={guideRecording} disabled={diagnosticActive||!!busy||listening&&!guideRecording}
               onClick={()=>guideRecording?recorderRef.current?.stop():void capture('guide')}>
               {guideRecording?<Square size={27} fill="currentColor" aria-hidden="true"/>:<Mic size={34} strokeWidth={1.8} aria-hidden="true"/>}
             </button>
@@ -749,20 +752,21 @@ function App(){
         {transcriptReview&&<div className="alert" role="alert"><CircleAlert size={19} aria-hidden="true"/><span>{transcriptReview.warning}</span></div>}
         {error&&<div className="alert" role="alert"><CircleAlert size={19} aria-hidden="true"/><span>{error}</span><button onClick={()=>setError('')} aria-label="Dismiss error">×</button></div>}
         <div className="guide-actions">
-          {!guidedSession&&<button className="quiet-button conversation-start" type="button" disabled={!!busy||listening} onClick={startConversation}><Volume2 size={16} aria-hidden="true"/> Start voice conversation</button>}
+          {!guidedSession&&<button className="quiet-button conversation-start" type="button" disabled={diagnosticActive||!!busy||listening} onClick={startConversation}><Volume2 size={16} aria-hidden="true"/> Start voice conversation</button>}
           {guidedSession&&<button className="quiet-button" type="button" onClick={stopGuidance}>Stop conversation</button>}
-          {guidedSession&&!listening&&!busy&&playbackState!=='PLAYBACK_STARTED'&&playbackState!=='PLAYBACK_REQUESTED'&&<button className="quiet-button" type="button" onClick={()=>void capture('guide')}>Tap to respond</button>}
+          {guidedSession&&!diagnosticActive&&!listening&&!busy&&playbackState!=='PLAYBACK_STARTED'&&playbackState!=='PLAYBACK_REQUESTED'&&<button className="quiet-button" type="button" onClick={()=>void capture('guide')}>Tap to respond</button>}
           {guidePaused&&<button className="quiet-button" type="button" onClick={()=>{guideSpeechPaused.current=false;setGuidePaused(false);addGuideMessage('assistant','Voice guidance resumed. Tell me what you would like to do next.',true);}}>Resume guidance</button>}
+          <button className="quiet-button" type="button" disabled={diagnosticActive||!latestReply||listening||!!busy} onClick={()=>{if(latestReply)say(latestReply.text,latestReply.id,latestReply.language);}}>Replay last reply</button>
           <details className="voice-settings">
             <summary>Voice options <ChevronDown size={16} aria-hidden="true"/></summary>
             <div className="voice-settings-content">
               <button className="quiet-button" type="button" onClick={()=>{cancelSpeech();guideSpeechPaused.current=true;setGuidePaused(true);}}>Stop voice playback</button>
-              <button className="quiet-button" type="button" disabled={!latestReply||listening||!!busy} onClick={()=>{if(latestReply)say(latestReply.text,latestReply.id,latestReply.language);}}>Replay last reply</button>
               {playbackState==='PLAYBACK_COMPLETED'&&<button className="quiet-button" type="button" onClick={()=>setSpeechDetail('You confirmed you can hear the selected voice.')}>I can hear it</button>}
               <button className="quiet-button" type="button" onClick={()=>{if(speechEnabled)cancelSpeech();setSpeechEnabled(v=>!v);}}>{speechEnabled?'Continue with text':'Enable spoken replies'}</button>
-              <button className="quiet-button" type="button" disabled={listening||!!busy} onClick={()=>say(speechLanguage==='hi'?'नमस्ते। क्या आप मेरी आवाज़ सुन पा रहे हैं?':'Hello. Can you hear my voice?','speaker-test')}>Test speaker</button>
+              <button className="quiet-button" type="button" disabled={diagnosticActive||listening||!!busy} onClick={()=>say(speechLanguage==='hi'?'नमस्ते। क्या आप मेरी आवाज़ सुन पा रहे हैं?':'Hello. Can you hear my voice?','speaker-test')}>Test speaker</button>
               <p className="helper">{voiceStatus==='ready'?'Microphone: offline transcription ready.':'Microphone: offline transcription unavailable or checking.'} Reply voice: {selectedSpeechVoice?`${selectedSpeechVoice.name} (${selectedSpeechVoice.lang}, device-local)`:'none found'}</p>
             </div>
+            <MicrophoneDiagnostics disabled={!!busy||listening||isSpeaking||playbackState==='PLAYBACK_REQUESTED'} active={diagnosticActive} onActiveChange={setDiagnosticActive} />
           </details>
         </div>
       </div>

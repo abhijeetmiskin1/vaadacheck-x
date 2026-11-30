@@ -1,6 +1,6 @@
 export type SpeechPhase = 'VOICE_AVAILABLE' | 'PLAYBACK_REQUESTED' | 'PLAYBACK_STARTED' | 'PLAYBACK_COMPLETED' | 'PLAYBACK_CANCELLED' | 'PLAYBACK_FAILED' | 'PLAYBACK_TIMEOUT';
 export type SpeechContext = { caseId: string; epoch: number; conversationRevision: number; messageId: string; language: string; playbackId: string };
-export type SpeechResult = { phase: SpeechPhase; context: SpeechContext; detail?: string };
+export type SpeechResult = { phase: SpeechPhase; context: SpeechContext; detail?: string; startupMs?: number; playbackMs?: number };
 export type SpeechAdapter = {
   speak: (utterance: SpeechSynthesisUtterance) => void;
   cancel: () => void;
@@ -16,10 +16,34 @@ export function chooseLocalVoice(voices: SpeechSynthesisVoice[], language: 'hi' 
   return available.find(voice => voice.lang.toLowerCase().replace('_', '-') === `${language}-in`) || available[0] || null;
 }
 
+/** Use a voice that can read the generated reply. This does not translate it. */
+export function replyVoiceLanguage(text: string, preferred: 'hi' | 'en'): 'hi' | 'en' {
+  const hindi = text.match(/\p{Script=Devanagari}+/gu)?.length ?? 0;
+  const latin = text.match(/\p{Script=Latin}+/gu)?.length ?? 0;
+  if (hindi === latin) return preferred;
+  return hindi > latin ? 'hi' : 'en';
+}
+
+export function speechRecoveryMessage(detail: string) {
+  switch (detail) {
+    case 'not-allowed':
+      return 'The browser blocked automatic playback. Tap Replay last reply to try again.';
+    case 'voice-unavailable':
+    case 'language-unavailable':
+    case 'synthesis-unavailable':
+      return 'The selected device voice is unavailable. Check the device voice and try replay.';
+    case 'audio-busy':
+    case 'audio-hardware':
+      return 'The audio output is busy or unavailable. Check your output device and try replay.';
+    default:
+      return detail;
+  }
+}
+
 type ActiveSpeech = {
   utterance: SpeechSynthesisUtterance;
   context: SpeechContext;
-  started: boolean;
+  startedAt?: number;
   startTimer?: ReturnType<typeof setTimeout>;
   endTimer?: ReturnType<typeof setTimeout>;
 };
@@ -76,28 +100,36 @@ export class SpeechOutputController {
       return;
     }
 
-    const active: ActiveSpeech = { utterance, context, started: false };
+    const requestedAt = performance.now();
+    const active: ActiveSpeech = { utterance, context };
     this.active = active;
 
     const finish = (phase: SpeechPhase, detail?: string) => {
       if (this.active !== active) return;
       this.clear(active);
       if (phase === 'PLAYBACK_TIMEOUT') this.resetQueue();
-      this.report({ phase, context, detail });
+      const startedAt = active.startedAt;
+      this.report({
+        phase, context, detail,
+        ...(startedAt === undefined ? {} : {
+          startupMs: Math.round(startedAt - requestedAt),
+          playbackMs: Math.round(performance.now() - startedAt),
+        }),
+      });
     };
 
     utterance.onstart = () => {
-      if (this.active !== active || active.started) return;
-      active.started = true;
+      if (this.active !== active || active.startedAt !== undefined) return;
+      active.startedAt = performance.now();
       clearTimeout(active.startTimer);
       active.endTimer = setTimeout(
         () => finish('PLAYBACK_TIMEOUT', 'Playback did not finish in time.'),
         this.endTimeout,
       );
-      this.report({ phase: 'PLAYBACK_STARTED', context });
+      this.report({ phase: 'PLAYBACK_STARTED', context, startupMs: Math.round(active.startedAt - requestedAt) });
     };
     utterance.onend = () => {
-      if (active.started) finish('PLAYBACK_COMPLETED');
+      if (active.startedAt !== undefined) finish('PLAYBACK_COMPLETED');
       else finish('PLAYBACK_FAILED', 'Playback ended without a start event.');
     };
     utterance.onerror = event => finish('PLAYBACK_FAILED', event.error || 'Speech playback failed.');

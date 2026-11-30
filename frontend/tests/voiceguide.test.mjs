@@ -191,3 +191,51 @@ test('plain loan agreement help offers safe next steps', () => {
   assert.match(guideVoice(phrase, compared).response, /Which term/);
   assert.equal(guideVoice('Can you approve my loan agreement?', empty).intent, 'unsupported');
 });
+
+test('ordinary turns return useful responses without changing the case', () => {
+  for (const [phrase, intent, expected] of [
+    ['Hello.', 'greeting', /Tell me what your lender promised/],
+    ['I need help with my loan agreement.', 'agreement_help', /Choose agreement file/],
+    ['Can you help me?', 'agreement_help', /Choose agreement file/],
+    ['What can you do?', 'capabilities', /compare what your lender promised/],
+    ['Thank you.', 'thanks', /You’re welcome/],
+    ['I have a loan document.', 'agreement_help', /Choose agreement file/],
+    ['What should I do next?', 'next_step', /get started/],
+    ["I don't understand.", 'unclear_request', /Which part/],
+  ]) {
+    const result = guideVoice(phrase, empty);
+    assert.equal(result.intent, intent, phrase);
+    assert.equal(result.action.type, 'no_action', phrase);
+    assert.match(result.response, expected, phrase);
+  }
+  assert.equal(guideVoice('Please explain again.', empty).action.type, 'repeat_last_response');
+  assert.deepEqual(guideVoice('How much money will I receive?', empty).action, { type: 'review_costs', topic: 'net_disbursement' });
+});
+
+test('follow-ups preserve report context and delegate exact financial terms for review', () => {
+  const prompt = guideVoice('What should I tell you?', empty);
+  assert.equal(prompt.promptedCategory, 'principal');
+  assert.match(prompt.response, /loan amount.*interest rate.*processing fee.*insurance/);
+  const waiting = { ...empty, promptedCategory: prompt.promptedCategory };
+  assert.equal(guideVoice('Thank you', waiting).promptedCategory, 'principal');
+  assert.deepEqual(guideVoice('He promised one lakh rupees.', waiting).action, {
+    type: 'start_promise_capture', transcript: 'Loan amount is one lakh rupees', finishAfter: false,
+  });
+  for (const phrase of ['He did not promise one lakh rupees.', 'He promised to charge one lakh rupees.', 'He promised one lakh rupees if I buy insurance.']) {
+    const result = guideVoice(phrase, waiting);
+    assert.notEqual(result.action.transcript, 'Loan amount is one lakh rupees', phrase);
+  }
+  assert.notEqual(guideVoice('He promised one lakh rupees.', empty).action.transcript, 'Loan amount is one lakh rupees');
+  assert.equal(guideVoice('Processing is free.', empty).action.type, 'ask_clarification');
+  const waitingForFee = { ...empty, claims: [principal], promptedCategory: 'processing_fee' };
+  assert.deepEqual(guideVoice('Processing is free.', waitingForFee).action, {
+    type: 'start_promise_capture', transcript: 'No processing fee', finishAfter: false,
+  });
+  for (const phrase of ['Processing is not free.', 'Processing is free if I pay upfront.', 'Processing is free?'])
+    assert.notEqual(guideVoice(phrase, waitingForFee).action.transcript, 'No processing fee', phrase);
+  assert.match(guideVoice('I have a loan document.', compared).response, /Which term/);
+  assert.match(guideVoice('What should I do next?', compared).response, /comparison is ready/);
+  const teachBack = { ...compared, question: 'What is the processing fee?' };
+  assert.equal(guideVoice("I don't understand.", teachBack).action.type, 'no_action');
+  assert.match(guideVoice("I don't understand.", teachBack).response, /What is the processing fee\?/);
+});

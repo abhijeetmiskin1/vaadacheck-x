@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SpeechOutputController, chooseLocalVoice } from '../src/speechController.ts';
+import { SpeechOutputController, chooseLocalVoice, replyVoiceLanguage, speechRecoveryMessage } from '../src/speechController.ts';
 import { formatFinancialSpeech } from '../src/financialSpeech.ts';
 
 class Utterance {
@@ -18,6 +18,16 @@ test('local voice selection excludes remote voices and prefers requested languag
   assert.equal(chooseLocalVoice([{name:'English',lang:'en-IN',localService:true}],'hi'),null);
   assert.equal(chooseLocalVoice([{...voice,lang:'hi'}],'hi').lang,'hi');
 });
+test('reply voice follows the generated script without rewriting the reply', () => {
+  assert.equal(replyVoiceLanguage('Of course. Upload your loan agreement.', 'hi'), 'en');
+  assert.equal(replyVoiceLanguage('आपका loan agreement तैयार है।', 'en'), 'hi');
+  assert.equal(replyVoiceLanguage('₹500', 'hi'), 'hi');
+});
+test('browser playback failures offer voice and output recovery', () => {
+  assert.match(speechRecoveryMessage('not-allowed'), /Tap Replay/);
+  assert.match(speechRecoveryMessage('voice-unavailable'), /device voice is unavailable/);
+  assert.match(speechRecoveryMessage('audio-hardware'), /output device/);
+});
 test('financial narration preserves Indian grouping, decimals and sign',()=>{
   assert.equal(formatFinancialSpeech('INR 1,50,000 and ₹500.50', 'hi'),'एक लाख पचास हज़ार रुपये and पाँच सौ दशमलव पाँच शून्य रुपये');
   assert.equal(formatFinancialSpeech('2,50,000 INR; -0.25%', 'en'),'two lakh fifty thousand rupees; minus zero point two five percent');
@@ -28,6 +38,10 @@ test('playback reports requested, started, and completed with its context',()=>{
   controller.speak('नमस्ते',voice,context);spoken[0].onstart();spoken[0].onend();
   assert.deepEqual(phases.map(x=>x.phase),['PLAYBACK_REQUESTED','PLAYBACK_STARTED','PLAYBACK_COMPLETED']);
   assert.deepEqual(phases.at(-1).context,context);
+  assert.equal(phases[0].startupMs, undefined);
+  assert.ok(phases[1].startupMs >= 0);
+  assert.equal(phases.at(-1).startupMs, phases[1].startupMs);
+  assert.ok(phases.at(-1).playbackMs >= 0);
 });
 test('missing start and end events time out',async()=>{
   const first=setup(10,10);first.controller.speak('x',voice,{caseId:'c',epoch:0,messageId:'1'});

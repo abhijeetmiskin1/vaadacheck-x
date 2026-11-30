@@ -74,6 +74,12 @@ export type VoiceIntent =
   | 'deny'
   | 'correction'
   | 'agreement_help'
+  | 'greeting'
+  | 'thanks'
+  | 'capabilities'
+  | 'next_step'
+  | 'what_to_report'
+  | 'unclear_request'
   | 'choose_camera'
   | 'choose_upload'
   | 'explain'
@@ -130,6 +136,7 @@ export type VoiceGuideResult = {
   intent: VoiceIntent;
   action: VoiceAction;
   response: string;
+  promptedCategory?: string;
 };
 
 const LABELS: Record<string, string> = {
@@ -139,6 +146,7 @@ const LABELS: Record<string, string> = {
   interest_rate: 'interest rate',
   reported_promise: 'reported promise',
 };
+const INTAKE_TERMS = ['principal', 'interest_rate', 'processing_fee', 'insurance'];
 
 /** Infer the next useful stage from the case snapshot, without issuing any command. */
 export function deriveVoiceStage(context: VoiceGuideContext): VoiceStage {
@@ -226,6 +234,7 @@ function lifecycleOrCostAction(text: string, normalized: string): { intent: Voic
   if (has(t, [
     'actual kitna milega', 'asli rakam kitni milegi', 'वास्तव में कितना मिलेगा',
     'how much will i actually receive', 'how much money will i actually receive', 'how much will i receive', 'how much money should i receive', 'how much should i receive', 'net amount will i receive',
+    'how much money will i receive',
     'haath mein kitna', 'haath me kitna', 'khate mein kitna', 'हाथ में कितना', 'खाते में कितना',
   ]) || (explicitQuestion || t === 'net disbursement') && has(t, ['net disbursement', 'net payout', 'net proceeds', 'कटौती के बाद']))
     return { intent: 'costs', action: { type: 'review_costs', topic: 'net_disbursement' } };
@@ -262,7 +271,8 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
   if (!t || has(t, ['stop', 'रुकिए', 'band karo', 'बंद करो', 'बस करो', 'bas karo', 'enough']) && !has(t, ['do not stop', 'dont stop', 'stop mat', 'मत रोको']))
     return { intent: 'stop', action: { type: 'stop_listening' } };
   if (unsupported) return { intent: 'unsupported', action: { type: 'no_action' } };
-  if (has(t, ['repeat', 'say again', 'फिर से', 'दोबारा', 'phir se', 'dobara']))
+  if (/^(?:please )?(?:explain again|say that again|repeat that)(?: please)?$/u.test(t) ||
+      has(t, ['repeat', 'say again', 'फिर से', 'दोबारा', 'phir se', 'dobara']))
     return { intent: 'repeat', action: { type: 'repeat_last_response' } };
   if ((!context.question || context.pendingConfirmation) && DENY.test(t)) return { intent: 'deny', action: { type: 'decline_confirmation' } };
   if (correction && context.claims.length && !asksEvidence) {
@@ -282,6 +292,20 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
     return { intent: 'navigate_term', action: { type: 'navigate_term', category } };
   const detailAction = lifecycleOrCostAction(text, t);
   if (detailAction) return detailAction;
+  if (/^(?:(?:hello|hi|hey|namaste) (?:there )?)?(?:(?:can|could|would) you (?:please )?help me|i need (?:some )?help|help me)(?: please)?$/u.test(t))
+    return { intent: 'agreement_help', action: { type: 'no_action' } };
+  if (/^(?:hello(?: there)?|hi(?: there)?|hey(?: there)?|good morning|good afternoon|good evening|namaste|नमस्ते|नमस्कार)$/u.test(t))
+    return { intent: 'greeting', action: { type: 'no_action' } };
+  if (/^(?:thank you(?: very much| for your help)?|thanks(?: a lot| for your help)?|many thanks|shukriya|dhanyavaad|धन्यवाद|शुक्रिया)$/u.test(t))
+    return { intent: 'thanks', action: { type: 'no_action' } };
+  if (/^(?:what can you do(?: for me)?|how can you help(?: me)?|what does this app do)$/u.test(t))
+    return { intent: 'capabilities', action: { type: 'no_action' } };
+  if (/^(?:what should i do next|what do i do next|what next|now what|ab kya karu|अब क्या करूँ)$/u.test(t))
+    return { intent: 'next_step', action: { type: 'no_action' } };
+  if (/^(?:what (?:should|do) i (?:tell|share with) you|what information (?:do you need|should i (?:tell|give) you)|what should i say)$/u.test(t))
+    return { intent: 'what_to_report', action: { type: 'no_action' } };
+  if (/^(?:i (?:dont|do not) understand(?: this| that)?|i (?:didnt|did not) understand(?: this| that)?|im confused|i am confused|samajh nahi aaya|समझ नहीं आया)$/u.test(t))
+    return { intent: 'unclear_request', action: { type: 'no_action' } };
   if (has(t, ['clarify', 'कृपया समझाएं', 'समझ नहीं आया', 'samajh nahi', 'what do you mean', 'मतलब', 'what should i ask', 'what to ask', 'ask the agent', 'agent se kya poochu', 'agent se kya puchu', 'agent se kya pooch', 'agent se kya poochna chahiye', 'एजेंट से क्या पूछना चाहिए', 'kya sawal poochu', 'kya sawal puchu', 'kya bolna chahiye']))
     return { intent: 'clarify', action: { type: 'ask_clarification' } };
   if (!context.question && has(t, ['pehle kitna tha', 'पहले कितना था', 'what was it before', 'previous amount'])) {
@@ -317,7 +341,8 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
   if (has(t, ['selected', 'this finding', 'चुना हुआ', 'यह वाला', 'ye wala', 'selected term']))
     return { intent: 'navigate_selected', action: { type: 'navigate_selected_finding' } };
   const agreementHelp = /^(?:(?:hello|hi|hey) )?(?:(?:i (?:need|want) (?:a )?help (?:with|checking|reviewing|understanding)|(?:can|could|would) you (?:please )?help me (?:with|(?:to )?(?:check|review|understand))|(?:please )?(?:check|review)) (?:my |this |the )?(?:loan )?agreement)(?: please)?$/u;
-  if (agreementHelp.test(t)) return { intent: 'agreement_help', action: { type: 'no_action' } };
+  if (agreementHelp.test(t) || /^(?:i have|ive got|i got) (?:a |the |my |this )?(?:loan document|loan agreement|loan contract)$/u.test(t))
+    return { intent: 'agreement_help', action: { type: 'no_action' } };
   if (context.question && !context.pendingConfirmation)
     return { intent: 'teach_back_answer', action: { type: 'answer_teach_back' } };
   if (has(t, ['review my promises', 'review the promises', 'review promises', 'summarize my promises', 'show what i reported', 'promises dikhao']))
@@ -327,6 +352,16 @@ function classify(text: string, context: VoiceGuideContext): { intent: VoiceInte
   const finishAfter = FINISH.test(text.trim());
   const report = finishAfter ? text.trim().replace(FINISH, '').trim() : text.trim();
   const reportWords = normalize(report);
+  // Only add the missing term when the previous question established which field is being reported.
+  if (context.promptedCategory === 'principal' && !context.claims.some(claim => claim.category === 'principal')) {
+    const promisedPrincipal = /^(?:(?:he|she|they)|(?:the |my )?(?:agent|lender|bank)) (?:promised|told me) (?:me )?([\p{L}\p{N}₹][\p{L}\p{N}₹., ]*?)\s*[.!]?$/iu.exec(report);
+    if (promisedPrincipal && /^(?:₹ ?[\d,.]+(?: (?:lakh|crore))?|(?:[\d,.]+|zero|one|two|three|four|five|six|seven|eight|nine|ten)(?: (?:hundred|thousand|lakh|crore))? rupees)$/iu.test(promisedPrincipal[1]))
+      return { intent: 'promise', action: { type: 'start_promise_capture', transcript: `Loan amount is ${promisedPrincipal[1]}`, finishAfter } };
+  }
+  if (!context.claims.some(claim => claim.category === 'processing_fee') &&
+      (context.promptedCategory === 'processing_fee' || context.claims.some(claim => claim.category === 'principal')) &&
+      !report.includes('?') && /^(?:the )?processing(?: fee)? (?:is|was) free$/u.test(reportWords))
+    return { intent: 'promise', action: { type: 'start_promise_capture', transcript: 'No processing fee', finishAfter } };
   const financialTerm = has(reportWords, [
     ...Object.values(TERM_ALIASES).flat(), 'loan', 'लोन', 'कर्ज', 'राशि', 'rupees', 'रुपये', 'lakh', 'लाख', 'crore', 'करोड़',
     'fee', 'fees', 'फीस', 'शुल्क', 'emi', 'किस्त',
@@ -350,6 +385,15 @@ function termName(category: string): string {
 }
 
 function groundedResponse(intent: VoiceIntent, action: VoiceAction, stage: VoiceStage, context: VoiceGuideContext): string {
+  const nextStep = () => {
+    if (stage === 'teach_back') return context.question;
+    if (context.findings.length) return 'The comparison is ready. Ask me about a term, or choose a finding to see the agreement evidence.';
+    if (context.claims.length && !context.promisesConfirmed) return 'Review the amounts and terms you reported, then confirm them when they’re right.';
+    if (context.document && context.promisesConfirmed) return 'Tap “Compare promises with agreement” to check your reported terms against the document.';
+    if (context.document) return 'Your agreement is ready. Tell me what your lender promised, starting with the loan amount.';
+    if (context.promisesConfirmed) return 'Add your agreement with “Choose agreement file” or “Take agreement photos”.';
+    return 'Tell me what your lender promised, or add your agreement to get started.';
+  };
   switch (intent) {
     case 'stop': return context.listening ? 'Okay. You can stop here.' : 'Okay. I’ll pause voice guidance.';
     case 'pause': return 'Okay. Take your time; say “continue” when you’re ready.';
@@ -368,8 +412,29 @@ function groundedResponse(intent: VoiceIntent, action: VoiceAction, stage: Voice
     case 'correction': return (action as Extract<VoiceAction, { type: 'edit_claim' }>).category
       ? `You can correct the ${(action as Extract<VoiceAction, { type: 'edit_claim' }>).category} value. The case will change only after you review and save it.`
       : 'Which reported term should be corrected?';
+    case 'greeting': return `Hello. ${nextStep()}`;
+    case 'thanks': return 'You’re welcome. I’m here if you’d like to check another term.';
+    case 'capabilities': return 'I can compare what your lender promised with your loan agreement, point to the written evidence, and explain fees, insurance, and how much you may receive.';
+    case 'next_step': return nextStep();
+    case 'what_to_report': {
+      const missing = INTAKE_TERMS
+        .filter(category => !context.claims.some(claim => claim.category === category));
+      if (!missing.length) return nextStep();
+      const names = missing.map(category => category === 'insurance' ? 'whether insurance is compulsory' : `the ${termName(category)}`);
+      const terms = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+      return `Tell me ${terms} as your lender described them. Start with ${names[0]}.`;
+    }
+    case 'unclear_request':
+      if (context.question) return `Take your time. Here is the question again. ${context.question}`;
+      if (context.selectedFinding) {
+        const selected = context.findings.find(finding => finding.finding_id === context.selectedFinding);
+        if (selected) return `Which part of the ${termName(selected.category)} finding is unclear? I can explain it or show the relevant page if there is cited evidence.`;
+      }
+      return 'Which part would you like me to explain? You can ask about the loan amount, fees, insurance, or interest.';
     case 'agreement_help':
-      if (!context.document) return 'I can help you check your loan agreement. Tap “Choose agreement file” for a PDF or “Take agreement photos” for paper.';
+      if (!context.document) return context.claims.length
+        ? 'I can help check your reported terms. Tap “Choose agreement file” for a PDF or “Take agreement photos” for paper.'
+        : 'I can help you check your loan agreement. Tell me what your lender promised, or tap “Choose agreement file” for a PDF or “Take agreement photos” for paper.';
       if (context.findings.length) return 'I’ve compared this agreement with your reported promises. Which term would you like help with, such as the processing fee or insurance?';
       if (!context.claims.length) return 'Your agreement is ready. Tell me what your lender promised so I can compare it with the written terms.';
       return context.promisesConfirmed
@@ -409,7 +474,11 @@ function groundedResponse(intent: VoiceIntent, action: VoiceAction, stage: Voice
     case 'lifecycle': return 'I’ll check the documents and timeline for this case.';
     case 'supporting_document': return 'Choose the source, relationship and file in Documents and timeline.';
     case 'unsupported': return 'I can explain the terms found in your document, but I cannot predict loan approval or decide whether someone acted fraudulently or whether an agreement is legally valid. I can show the evidence and help you prepare a clarification question.';
-    case 'unknown': return 'I’m not sure what you mean. You can tell me a promise, correct a value, ask about a term, or say stop.';
+    case 'unknown': return context.findings.length
+      ? 'Which term are you asking about? Name one from the comparison so I can show the right evidence.'
+      : context.document
+        ? 'Your agreement is already here. Which written term would you like to check? For example, ask about insurance or the processing fee.'
+        : 'Are you trying to check a loan agreement or report a promise? You can add the agreement, or tell me the term you want to check.';
   }
 }
 
@@ -425,5 +494,9 @@ export function requestedReplyLanguage(text:string): 'hi'|'en'|undefined {
 export function guideVoice(text: string, context: VoiceGuideContext): VoiceGuideResult {
   const stage = deriveVoiceStage(context);
   const { intent, action } = classify(text, context);
-  return { stage, intent, action, response: groundedResponse(intent, action, stage, context) };
+  const firstMissing = INTAKE_TERMS
+    .find(category => !context.claims.some(claim => claim.category === category));
+  const promptedCategory = intent === 'what_to_report' ? firstMissing
+    : ['greeting', 'thanks', 'repeat', 'capabilities', 'unclear_request'].includes(intent) ? context.promptedCategory : undefined;
+  return { stage, intent, action, response: groundedResponse(intent, action, stage, context), promptedCategory };
 }
