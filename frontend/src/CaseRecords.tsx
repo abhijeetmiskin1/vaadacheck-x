@@ -283,16 +283,23 @@ function SupportingForm({ agreement, state, disabled, attach }: {
   const [relationship, setRelationship] = useState<SupportingInput['relationship']>();
   const [confirmed, setConfirmed] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const canAdd = !disabled && !state.pending && !!(file && sourceType && relationship && confirmed);
+  const [submitting, setSubmitting] = useState(false);
+  const canAdd = !disabled && !submitting && !state.pending && !!(file && sourceType && relationship && confirmed);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canAdd || !file || !sourceType || !relationship || !confirmed) return;
     const form = event.currentTarget;
     setSubmitted(true);
-    if (await attach({ file, sourceType, relationship, confirmed })) {
-      setFile(undefined);
-      setConfirmed(false);
-      form.reset();
+    setSubmitting(true);
+    try {
+      if (await attach({ file, sourceType, relationship, confirmed })) {
+        const picker = form.querySelector<HTMLInputElement>('input[type="file"]');
+        if (picker) picker.value = '';
+        setFile(undefined);
+        setConfirmed(false);
+      }
+    } finally {
+      setSubmitting(false);
     }
   }
   function edit() {
@@ -302,20 +309,20 @@ function SupportingForm({ agreement, state, disabled, attach }: {
   return <details className="record-disclosure record-form" id="add-supporting-document">
     <summary><span><Upload size={17} aria-hidden="true"/> Add a supporting document</span><ChevronDown size={16} aria-hidden="true"/></summary>
     <p className="helper">Attach a disclosure, sanction letter, disbursement receipt, payment receipt, or written clarification to <strong>{agreement.name}</strong>.</p>
-    <form onSubmit={submit} className="supporting-form">
+    <form onSubmit={submit} className="supporting-form" aria-busy={submitting}>
       <div className="record-fields">
-        <label>Source type<select required value={sourceType ?? ''} onChange={event => { edit(); setSourceType(event.target.value as SupportingInput['sourceType']); setRelationship(undefined); }}>
+        <label>Source type<select required disabled={submitting} value={sourceType ?? ''} onChange={event => { edit(); setSourceType(event.target.value as SupportingInput['sourceType']); setRelationship(undefined); }}>
           <option value="">Choose source type</option>
           {Object.entries(sourceTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
-        <label>Relationship to the agreement<select required disabled={!sourceType} value={relationship ?? ''} onChange={event => { edit(); setRelationship(event.target.value as SupportingInput['relationship']); }}>
+        <label>Relationship to the agreement<select required disabled={submitting || !sourceType} value={relationship ?? ''} onChange={event => { edit(); setRelationship(event.target.value as SupportingInput['relationship']); }}>
           <option value="">Choose a relationship</option>
           {sourceType && <option value={sourceRelationships[sourceType]}>{relationships[sourceRelationships[sourceType]]}</option>}
         </select></label>
-        <label>Supporting file<input type="file" required accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" onChange={event => { edit(); setFile(event.target.files?.[0]); }}/></label>
+        <label>Supporting file<input type="file" required disabled={submitting} accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" onChange={event => { edit(); setFile(event.target.files?.[0]); }}/></label>
       </div>
       {sourceType === 'payment_receipt' && <p className="helper">For comparison, the receipt needs the instalment number, payment amount and confirmation that the payment was completed.</p>}
-      <label className="supporting-confirmation"><input type="checkbox" checked={confirmed} disabled={!file || !sourceType || !relationship} onChange={event => setConfirmed(event.target.checked)}/> I confirm the source type and its relationship to this agreement.</label>
+      <label className="supporting-confirmation"><input type="checkbox" checked={confirmed} disabled={submitting || !file || !sourceType || !relationship} onChange={event => setConfirmed(event.target.checked)}/> I confirm the source type and its relationship to this agreement.</label>
       <button className="primary" type="submit" disabled={!canAdd}>Add supporting document</button>
     </form>
     {submitted && <DetailStatus state={state}/>}
